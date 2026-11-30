@@ -1273,12 +1273,84 @@ async function wzReadInvoices(files){
           const fd = new FormData(); fd.append('file', f);
           const up = await fetch('/api/files', {method:'POST', body:fd, credentials:'same-origin'}); const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Opplasting feilet');
           v.fileId = uj.id; v.inv = await readInvoiceFile(uj.id);
-          const m = matchSupplier(SET(), v.inv);
-          if (m) v.supCode = m;
-          else { const same = WZ.newSups.find(n => (v.inv.supplierOrgNo && n.sup.orgnr === v.inv.supplierOrgNo.replace(/\D/g,'')) || sameSupName(n.sup.name, v.inv.supplierName)); if (same){ v.supCode = same.code; const fi = supFromInvoice(v.inv); Object.keys(fi).forEach(k => { if (!same.sup[k] || (Array.isArray(same.sup[k]) && !same.sup[k].length)) same.sup[k] = fi[k]; }); if (same.fromSheet) same.sup.name = v.inv.supplierName || same.sup.name; } else if (v.inv.supplierName){ const sup = {...supFromInvoice(v.inv), wd:[], days:'Etter avtale', interval:7, lead:1, safety:2, notes:'', fees:''}; let code = suggestCode(sup.name); while (WZ.newSups.some(n => n.code === code)) code = code.slice(0,3) + Math.floor(Math.random()*9+1); WZ.newSups.push({code, sup}); v.supCode = code; } else v.supCode = ''; }
+          wzAttachSup(v);
         } catch(err){ v.err = err.message || 'Kunne ikke lese'; }
         v.busy = false; wzMarkDups(); render();
       }
+}
+/** Etter lesing: koble fakturaen til en registrert leverandør, eller foreslå en ny (samles på org.nr./navn). */
+function wzAttachSup(v){
+  const m = matchSupplier(SET(), v.inv);
+  if (m) { v.supCode = m; return; }
+  const same = WZ.newSups.find(n => (v.inv.supplierOrgNo && n.sup.orgnr === v.inv.supplierOrgNo.replace(/\D/g,'')) || sameSupName(n.sup.name, v.inv.supplierName));
+  if (same){ v.supCode = same.code; const fi = supFromInvoice(v.inv); Object.keys(fi).forEach(k => { if (!same.sup[k] || (Array.isArray(same.sup[k]) && !same.sup[k].length)) same.sup[k] = fi[k]; }); if (same.fromSheet) same.sup.name = v.inv.supplierName || same.sup.name; }
+  else if (v.inv.supplierName){ const sup = {...supFromInvoice(v.inv), wd:[], days:'Etter avtale', interval:7, lead:1, safety:2, notes:'', fees:''}; let code = suggestCode(sup.name); while (WZ.newSups.some(n => n.code === code)) code = code.slice(0,3) + Math.floor(Math.random()*9+1); WZ.newSups.push({code, sup}); v.supCode = code; }
+  else v.supCode = '';
+}
+/* ---- Kom i gang fra Tripletex: fakturaer for de siste ukene, velg leverandører, les dem ---- */
+let TTXO = null;
+function wzTtxCard(where){
+  const ac = (S.integrations || {}).accounting || {};
+  if (!S.features?.readInvoice || !ac.available) return '';
+  if (!ac.connected) return where === 1 ? `<div class="note info"><div><b>Bruker dere Tripletex?</b> Koble til først. Da henter Restoq leverandørfakturaene for de siste ukene, og du velger hvilke leverandører som skal med.</div><button class="btn" data-go="oppsett">Koble til Tripletex</button></div>` : '';
+  const busy = WZ.invoices.some(v => v.ttx && v.busy);
+  return `<div class="card grid" style="gap:8px;border-color:var(--ink)"><h3>Hent fakturaer fra Tripletex</h3><div class="small muted">Restoq henter leverandørfakturaene for de siste ukene, gruppert per leverandør. Du krysser av for leverandørene som skal med, og Restoq leser leverandøropplysninger, varer og priser fra fakturaene.</div><div class="row"><button class="btn primary" id="wzTtx" ${busy ? 'disabled' : ''}>${busy ? '<span class="spin"></span> Leser fakturaer …' : 'Hent fra Tripletex'}</button>${WZ.invoices.some(v => v.ttx) ? `<span class="small muted">${WZ.invoices.filter(v => v.ttx && v.inv).length} av ${WZ.invoices.filter(v => v.ttx).length} fakturaer fra Tripletex er lest</span>` : ''}</div></div>`;
+}
+function wzTtxModal(weeks){
+  weeks = weeks || TTXO?.weeks || 8;
+  modal(`<h3>Hent fakturaer fra Tripletex</h3><div id="ttxoBody" class="grid" style="gap:12px"><div class="small muted"><span class="spin"></span> <span>Henter leverandørfakturaer for de siste</span> ${weeks} <span>ukene …</span></div></div>`, async m => {
+    try {
+      const d = await api('GET', '/api/tripletex/oppstart?uker=' + weeks);
+      const pre = g => g.goods === true || (g.goods === null && g.key !== 'ukjent' && !!matchSupplier(SET(), {supplierName: g.name, supplierOrgNo: g.orgnr}));
+      TTXO = {weeks, data: d, sel: new Set(d.groups.filter(pre).map(g => g.key))};
+      if (document.body.contains(m)) ttxoDraw(m);
+    } catch(e){
+      const b = m.querySelector('#ttxoBody'); if (!b) return;
+      b.innerHTML = `<div class="note warn"><div>${esc(e.message || 'Kunne ikke hente fra Tripletex.')}</div></div><div class="row" style="justify-content:flex-end"><button class="btn" data-close>Lukk</button></div>`;
+      b.querySelectorAll('[data-close]').forEach(x => x.onclick = closeModal);
+    }
+  });
+}
+function ttxoDraw(m){
+  const {data, sel, weeks} = TTXO; const G = data.groups;
+  const chosen = G.filter(g => sel.has(g.key));
+  const done = new Set(WZ.invoices.filter(v => v.ttx && !v.err).map(v => v.ttx));
+  const docsOf = g => g.docs.filter(d => !done.has(d.kind + ':' + d.id));
+  const n = chosen.reduce((s, g) => s + docsOf(g).length, 0);
+  const total = G.reduce((s, g) => s + g.count, 0);
+  m.querySelector('#ttxoBody').innerHTML = `
+    <div class="row" style="gap:6px"><span class="small">Periode:</span>${[4, 6, 8, 12].map(w => `<button class="btn sm ${w === weeks ? 'primary' : ''}" data-ttxw="${w}">${w} uker</button>`).join('')}</div>
+    ${G.length ? `<div class="small muted"><span>Fant</span> ${total} <span>fakturaer fra</span> ${G.length} <span>leverandører</span> (${fmtDL(data.from)} – ${fmtDL(data.to)}). <span>Leverandører som er bokført som varekjøp (kontoklasse 4), eller som allerede er registrert i Restoq, er krysset av. Strøm, husleie, regnskap og lignende lar du stå uten kryss.</span></div>
+    <div class="row" style="gap:6px"><button class="btn sm" id="ttxoAll">Velg alle</button><button class="btn sm" id="ttxoNone">Fjern alle</button></div>
+    <div class="tblwrap" style="max-height:380px"><table><thead><tr><th></th><th>Leverandør</th><th>Bokført på</th><th class="n">Fakturaer</th><th class="n">Sum</th><th>Siste</th></tr></thead><tbody>
+    ${G.map(g => `<tr class="${sel.has(g.key) ? '' : 'off'}"><td><input type="checkbox" data-ttxg="${esc(g.key)}" ${sel.has(g.key) ? 'checked' : ''} style="width:20px;height:20px" aria-label="Ta med"></td><td><b translate="no">${esc(g.name)}</b>${g.orgnr ? `<div class="isub" translate="no">${esc(fmtOrg(g.orgnr))}</div>` : ''}${matchSupplier(SET(), {supplierName: g.name, supplierOrgNo: g.orgnr}) ? '<div class="isub">Registrert i Restoq</div>' : ''}</td><td class="small">${g.accounts.length ? g.accounts.slice(0, 3).map(a => `<div translate="no">${a.number} ${esc(a.name)}</div>`).join('') + (g.goods ? '<span class="pill p-ok">varekjøp</span>' : '') : '<span class="muted">Ikke bokført ennå</span>'}</td><td class="n">${g.count}${g.count !== docsOf(g).length ? `<div class="isub">${g.count - docsOf(g).length} lest</div>` : ''}</td><td class="n small">${g.sum ? kr(g.sum) : '–'}</td><td class="small">${g.last ? fmtDL(g.last) : '–'}</td></tr>`).join('')}
+    </tbody></table></div>` : `<div class="empty">Fant ingen leverandørfakturaer i Tripletex for de siste ${weeks} ukene. Velg en lengre periode, eller last opp fakturaer selv.</div>`}
+    ${data.noFile ? `<div class="small muted">${data.noFile} <span>bilag i bilagsmottaket har ikke vedlegg og tas ikke med.</span></div>` : ''}
+    <div class="row between"><div class="small"><b>${chosen.length} <span>leverandører</span> · ${n} <span>fakturaer</span></b> <span class="muted">${n > 150 ? '– over grensen på 150 lesinger per døgn. Velg kortere periode eller færre leverandører.' : 'leses med Claude.'}</span></div><div class="row"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="ttxoGo" ${n ? '' : 'disabled'}>Hent og les ${n} fakturaer</button></div></div>`;
+  m.querySelectorAll('[data-close]').forEach(x => x.onclick = closeModal);
+  m.querySelectorAll('[data-ttxw]').forEach(b => b.onclick = () => wzTtxModal(+b.dataset.ttxw));
+  m.querySelectorAll('[data-ttxg]').forEach(cb => cb.onchange = () => { cb.checked ? sel.add(cb.dataset.ttxg) : sel.delete(cb.dataset.ttxg); ttxoDraw(m); });
+  const a = m.querySelector('#ttxoAll'); if (a) a.onclick = () => { G.forEach(g => sel.add(g.key)); ttxoDraw(m); };
+  const no = m.querySelector('#ttxoNone'); if (no) no.onclick = () => { sel.clear(); ttxoDraw(m); };
+  const go = m.querySelector('#ttxoGo'); if (go) go.onclick = () => { closeModal(); wzReadTtx(chosen.flatMap(g => docsOf(g).map(d => ({...d, supName: g.name})))); };
+}
+async function wzReadTtx(docs){
+  WZ.invoices = WZ.invoices.filter(v => !(v.ttx && v.err && docs.some(d => d.kind + ':' + d.id === v.ttx)));
+  const jobs = docs.map(d => { const v = {name: `Tripletex: ${d.supName}${d.invoiceNo ? ' · ' + d.invoiceNo : ''}`, size: 0, busy: true, ttx: d.kind + ':' + d.id}; WZ.invoices.push(v); return [v, d]; });
+  render();
+  let i = 0, stop = false, ok = 0;
+  const worker = async () => {
+    while (i < jobs.length && !stop){
+      const [v, d] = jobs[i++];
+      try { const r = await api('POST', '/api/tripletex/oppstart/les', {kind: d.kind, id: d.id}); v.fileId = r.fileId; v.inv = r.invoice; wzAttachSup(v); ok++; }
+      catch(e){ v.err = e.message || 'Kunne ikke lese'; if (e.status === 429 || e.status === 503) stop = true; }
+      v.busy = false; wzMarkDups(); render();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  jobs.forEach(([v]) => { if (v.busy){ v.busy = false; v.err = 'Ikke lest – døgngrensen er nådd. Prøv igjen i morgen.'; } });
+  wzMarkDups(); render();
+  toast(`${ok} av ${jobs.length} fakturaer fra Tripletex er lest.`);
 }
 /* ---- Oppstart: sjekkliste over det som må være på plass, og lagring av påbegynt veiviser ---- */
 function setupTasks(){
@@ -1314,7 +1386,7 @@ function wzSave(){ clearTimeout(wzSaveT); wzSaveT = setTimeout(() => { if (!WZ) 
 function wzLoadDraft(){ try { const d = JSON.parse(localStorage.getItem(WZ_LS())); if (!d || !d.WZ || Date.now() - d.at > 14 * 864e5) return null; return d; } catch(e){ return null; } }
 function wzClearDraft(){ try { localStorage.removeItem(WZ_LS()); } catch(e){} }
 function vKomigang(){
-  if (!WZ){ const d = S.canManage ? wzLoadDraft() : null; if (d){ wzReset(); Object.assign(WZ, d.WZ); WZ_EDITS = d.WZ_EDITS || {}; WZ_CHG = d.WZ_CHG || {}; WZ.restored = {at: d.at, noSheet: !!d.noSheet}; if (WZ.step > 3) WZ.step = 3; } else wzReset(); }
+  if (!WZ){ const d = S.canManage ? wzLoadDraft() : null; if (d){ wzReset(); Object.assign(WZ, d.WZ); WZ_EDITS = d.WZ_EDITS || {}; WZ_CHG = d.WZ_CHG || {}; WZ.restored = {at: d.at, noSheet: !!d.noSheet}; (WZ.invoices || []).forEach(v => { if (v.busy){ v.busy = false; v.err = 'Lesingen ble avbrutt – fjern og hent på nytt.'; } }); if (WZ.step > 3) WZ.step = 3; } else wzReset(); }
   if (!S.canManage){ $('#view').innerHTML = `<div class="card"><h2>Kom i gang</h2><div class="muted">Det er administrator hos dere som legger inn leverandører og varer. Når det er gjort, kan du telle og bestille.</div></div>`; return; }
   const set = SET(); const steps = ['Leverandører', 'Varer', 'Beholdning', 'Ferdig'];
   const fresh = !Object.keys(set.suppliers).length && !getItems().length && !WZ.invoices.length && !WZ.sheet;
@@ -1329,6 +1401,7 @@ function vKomigang(){
     </div><div class="small muted"><span>Du kan gå fram og tilbake mellom stegene. Det du har gjort så langt huskes på denne enheten i 14 dager, også om du lukker siden.</span> <a href="#" class="setuphelp">Trenger du hjelp?</a></div></div>`;
   if (WZ.step === 1){
     const codes = Object.keys(set.suppliers);
+    h += wzTtxCard(1);
     h += `<div class="card grid" style="gap:12px"><h3>1. Leverandører</h3><div class="small muted">Legg inn leverandørene dere handler fra. Laster du opp fakturaer i neste steg, kan nye leverandører opprettes derfra med kontonummer og kontaktinfo – da kan du hoppe over dette.</div>
       ${codes.length ? `<div class="chips">${codes.map(c => `<button class="chip" data-supedit="${esc(c)}" translate="no">${esc(set.suppliers[c].name)}</button>`).join('')}</div>` : '<div class="empty" style="padding:10px">Ingen leverandører ennå.</div>'}
       <div class="row"><button class="btn" id="wzSupNew">+ Ny leverandør</button>${S.features?.readInvoice ? `<label class="btn" style="cursor:pointer">📎 Les leverandør fra faktura<input type="file" id="wzInv1" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp,.xml" multiple class="hide"></label>` : ''}</div>
@@ -1338,6 +1411,7 @@ function vKomigang(){
   }
   if (WZ.step === 2){
     const s = WZ.sheet;
+    h += wzTtxCard(2);
     h += `<div class="grid g2" style="align-items:start">
       <div class="card grid" style="gap:10px"><h3>Vareliste eller lagerliste</h3><div class="small muted">Excel (.xlsx) eller CSV med én vare per rad. Har lista antall på lager, kan de brukes som første telling i neste steg. <a href="/restoq-varemal.xlsx" download>Last ned Excel-mal</a></div>
         <div class="row"><label class="btn ${s ? '' : 'primary'}" style="cursor:pointer">📄 Velg fil<input type="file" id="wzSheet" accept=".xlsx,.xlsm,.xls,.ods,.numbers,.csv,.txt" class="hide"></label><span class="small muted" translate="no">${s ? esc(s.file) : ''}</span>${s ? '<button class="btn sm" id="wzSheetDel">Fjern</button>' : ''}</div>
@@ -1433,6 +1507,7 @@ function vKomigang(){
   const rs = $('#wzRestart'); if (rs) rs.onclick = () => confirmBox('Starte på nytt?', 'Det du har lastet opp og valgt i veiviseren forkastes. Leverandører og varer som allerede er lagt inn, beholdes.', 'Start på nytt', () => { wzReset(true); render(); });
   const nx = $('#wzNext'); if (nx) nx.onclick = () => { if (WZ.step === 2) wzReadTable(); WZ.step++; render(); $('#main').scrollTop = 0; };
   const bk = $('#wzBack'); if (bk) bk.onclick = () => { if (WZ.step === 2) wzReadTable(); WZ.step--; render(); };
+  const wt = $('#wzTtx'); if (wt) wt.onclick = () => { if (WZ.step === 2) wzReadTable(); wzTtxModal(); };
   if (WZ.step === 1){
     $('#wzSupNew').onclick = () => supplierEditModal(null, {}, () => render());
     const f1 = $('#wzInv1'); if (f1) f1.onchange = e => wzReadInvoices([...e.target.files].slice(0, 20));
@@ -1927,7 +2002,7 @@ async function loadTtx(){
     if (!s.available){ box.innerHTML = 'Koblingen til regnskap er ikke aktivert på serveren ennå (Restoq må ha godkjent integrasjon hos Tripletex).'; return; }
     box.className = 'grid'; box.style.gap = '10px';
     const ib = S.ttxinbox || {}; const ign = ib.ignore || []; const unk = Object.values(ib.seen || {}).filter(x => x.s === 'ukjent' && x.name).reduce((m, x) => { const k = (x.orgnr || '') + '|' + x.name; m[k] = m[k] || {...x, n: 0}; m[k].n++; return m; }, {});
-    box.innerHTML = s.connected ? `<div class="note good">Koblet til regnskap (Tripletex)${s.env==='test'?' (testmiljø)':''} siden ${fmtDL(String(s.info?.connectedAt||'').slice(0,10))}.</div>
+    box.innerHTML = s.connected ? `<div class="note good">Koblet til regnskap (Tripletex)${s.env==='test'?' (testmiljø)':''}${s.info?.companyName ? ` – <span translate="no">${esc(s.info.companyName)}</span>` : ''} siden ${fmtDL(String(s.info?.connectedAt||'').slice(0,10))}.${s.info?.ownTestAccount ? ' <span>Egen testkonto fra api-test.tripletex.tech.</span>' : ''}</div>
       <label class="row small" style="gap:8px"><input type="checkbox" id="ttxAuto" ${s.info?.inboxAuto === false ? '' : 'checked'} style="width:20px;height:20px"> <span>Hent fakturaer fra bilagsmottaket automatisk (fra leverandører som er registrert i Restoq)</span></label>
       <div class="small muted">${ib.lastRun ? `<span>Sist hentet</span> <span translate="no">${new Date(ib.lastRun).toLocaleString('nb-NO')}</span>${ib.lastResult ? ' · ' + esc(inboxSummary(ib.lastResult)) : ''}` : 'Ikke hentet ennå.'}</div>
       ${Object.keys(unk).length ? `<div class="small"><b>Fakturaer i bilagsmottaket fra leverandører som ikke er registrert:</b><div class="grid" style="gap:6px;margin-top:6px">${Object.values(unk).map(x => `<div class="row between"><span translate="no">${esc(x.name)}${x.orgnr ? ' · ' + esc(fmtOrg(x.orgnr)) : ''} (${x.n})</span><span class="row" style="gap:6px"><button class="btn sm" data-ttxnewsup="${esc(x.name)}" data-orgnr="${esc(x.orgnr || '')}">Opprett leverandør</button><button class="btn sm" data-ttxign="${esc(x.name)}" data-orgnr="${esc(x.orgnr || '')}">Ikke importer</button></span></div>`).join('')}</div><div class="small muted" style="margin-top:4px"><span>Når leverandøren er opprettet, hentes fakturaene deres ved neste henting.</span> <span>«Ikke importer» betyr at Restoq lar fakturaene fra leverandøren ligge i regnskapet.</span></div></div>` : ''}
@@ -1940,8 +2015,10 @@ async function loadTtx(){
         <label class="row small" style="gap:8px"><input type="checkbox" id="accPay" ${ACCSET().payEnabled ? 'checked' : ''} style="width:20px;height:20px"> <span>Stedet betaler leverandørfakturaer fra regnskapet (bankintegrasjon i Tripletex) – vis «Bokfør og send til betaling»</span></label>` : ''}
       </div>
       <div class="row"><button class="btn" id="ttxInbox2">↻ Hent fra bilagsmottak nå</button><button class="btn danger sm" id="ttxOff">Koble fra</button></div>`
-      : `<div class="small">Lag en API-nøkkel i Tripletex: <b>Brukerinnstillinger → API-tilgang → Ny nøkkel</b>, velg applikasjonen <b>Restoq</b> og tilgang til leverandørfaktura og bilag. Lim inn nøkkelen her. (Tilleggsmodulen «Integrasjoner» må være aktiv i Tripletex.)</div><div class="row" style="flex-wrap:nowrap"><input type="text" id="ttxTok" placeholder="Employee token fra Tripletex" autocomplete="off"><button class="btn primary" id="ttxOn">Koble til</button></div>`;
-    const on = $('#ttxOn'); if (on) on.onclick = async () => { on.disabled = true; try { await api('POST', '/api/tripletex', {employeeToken: $('#ttxTok').value}); toast('Regnskap er koblet til.'); await apiLoad(true); } catch(e){ toast(e.message || 'Kunne ikke koble til.'); on.disabled = false; } };
+      : `<div class="small">Lag en API-nøkkel i Tripletex: <b>Brukerinnstillinger → API-tilgang → Ny nøkkel</b>, velg applikasjonen <b>Restoq</b> og tilgang til leverandørfaktura og bilag. Lim inn nøkkelen her. (Tilleggsmodulen «Integrasjoner» må være aktiv i Tripletex.)</div>
+      <details class="small" ${s.hasConsumerToken ? '' : 'open'}><summary style="cursor:pointer;font-weight:600">Testkonto fra Tripletex (api-test.tripletex.tech)</summary><div class="grid" style="gap:6px;margin-top:6px"><div class="muted">Med en gratis testkonto fra Tripletex får du både <b>consumer token</b> og <b>employee token</b> på e-post. Lim inn begge, så kobles Restoq til testselskapet ditt. Legg gjerne inn noen leverandørfakturaer i testselskapet først (bilagsmottaket), så har Restoq noe å hente.</div><input type="text" id="ttxCons" placeholder="Consumer token fra testkontoen" autocomplete="off"></div></details>
+      <div class="row" style="flex-wrap:nowrap"><input type="text" id="ttxTok" placeholder="Employee token fra Tripletex" autocomplete="off"><button class="btn primary" id="ttxOn">Koble til</button></div>`;
+    const on = $('#ttxOn'); if (on) on.onclick = async () => { on.disabled = true; const cons = ($('#ttxCons') || {}).value || ''; try { await api('POST', '/api/tripletex', {employeeToken: $('#ttxTok').value, ...(cons.trim() ? {consumerToken: cons.trim()} : {})}); toast('Regnskap er koblet til.'); await apiLoad(true); } catch(e){ toast(e.message || 'Kunne ikke koble til.'); on.disabled = false; } };
     const au = $('#ttxAuto'); if (au) au.onchange = async () => { try { await api('POST', '/api/tripletex', {inboxAuto: au.checked}); toast('Lagret.'); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); } };
     const ib2 = $('#ttxInbox2'); if (ib2) ib2.onclick = async () => { ib2.disabled = true; try { const r = await api('POST', '/api/tripletex/inbox', {force: true}); await apiLoad(true); toast(inboxSummary(r)); } catch(e){ toast(e.message || 'Kunne ikke hente.'); ib2.disabled = false; } };
     box.querySelectorAll('[data-ttxign],[data-ttxunign]').forEach(b => b.onclick = async () => { b.disabled = true; const on = !!b.dataset.ttxign; try { await api('POST', '/api/tripletex/inbox', {[on ? 'ignore' : 'unignore']: {name: b.dataset.ttxign || b.dataset.ttxunign, orgnr: b.dataset.orgnr}}); await apiLoad(true); toast(on ? 'Fakturaer fra leverandøren importeres ikke.' : 'Fakturaer fra leverandøren importeres igjen når leverandøren er opprettet.'); loadTtx(); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); b.disabled = false; } });

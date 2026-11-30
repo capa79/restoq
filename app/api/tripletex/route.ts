@@ -18,10 +18,12 @@ export async function POST(req: Request) {
     return json(await tripletexStatus(u.org_id!));
   }
   const token = String(b.employeeToken ?? "").trim();
+  const consumerToken = String(b.consumerToken ?? "").trim();
   if (token.length < 10) return json({ error: "Lim inn API-nøkkelen (employee token) fra Tripletex." }, 400);
+  if (consumerToken && consumerToken.length < 10) return json({ error: "Consumer token ser for kort ut. Lim inn hele nøkkelen fra testkontoen." }, 400);
   try {
-    await connectTripletex(u.org_id!, token);
-    await audit(u.email, "koblet til regnskap", "", u.org_id);
+    await connectTripletex(u.org_id!, token, { consumerToken: consumerToken || undefined });
+    await audit(u.email, "koblet til regnskap", consumerToken ? "egen testkonto (api-test.tripletex.tech)" : "", u.org_id);
     return json(await tripletexStatus(u.org_id!));
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "Kunne ikke koble til." }, 400);
