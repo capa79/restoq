@@ -299,5 +299,5 @@ header.top > .homelink{flex:0 1 auto;min-width:0}
 @media (max-width:640px){ .setuplist li{grid-template-columns:24px 1fr} .setuplist li .btn{grid-column:2;justify-self:start} }
 
 /* Varsel: Claude-kontoen er tom for kreditt */
-.creditbar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:1000;width:min(760px,calc(100vw - 24px));display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;background:var(--red-bg,#fbeceb);color:var(--ink,#141A18);border:1px solid var(--red,#D2372B);border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.15);font-size:14px}
+.creditbar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:5000;width:min(760px,calc(100vw - 24px));display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;background:var(--red-bg,#fbeceb);color:var(--ink,#141A18);border:1px solid var(--red,#D2372B);border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.15);font-size:14px}
 .creditbar>div:first-child{flex:1;min-width:240px}

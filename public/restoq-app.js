@@ -68,13 +68,19 @@ async function api(method, path, body){
 }
 /** Claude-kontoen er tom for kreditt: varsel øverst med lenke til påfylling i Claude Console. Vises én gang til det lukkes. */
 const CREDIT_URL = 'https://platform.claude.com/settings/billing';
+const CREDIT_ERR = 'Ikke lest – Claude-kontoen er tom for kreditt.';
+/** Det som stoppet på grunn av tom kreditt, og som «Fortsett» kjører på nytt etter påfylling. */
+let creditRetry = null;
+function setCreditRetry(fn){ creditRetry = fn; const b = document.getElementById('creditGo'); if (b) b.hidden = !fn; }
 function creditNotice(msg){
   if (document.getElementById('creditbar')) return;
   const d = document.createElement('div'); d.id = 'creditbar'; d.className = 'creditbar'; d.setAttribute('role', 'alert');
   d.innerHTML = `<div><b>Tom for kreditt hos Claude.</b> <span>${esc(msg || 'Fakturalesing og AI-hjelp virker ikke før det er fylt på.')}</span></div>
-    <div class="row" style="gap:8px;flex-wrap:nowrap"><a class="btn primary sm" href="${CREDIT_URL}" target="_blank" rel="noopener noreferrer">Fyll på kreditt</a><button class="btn sm" id="creditClose" aria-label="Lukk">Lukk</button></div>
+    <div class="row" style="gap:8px;flex-wrap:nowrap"><a class="btn primary sm" href="${CREDIT_URL}" target="_blank" rel="noopener noreferrer">1. Fyll på kreditt</a><button class="btn primary sm" id="creditGo" ${creditRetry ? '' : 'hidden'}>2. Fortsett</button><button class="btn sm" id="creditClose" aria-label="Lukk">Lukk</button></div>
     <div class="small" style="flex-basis:100%;opacity:.8"><span>Lenken går til Claude Console (gjelder Restoq sin Claude-konto, krever Admin- eller Billing-tilgang).</span> <span translate="no">${CREDIT_URL.replace('https://', '')}</span></div>`;
   document.body.appendChild(d); d.querySelector('#creditClose').onclick = () => d.remove();
+  // «Fortsett»: kjør det som stoppet på nytt. Er kreditten fortsatt tom, kommer varselet tilbake.
+  d.querySelector('#creditGo').onclick = () => { const f = creditRetry; creditRetry = null; d.remove(); if (f) f(); };
 }
 /** Kjører en forespørsel som endrer noe i et annet system (Tripletex, Planday). Krever serveren passord, spør vi og prøver igjen. */
 function withPassword(run, opts = {}){
@@ -745,7 +751,7 @@ function countImportModal(draft){
       st.ai = {busy: false, err: '', cols: {headRow: c.headRow, map: aiMap}, matches, notes: r.notes || [], asked: rows.length, mapKey: JSON.stringify([st.idx, st.headRow, st.map])};
       // Manglet kolonnevalget, bruker vi AI sitt med en gang
       if (!mapOk() && aiMap.qty != null && (aiMap.no != null || aiMap.name != null)){ st.headRow = c.headRow; st.map = aiMap; st.ai.matches = {}; st.ai.mapKey = JSON.stringify([st.idx, st.headRow, st.map]); st.ai.appliedCols = true; }
-    } catch(e){ st.ai = {...(st.ai || {}), busy: false, err: e.message || 'AI-hjelpen feilet.'}; }
+    } catch(e){ st.ai = {...(st.ai || {}), busy: false, err: e.message || 'AI-hjelpen feilet.'}; if (e && e.status === 402) setCreditRetry(() => { if (document.body.contains(m)) runAi(m, rows); else toast('Åpne importen på nytt og trykk på AI-knappen.'); }); }
     draw(m);
   };
   const draw = m => {
@@ -1482,6 +1488,7 @@ function wzDelInv(idx){
   render();
 }
 async function wzReadInvoices(files){
+      let noCredit = false;
       for (const f of files){
         const v = {name: f.name, size: f.size, busy: true};
         const same = WZ.invoices.find(o => o.inv && o.name === f.name && o.size === f.size);
@@ -1491,11 +1498,34 @@ async function wzReadInvoices(files){
           if (f.size > 10*1024*1024) throw new Error('Større enn 10 MB');
           const fd = new FormData(); fd.append('file', f);
           const up = await fetch('/api/files', {method:'POST', body:fd, credentials:'same-origin'}); const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Opplasting feilet');
-          v.fileId = uj.id; v.inv = await readInvoiceFile(uj.id);
+          v.fileId = uj.id;
+          if (noCredit) throw {status: 402};
+          v.inv = await readInvoiceFile(uj.id);
           wzAttachSup(v);
-        } catch(err){ v.err = err.message || 'Kunne ikke lese'; }
+        } catch(err){ if (err && err.status === 402){ noCredit = true; v.err = CREDIT_ERR; } else v.err = err.message || 'Kunne ikke lese'; }
         v.busy = false; wzMarkDups(); render();
       }
+      if (noCredit) setCreditRetry(() => wzRetryCredit());
+}
+/** Etter påfylling: les fakturaene som stoppet på tom kreditt (fra Tripletex og opplastede). */
+async function wzRetryCredit(){
+  if (!WZ) return;
+  const stuck = WZ.invoices.filter(v => v.err === CREDIT_ERR);
+  const docs = stuck.filter(v => v.ttx && v.doc).map(v => v.doc);
+  const files = stuck.filter(v => !v.ttx && v.fileId);
+  if (!docs.length && !files.length){ toast('Ingenting å fortsette med.'); return; }
+  if (view !== 'komigang') go('komigang');
+  let noCredit = false, ok = 0;
+  for (const v of files){
+    if (noCredit) break;
+    v.err = null; v.busy = true; render();
+    try { v.inv = await readInvoiceFile(v.fileId); wzAttachSup(v); ok++; }
+    catch(e){ if (e && e.status === 402){ noCredit = true; v.err = CREDIT_ERR; } else v.err = e.message || 'Kunne ikke lese'; }
+    v.busy = false; wzMarkDups(); render();
+  }
+  if (noCredit){ setCreditRetry(() => wzRetryCredit()); return; }
+  if (docs.length) await wzReadTtx(docs);
+  else toast(`${ok} av ${files.length} fakturaer er lest.`);
 }
 /** Etter lesing: koble fakturaen til en registrert leverandør, eller foreslå en ny (samles på org.nr./navn). */
 function wzAttachSup(v){
@@ -1508,6 +1538,11 @@ function wzAttachSup(v){
 }
 /* ---- Kom i gang fra Tripletex: fakturaer for de siste ukene, velg leverandører, les dem ---- */
 let TTXO = null;
+/** Fakturaer som stoppet fordi Claude-kontoen var tom: påminnelse med «Fyll på» og «Fortsett» (også etter at siden er lastet på nytt). */
+function wzCreditNote(){
+  const n = WZ.invoices.filter(v => v.err === CREDIT_ERR).length;
+  return n ? `<div class="note warn"><div>${n} <span>fakturaer stoppet fordi Claude-kontoen var tom for kreditt.</span></div><div class="row" style="gap:8px"><a class="btn sm" href="${CREDIT_URL}" target="_blank" rel="noopener noreferrer">Fyll på kreditt</a><button class="btn primary sm" id="wzCredit">Fortsett lesingen</button></div></div>` : '';
+}
 function wzTtxCard(where){
   const ac = (S.integrations || {}).accounting || {};
   if (!S.features?.readInvoice || !ac.available) return '';
@@ -1555,22 +1590,22 @@ function ttxoDraw(m){
 }
 async function wzReadTtx(docs){
   WZ.invoices = WZ.invoices.filter(v => !(v.ttx && v.err && docs.some(d => d.kind + ':' + d.id === v.ttx)));
-  const jobs = docs.map(d => { const v = {name: `Tripletex: ${d.supName}${d.invoiceNo ? ' · ' + d.invoiceNo : ''}`, size: 0, busy: true, ttx: d.kind + ':' + d.id}; WZ.invoices.push(v); return [v, d]; });
+  const jobs = docs.map(d => { const v = {name: `Tripletex: ${d.supName}${d.invoiceNo ? ' · ' + d.invoiceNo : ''}`, size: 0, busy: true, ttx: d.kind + ':' + d.id, doc: d}; WZ.invoices.push(v); return [v, d]; });
   render();
   let i = 0, stop = false, ok = 0, creditMsg = '';
   const worker = async () => {
     while (i < jobs.length && !stop){
       const [v, d] = jobs[i++];
       try { const r = await api('POST', '/api/tripletex/oppstart/les', {kind: d.kind, id: d.id}); v.fileId = r.fileId; v.inv = r.invoice; wzAttachSup(v); ok++; }
-      catch(e){ v.err = e.status === 402 ? 'Ikke lest – Claude-kontoen er tom for kreditt.' : (e.message && e.message !== 'Kunne ikke lagre.' ? e.message : `Serveren svarte ikke som forventet${e.status ? ' (HTTP ' + e.status + ')' : ''}. Prøv igjen.`); if (e.status === 402 || e.status === 429 || e.status === 503){ stop = true; if (e.status === 402) creditMsg = e.message; } }
+      catch(e){ v.err = e.status === 402 ? CREDIT_ERR : (e.message && e.message !== 'Kunne ikke lagre.' ? e.message : `Serveren svarte ikke som forventet${e.status ? ' (HTTP ' + e.status + ')' : ''}. Prøv igjen.`); if (e.status === 402 || e.status === 429 || e.status === 503){ stop = true; if (e.status === 402) creditMsg = e.message; } }
       v.busy = false; wzMarkDups(); render();
     }
   };
   // To om gangen: tre store PDF-er samtidig kan gå tom for minne på Render (gratisplanen har 512 MB)
   await Promise.all([worker(), worker()]);
-  jobs.forEach(([v]) => { if (v.busy){ v.busy = false; v.err = creditMsg ? 'Ikke lest – Claude-kontoen er tom for kreditt.' : 'Ikke lest – døgngrensen er nådd. Prøv igjen i morgen.'; } });
+  jobs.forEach(([v]) => { if (v.busy){ v.busy = false; v.err = creditMsg ? CREDIT_ERR : 'Ikke lest – døgngrensen er nådd. Prøv igjen i morgen.'; } });
   wzMarkDups(); render();
-  if (creditMsg) toast('Når det er fylt på, fjerner du fakturaene som feilet og henter dem på nytt.');
+  if (creditMsg){ setCreditRetry(() => wzRetryCredit()); toast('Fyll på kreditt, og trykk «Fortsett» – da leses resten.'); }
   else toast(`${ok} av ${jobs.length} fakturaer fra Tripletex er lest.`);
 }
 /* ---- Oppstart: sjekkliste over det som må være på plass, og lagring av påbegynt veiviser ---- */
@@ -1623,7 +1658,7 @@ function vKomigang(){
     </div><div class="small muted"><span>Du kan gå fram og tilbake mellom stegene. Det du har gjort så langt huskes på denne enheten i 14 dager, også om du lukker siden.</span> <a href="#" class="setuphelp">Trenger du hjelp?</a></div></div>`;
   if (WZ.step === 1){
     const codes = Object.keys(set.suppliers);
-    h += wzTtxCard(1);
+    h += wzCreditNote() + wzTtxCard(1);
     h += `<div class="card grid" style="gap:12px"><h3>1. Leverandører</h3><div class="small muted">Legg inn leverandørene dere handler fra. Laster du opp fakturaer i neste steg, kan nye leverandører opprettes derfra med kontonummer og kontaktinfo – da kan du hoppe over dette.</div>
       ${codes.length ? `<div class="chips">${codes.map(c => `<button class="chip" data-supedit="${esc(c)}" translate="no">${esc(set.suppliers[c].name)}</button>`).join('')}</div>` : '<div class="empty" style="padding:10px">Ingen leverandører ennå.</div>'}
       <div class="row"><button class="btn" id="wzSupNew">+ Ny leverandør</button>${S.features?.readInvoice ? `<label class="btn" style="cursor:pointer">📎 Les leverandør fra faktura<input type="file" id="wzInv1" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp,.xml" multiple class="hide"></label>` : ''}</div>
@@ -1633,7 +1668,7 @@ function vKomigang(){
   }
   if (WZ.step === 2){
     const s = WZ.sheet;
-    h += wzTtxCard(2);
+    h += wzCreditNote() + wzTtxCard(2);
     h += `<div class="grid g2" style="align-items:start">
       <div class="card grid" style="gap:10px"><h3>Vareliste eller lagerliste</h3><div class="small muted">Excel (.xlsx) eller CSV med én vare per rad. Har lista antall på lager, kan de brukes som første telling i neste steg. <a href="/restoq-varemal.xlsx" download>Last ned Excel-mal</a></div>
         <div class="row"><label class="btn ${s ? '' : 'primary'}" style="cursor:pointer">📄 Velg fil<input type="file" id="wzSheet" accept=".xlsx,.xlsm,.xls,.ods,.numbers,.csv,.txt" class="hide"></label><span class="small muted" translate="no">${s ? esc(s.file) : ''}</span>${s ? '<button class="btn sm" id="wzSheetDel">Fjern</button>' : ''}</div>
@@ -1730,6 +1765,7 @@ function vKomigang(){
   const nx = $('#wzNext'); if (nx) nx.onclick = () => { if (WZ.step === 2) wzReadTable(); WZ.step++; render(); $('#main').scrollTop = 0; };
   const bk = $('#wzBack'); if (bk) bk.onclick = () => { if (WZ.step === 2) wzReadTable(); WZ.step--; render(); };
   const wt = $('#wzTtx'); if (wt) wt.onclick = () => { if (WZ.step === 2) wzReadTable(); wzTtxModal(); };
+  const wcr = $('#wzCredit'); if (wcr) wcr.onclick = () => { if (WZ.step === 2) wzReadTable(); const b = document.getElementById('creditbar'); if (b) b.remove(); creditRetry = null; wzRetryCredit(); };
   if (WZ.step === 1){
     $('#wzSupNew').onclick = () => supplierEditModal(null, {}, () => render());
     const f1 = $('#wzInv1'); if (f1) f1.onchange = e => wzReadInvoices([...e.target.files].slice(0, 20));
