@@ -151,6 +151,8 @@ async function Customers() {
           <label className="f" style={{ flex: 2 }}>Navn på kunden<input name="name" defaultValue="Testkunde Tripletex" required /></label>
           <label className="f" style={{ flex: 2 }}>Testbruker – e-post<input name="email" type="email" required /></label>
           <label className="f" style={{ flex: 1 }}>Navn<input name="owner" defaultValue="Testbruker" /></label>
+          <label className="f" style={{ flex: 2 }}>Hjemmeside<input name="website" placeholder="sted.no" inputMode="url" /></label>
+          <label className="row small" style={{ gap: 8, alignItems: "center", flexBasis: "100%" }}><input type="checkbox" name="consent" value="1" defaultChecked style={{ width: 18, minHeight: 18 }} /> <span>Bruk logo og bilde fra hjemmesiden (ellers bare farger og tekst). Stedets side lenker til hjemmesiden.</span></label>
           <button className="btn dark">Opprett testkunde</button>
         </form>
       </details>
