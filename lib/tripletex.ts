@@ -7,8 +7,23 @@
 import { db } from "./db";
 import { decrypt, encrypt } from "./crypto";
 
-export const tripletexBase = () =>
-  (process.env.TRIPLETEX_BASE || (process.env.TRIPLETEX_ENV === "prod" ? "https://tripletex.no/v2" : "https://api-test.tripletex.tech/v2")).replace(/\/$/, "");
+export type TtxEnv = "test" | "prod";
+const globalEnv = (): TtxEnv => (process.env.TRIPLETEX_ENV === "prod" ? "prod" : "test");
+/** Adresse for et miljø. TRIPLETEX_BASE overstyrer bare serverens eget miljø (TRIPLETEX_ENV). */
+export const baseFor = (env: TtxEnv) =>
+  ((env === globalEnv() && process.env.TRIPLETEX_BASE) || (env === "prod" ? "https://tripletex.no/v2" : "https://api-test.tripletex.tech/v2")).replace(/\/$/, "");
+export const tripletexBase = () => baseFor(globalEnv());
+/** Økt mot Tripletex: øktnøkkel og adressen til miljøet kunden er koblet til. */
+type Sess = { token: string; base: string };
+/** Kundens miljø og consumer token. En kunde med egen testkonto (api-test.tripletex.tech) har sitt eget consumer token. */
+type Ctx = { base: string; consumerToken?: string };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function ctxFromInfo(info: any): Ctx {
+  const env: TtxEnv = info?.env === "prod" || info?.env === "test" ? info.env : globalEnv();
+  let consumerToken = process.env.TRIPLETEX_CONSUMER_TOKEN;
+  if (info?.ck) { try { consumerToken = decrypt(info.ck); } catch {} }
+  return { base: baseFor(env), consumerToken };
+}
 // SECRET_KEY trengs alltid (kryptering); consumerToken bare for employee tokens, ikke for JWT/API-tokens.
 export const tripletexConfigured = () => (process.env.SECRET_KEY ?? "").length >= 32;
 const secretKeyOk = () => (process.env.SECRET_KEY ?? "").length >= 32;
@@ -39,9 +54,9 @@ export function isTripletexJwt(token: string): boolean {
   }
 }
 
-async function createSessionFromJwt(refreshToken: string): Promise<{ token: string; expires: string }> {
+async function createSessionFromJwt(refreshToken: string, base: string): Promise<{ token: string; expires: string }> {
   // Tripletex tillater maks 28800 s (8 t) for økter fra API-token. sessionFor() cacher økten i minnet i 7 t.
-  const res = await fetch(`${tripletexBase()}/token/session/:createFromRefreshToken`, {
+  const res = await fetch(`${base}/token/session/:createFromRefreshToken`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ refreshToken, ttlSeconds: 28800 }),
@@ -64,27 +79,37 @@ async function createSessionFromJwt(refreshToken: string): Promise<{ token: stri
   return { token, expires: isoDate(new Date()) };
 }
 
-async function createSession(employeeToken: string): Promise<{ token: string; expires: string }> {
-  if (isTripletexJwt(employeeToken)) return createSessionFromJwt(employeeToken.trim());
-  if (!process.env.TRIPLETEX_CONSUMER_TOKEN)
-    throw new TripletexError("Restoq har ikke consumer token fra Tripletex ennå. Bruk et API-token fra Tripletex (Selskap → API-tokens) i stedet.");
+async function createSession(employeeToken: string, ctx: Ctx): Promise<{ token: string; expires: string }> {
+  if (isTripletexJwt(employeeToken)) return createSessionFromJwt(employeeToken.trim(), ctx.base);
+  if (!ctx.consumerToken)
+    throw new TripletexError("Restoq har ikke consumer token fra Tripletex ennå. Bruk en testkonto fra api-test.tripletex.tech (lim inn begge nøklene), eller et API-token fra Tripletex (Selskap → API-tokens).");
   const expires = isoDate(new Date(Date.now() + 2 * 864e5));
-  const q = new URLSearchParams({ consumerToken: process.env.TRIPLETEX_CONSUMER_TOKEN!, employeeToken, expirationDate: expires });
-  const res = await fetch(`${tripletexBase()}/token/session/:create?${q}`, { method: "PUT", signal: AbortSignal.timeout(20_000) });
+  const q = new URLSearchParams({ consumerToken: ctx.consumerToken, employeeToken, expirationDate: expires });
+  const res = await fetch(`${ctx.base}/token/session/:create?${q}`, { method: "PUT", signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new TripletexError(res.status === 403 || res.status === 401 ? "Tripletex godtok ikke nøkkelen. Sjekk at API-nøkkelen er laget for Restoq og ikke er slettet." : `Tripletex svarte ${res.status} ved innlogging.`, res.status);
   const j = (await res.json()) as { value?: { token?: string } };
   if (!j.value?.token) throw new TripletexError("Tripletex sendte ingen øktnøkkel.");
   return { token: j.value.token, expires };
 }
 
-/** Lagrer kundens employeeToken kryptert og tester det. */
-export async function connectTripletex(orgId: number, employeeToken: string) {
+/**
+ * Lagrer kundens employeeToken kryptert og tester det.
+ * opts.consumerToken: kunden bruker en egen testkonto fra api-test.tripletex.tech (begge nøklene følger med
+ * kontoen). Da kobles kunden alltid mot testmiljøet, uansett TRIPLETEX_ENV, og consumer token lagres kryptert.
+ */
+export async function connectTripletex(orgId: number, employeeToken: string, opts: { consumerToken?: string } = {}) {
   if (!secretKeyOk()) throw new TripletexError("Tripletex-koblingen er ikke satt opp på serveren (SECRET_KEY mangler).");
-  const s = await createSession(employeeToken.trim());
-  if (isTripletexJwt(employeeToken)) jwtSessions.set(orgId, { token: s.token, until: Date.now() + 7 * 3600e3 });
-  const who = await rawCall(s.token, "GET", "/token/session/>whoAmI");
+  const own = (opts.consumerToken ?? "").trim();
+  const env: TtxEnv = own ? "test" : globalEnv();
+  const ctx: Ctx = own ? { base: baseFor("test"), consumerToken: own } : ctxFromInfo({ env });
+  const s = await createSession(employeeToken.trim(), ctx);
+  const sess: Sess = { token: s.token, base: ctx.base };
+  if (isTripletexJwt(employeeToken)) jwtSessions.set(orgId, { ...sess, until: Date.now() + 7 * 3600e3 });
+  const who = await rawCall(sess, "GET", "/token/session/>whoAmI");
+  let companyName: string | null = null;
+  try { const c = await rawCall(sess, "GET", `/company/${who?.value?.company?.id ?? who?.value?.companyId}?fields=name,organizationNumber`); companyName = c?.value?.name ?? null; } catch {}
   const p = await db();
-  const info = { tokenType: isTripletexJwt(employeeToken) ? "jwt" : "employee", companyId: who?.value?.company?.id ?? who?.value?.companyId ?? null, employee: who?.value?.employee?.id ?? null, connectedAt: new Date().toISOString() };
+  const info = { tokenType: isTripletexJwt(employeeToken) ? "jwt" : "employee", env, ...(own ? { ck: encrypt(own), ownTestAccount: true } : {}), companyId: who?.value?.company?.id ?? who?.value?.companyId ?? null, companyName, employee: who?.value?.employee?.id ?? null, connectedAt: new Date().toISOString() };
   await p.query(
     `INSERT INTO integrations (org_id, provider, secret, info, session_token, session_expires) VALUES ($1, 'tripletex', $2, $3, $4, $5)
      ON CONFLICT (org_id, provider) DO UPDATE SET secret = EXCLUDED.secret, info = EXCLUDED.info, session_token = EXCLUDED.session_token, session_expires = EXCLUDED.session_expires`,
@@ -96,7 +121,9 @@ export async function connectTripletex(orgId: number, employeeToken: string) {
 export async function tripletexStatus(orgId: number) {
   const p = await db();
   const r = (await p.query("SELECT info, created_at FROM integrations WHERE org_id = $1 AND provider = 'tripletex'", [orgId])).rows[0];
-  return { available: secretKeyOk(), connected: !!r, env: process.env.TRIPLETEX_ENV === "prod" ? "prod" : "test", info: r?.info ?? null };
+  // consumer token (ck) sendes aldri til nettleseren
+  const info = r?.info ? { ...r.info, ck: undefined } : null;
+  return { available: secretKeyOk(), connected: !!r, env: (r?.info?.env as TtxEnv | undefined) ?? globalEnv(), serverEnv: globalEnv(), hasConsumerToken: !!process.env.TRIPLETEX_CONSUMER_TOKEN, info };
 }
 
 export async function disconnectTripletex(orgId: number) {
@@ -104,33 +131,34 @@ export async function disconnectTripletex(orgId: number) {
   await p.query("DELETE FROM integrations WHERE org_id = $1 AND provider = 'tripletex'", [orgId]);
 }
 
-const jwtSessions = new Map<number, { token: string; until: number }>();
+const jwtSessions = new Map<number, Sess & { until: number }>();
 
-async function sessionFor(orgId: number): Promise<string> {
+async function sessionFor(orgId: number): Promise<Sess> {
   if (!secretKeyOk()) throw new TripletexError("Tripletex-koblingen er ikke satt opp på serveren (SECRET_KEY).");
   const p = await db();
-  const r = (await p.query("SELECT secret, session_token, session_expires FROM integrations WHERE org_id = $1 AND provider = 'tripletex'", [orgId])).rows[0];
+  const r = (await p.query("SELECT secret, info, session_token, session_expires FROM integrations WHERE org_id = $1 AND provider = 'tripletex'", [orgId])).rows[0];
   if (!r) throw new TripletexError("Regnskap er ikke koblet til. Leder kobler til under Innstillinger → Regnskap.");
   const secret = decrypt(r.secret);
+  const ctx = ctxFromInfo(r.info);
   if (isTripletexJwt(secret)) {
     const c = jwtSessions.get(orgId);
-    if (c && c.until > Date.now()) return c.token;
-    const s = await createSession(secret);
-    jwtSessions.set(orgId, { token: s.token, until: Date.now() + 7 * 3600e3 });
-    return s.token;
+    if (c && c.until > Date.now() && c.base === ctx.base) return { token: c.token, base: c.base };
+    const s = await createSession(secret, ctx);
+    jwtSessions.set(orgId, { token: s.token, base: ctx.base, until: Date.now() + 7 * 3600e3 });
+    return { token: s.token, base: ctx.base };
   }
   const today = isoDate(new Date());
-  if (r.session_token && r.session_expires && isoDate(new Date(r.session_expires)) > today) return decrypt(r.session_token);
-  const s = await createSession(secret);
+  if (r.session_token && r.session_expires && isoDate(new Date(r.session_expires)) > today) return { token: decrypt(r.session_token), base: ctx.base };
+  const s = await createSession(secret, ctx);
   await p.query("UPDATE integrations SET session_token = $2, session_expires = $3 WHERE org_id = $1 AND provider = 'tripletex'", [orgId, encrypt(s.token), s.expires]);
-  return s.token;
+  return { token: s.token, base: ctx.base };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function rawCall(token: string, method: string, path: string, body?: BodyInit, headers: Record<string, string> = {}): Promise<any> {
-  const res = await fetch(`${tripletexBase()}${path}`, {
+async function rawCall(sess: Sess, method: string, path: string, body?: BodyInit, headers: Record<string, string> = {}): Promise<any> {
+  const res = await fetch(`${sess.base}${path}`, {
     method,
-    headers: { Authorization: "Basic " + Buffer.from(`0:${token}`).toString("base64"), Accept: "application/json", ...headers },
+    headers: { Authorization: "Basic " + Buffer.from(`0:${sess.token}`).toString("base64"), Accept: "application/json", ...headers },
     body,
     signal: AbortSignal.timeout(60_000),
   });
@@ -196,8 +224,8 @@ export async function addSupplierPayment(orgId: number, ttxId: number, opts: { p
 
 /** Henter rått innhold (PDF, bilde, EHF-XML) fra Tripletex. */
 export async function ttxBinary(orgId: number, path: string): Promise<{ data: Buffer; mime: string }> {
-  const token = await sessionFor(orgId);
-  const res = await fetch(`${tripletexBase()}${path}`, { headers: { Authorization: "Basic " + Buffer.from(`0:${token}`).toString("base64"), Accept: "*/*" }, signal: AbortSignal.timeout(60_000) });
+  const sess = await sessionFor(orgId);
+  const res = await fetch(`${sess.base}${path}`, { headers: { Authorization: "Basic " + Buffer.from(`0:${sess.token}`).toString("base64"), Accept: "*/*" }, signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new TripletexError(`Tripletex: HTTP ${res.status}`, res.status);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > 15 * 1024 * 1024) throw new TripletexError("Vedlegget er for stort.");

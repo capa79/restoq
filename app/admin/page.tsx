@@ -143,6 +143,19 @@ async function Customers() {
           </div>
         </form>
       </details>
+      <details className="card">
+        <summary><h3 style={{ margin: 0, display: "inline" }}>+ Testkunde for Tripletex</h3></summary>
+        <p className="small muted" style={{ margin: "8px 0 14px" }}>Lager en tom kunde med én administrator, til å teste oppstarten mot Tripletex. Logg inn som testbrukeren, gå til Innstillinger → Regnskap og lim inn consumer token og employee token fra en gratis testkonto på api-test.tripletex.tech. Start så Kom i gang → «Hent fra Tripletex». E-posten kan ikke være i bruk fra før – bruk gjerne et alias, f.eks. navn+test@domene.no.</p>
+        <form action={createOrgAction} className="row" style={{ alignItems: "end" }}>
+          <input type="hidden" name="back" value="/admin?fane=kunder" />
+          <label className="f" style={{ flex: 2 }}>Navn på kunden<input name="name" defaultValue="Testkunde Tripletex" required /></label>
+          <label className="f" style={{ flex: 2 }}>Testbruker – e-post<input name="email" type="email" required /></label>
+          <label className="f" style={{ flex: 1 }}>Navn<input name="owner" defaultValue="Testbruker" /></label>
+          <label className="f" style={{ flex: 2 }}>Hjemmeside<input name="website" placeholder="sted.no" inputMode="url" /></label>
+          <label className="row small" style={{ gap: 8, alignItems: "center", flexBasis: "100%" }}><input type="checkbox" name="consent" value="1" defaultChecked style={{ width: 18, minHeight: 18 }} /> <span>Bruk logo og bilde fra hjemmesiden (ellers bare farger og tekst). Stedets side lenker til hjemmesiden.</span></label>
+          <button className="btn dark">Opprett testkunde</button>
+        </form>
+      </details>
       <div className="card">
         <h3 style={{ marginTop: 0, marginBottom: 12 }}>Kunder ({orgs.length})</h3>
         <div style={{ overflowX: "auto" }}><table>

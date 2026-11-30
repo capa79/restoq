@@ -127,7 +127,7 @@ const ITEMS=[
  ['dg','Pilsner fat 25 l','fat',1290,'Drikke › Øl og cider','Kjøl'],['dg','Tonic 0,2 l (24 stk)','kasse',264,'Drikke › Alkoholfritt','Romtemp.'],
  ['dg','Gin 0,7 l','fl',389,'Drikke › Brennevin','Romtemp.'],['dg','Pant fat','',300,'Annet','']];
 const FEE=/frakt|pant|gebyr/i;
-const S={step:0,max:0,org:'923456783',found:false,email:'',terms:false,dpa:false,c1:'#1F3B2D',c2:'#E8B04B',consent:true,connected:false,weeks:8,sel:new Set(SUP.filter(s=>s.konto.startsWith('4')).map(s=>s.id)),items:null,read:false,count:'later',counts:{},staff:'Ola Nordmann, ola@testbistro.no, ansatt\nKari Nordmann, kari@testbistro.no, administrator',selfjoin:true};
+const S={step:0,max:0,org:'923456783',found:false,email:'',terms:false,dpa:false,c1:'#1F3B2D',c2:'#E8B04B',consent:true,site:'testbistro.no',connected:false,weeks:8,sel:new Set(SUP.filter(s=>s.konto.startsWith('4')).map(s=>s.id)),items:null,read:false,count:'later',counts:{},staff:'Ola Nordmann, ola@testbistro.no, ansatt\nKari Nordmann, kari@testbistro.no, administrator',selfjoin:true};
 const $=s=>document.querySelector(s),st=$('#stage');
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const kr=n=>n.toLocaleString('nb-NO',{maximumFractionDigits:2})+' kr';
@@ -142,14 +142,16 @@ const V=[
 ()=>`<h1>Kom i gang med Restoq</h1><p class="lead">Skriv org.nr. – vi henter resten fra Enhetsregisteret.</p>
 <label for="org">Organisasjonsnummer</label><div class="row"><input type="text" id="org" inputmode="numeric" value="${esc(S.org)}" style="max-width:220px"><button class="btn sec" data-a="lookup">Hent</button></div>
 <p class="note" id="orgmsg">Eksempelet er fiktivt. Nummeret sjekkes med modulus 11.</p>
-${S.found?`<div class="box"><p class="ok" style="margin:0 0 8px">Funnet i Enhetsregisteret (simulert)</p><dl class="found"><dt>Navn</dt><dd>Testkunde Bistro AS</dd><dt>Adresse</dt><dd>Storgata 1, 0155 Oslo</dd><dt>Hjemmeside</dt><dd>testbistro.no</dd><dt>Næring</dt><dd>56.101 Drift av restauranter og kafeer</dd></dl></div>
+${S.found?`<div class="box"><p class="ok" style="margin:0 0 8px">Funnet i Enhetsregisteret (simulert)</p><dl class="found"><dt>Navn</dt><dd>Testkunde Bistro AS</dd><dt>Adresse</dt><dd>Storgata 1, 0155 Oslo</dd><dt>Næring</dt><dd>56.101 Drift av restauranter og kafeer</dd></dl></div>
+<label for="site">Hjemmeside</label><input type="text" id="site" inputmode="url" value="${esc(S.site)}" placeholder="dittsted.no">
+<p class="note">Hentet fra Enhetsregisteret – rett den hvis den er feil. Restoq henter logo, farger og bilde herfra, og stedets side lenker til hjemmesiden.</p>
 <label for="email">Din e-post (du blir kunde-administrator)</label><input type="email" id="email" value="${esc(S.email)}" placeholder="navn@bedrift.no">
 <label class="chk"><input type="checkbox" data-k="terms" ${S.terms?'checked':''}> Jeg godtar kundeavtalen</label>
 <label class="chk"><input type="checkbox" data-k="dpa" ${S.dpa?'checked':''}> Jeg godtar databehandleravtalen</label>
 <p class="note">I ekte versjon: du får en innloggingslenke på e-post, uten passord. Restoq-admin godkjenner kunden.</p>`:''}${nav()}`,
-()=>`<h1>Ser dette riktig ut?</h1><p class="lead">Hentet fra testbistro.no. Slik ser de ansatte stedets egen side og appen.</p>
-<div class="two"><div class="preview"><div class="hero" style="background:${S.c1}"><div class="logo" style="background:${S.c2};color:${S.c1}">TB</div><div><b style="font-size:22px">Testkunde Bistro</b><div style="opacity:.85">Storgata 1, Oslo</div></div></div><div class="body">Nabolagsbistro med åpent kjøkken og sesongmeny.<div class="row" style="margin-top:12px"><span class="btn" style="background:${S.c1}">Logg inn</span></div><div class="pw">powered by Restoq · restoq.no/v/testkunde-bistro</div></div></div>
-<div><label for="c1">Hovedfarge</label><input type="color" id="c1" value="${S.c1}" style="width:100%;height:44px"><label for="c2">Aksentfarge</label><input type="color" id="c2" value="${S.c2}" style="width:100%;height:44px"><button class="btn sec" data-a="refetch" style="margin-top:14px;width:100%">Hent på nytt</button></div></div>
+()=>`<h1>Ser dette riktig ut?</h1><p class="lead">${S.site?`Hentet fra ${esc(S.site)}.`:'Ingen hjemmeside oppgitt – last opp logo og velg farger selv.'} Slik ser de ansatte stedets egen side og appen.</p>
+<div class="two"><div class="preview"><div class="hero" style="background:${S.c1}"><div class="logo" style="background:${S.c2};color:${S.c1}">TB</div><div><b style="font-size:22px">Testkunde Bistro</b><div style="opacity:.85">Storgata 1, Oslo</div></div></div><div class="body">Nabolagsbistro med åpent kjøkken og sesongmeny.<div class="row" style="margin-top:12px"><span class="btn" style="background:${S.c1}">Logg inn</span></div><div class="pw">${S.site?`<a href="https://${esc(S.site.replace(/^https?:\/\//,''))}" target="_blank" rel="noopener" style="color:inherit">${esc(S.site.replace(/^https?:\/\/(www\.)?/,''))}</a> · `:''}powered by Restoq · restoq.no/v/testkunde-bistro</div></div></div>
+<div><label for="c1">Hovedfarge</label><input type="color" id="c1" value="${S.c1}" style="width:100%;height:44px"><label for="c2">Aksentfarge</label><input type="color" id="c2" value="${S.c2}" style="width:100%;height:44px"><label for="site2">Hjemmeside</label><input type="text" id="site2" inputmode="url" value="${esc(S.site)}" placeholder="dittsted.no"><button class="btn sec" data-a="refetch" style="margin-top:14px;width:100%">Hent på nytt</button></div></div>
 <label class="chk"><input type="checkbox" data-k="consent" ${S.consent?'checked':''}> Restoq kan bruke logo og bilde fra hjemmesiden vår</label>
 ${S.consent?'':'<p class="warn">Uten samtykke brukes bare farger og tekst – ingen logo eller bilde.</p>'}${nav()}`,
 ()=>`<h1>Koble til Tripletex</h1><p class="lead">Da henter Restoq leverandører og fakturaer selv, og godkjente fakturaer går rett til regnskapet.</p>
@@ -227,6 +229,7 @@ st.addEventListener('input',e=>{const t=e.target;
  if(t.id==='email'){S.email=t.value;const b=st.querySelector('[data-a=next]');if(b)b.disabled=!canNext()}
  if(t.id==='staff')S.staff=t.value;
  if(t.id==='org')S.org=t.value;
+ if(t.id==='site'||t.id==='site2')S.site=t.value.trim();
 });
 $('#steps').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b&&!b.disabled)go(+b.dataset.go)});
 $('#fbcopy').addEventListener('click',async()=>{const txt=`Restoq oppstart – steg ${S.step+1} (${STEPS[S.step]}):\n${$('#fbtext').value}`;try{await navigator.clipboard.writeText(txt);$('#fbmsg').textContent='Kopiert.'}catch{$('#fbmsg').textContent='Kunne ikke kopiere – merk teksten og kopier selv.'}});

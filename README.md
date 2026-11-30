@@ -84,6 +84,20 @@ Endepunkter som brukes (`lib/tripletex.ts`):
 
 **Må verifiseres i Tripletex-testmiljøet før produksjon:** HTTP-metode og parametre for `:approve` og `:addPayment` (særlig hva `paymentType` skal være – settes med `TRIPLETEX_PAYMENT_TYPE`), og feltnavn i svaret fra `/supplierInvoice`. Restoq bokfører ikke selv: fakturaen bokføres (konteres) i Tripletex. Utbetaling krever at banken er koblet til Tripletex.
 
+## Kom i gang fra Tripletex (oppstart for nye kunder)
+Når kunden har koblet til Tripletex, viser Kom i gang-veiviseren (steg 1 og 2) «Hent fra Tripletex»:
+1. Restoq henter leverandørfakturaene for de siste 4, 6, 8 eller 12 ukene (`GET /api/tripletex/oppstart?uker=8`): bokførte fakturaer fra `GET /supplierInvoice` (med kontoene de er bokført på, `voucher(postings(account))`) og bilag i bilagsmottaket (`GET /ledger/voucher/>voucherReception`).
+2. Fakturaene grupperes per leverandør (org.nr., ellers navn) med antall, sum, siste dato og kostnadskontoer. Leverandører bokført på kontoklasse 4 (varekostnad), eller som allerede er registrert i Restoq, er krysset av på forhånd.
+3. Valgte fakturaer hentes én og én (`POST /api/tripletex/oppstart/les`, tre om gangen): EHF hvis den finnes, ellers vedlegget på bilaget, ellers `GET /supplierInvoice/{id}/pdf`. Dokumentet lagres i Restoq og leses med Claude (samme grense: 150 per kunde per døgn).
+4. Resultatet går inn i veiviseren som opplastede fakturaer: nye leverandører foreslås med org.nr., adresse og kontonummer, og varene havner i tabellen med avkrysning.
+Logikken ligger i `lib/ttx-onboard.ts`. Feltnavn og BETA-endepunkter (`/supplierInvoice`, `/pdf`) må verifiseres i testmiljøet.
+
+### Testkunde med egen Tripletex-testkonto
+- Admin → Kunder → «+ Testkunde for Tripletex» lager en tom kunde med én administrator (midlertidig passord vises hvis e-post ikke er satt opp).
+- Lag en gratis testkonto på api-test.tripletex.tech. Den gir både consumer token og employee token.
+- Logg inn som testbrukeren → Innstillinger → Regnskap → «Testkonto fra Tripletex»: lim inn begge. Kunden kobles da alltid mot testmiljøet, uansett `TRIPLETEX_ENV`, og consumer token lagres kryptert per kunde (`integrations.info.ck`, sendes aldri til nettleseren).
+- Legg noen leverandørfakturaer inn i testselskapets bilagsmottak (eller bokfør dem), og kjør Kom i gang → «Hent fra Tripletex».
+
 ## API v1 (for skannere, EDI og andre systemer)
 Se `/api-dokumentasjon`. Nøkler lages av leder under Innstillinger → API-nøkler (`Authorization: Bearer rq_…`, bare hash lagres).
 - `POST /api/v1/invoices`, `GET /api/v1/invoices[?status=]`, `GET /api/v1/invoices/:id`
