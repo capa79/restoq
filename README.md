@@ -128,6 +128,9 @@ Tabellene opprettes automatisk første gang appen kobler til databasen.
 4. Domene: Render → Settings → Custom Domains → `restoq.no` og `www.restoq.no`, og legg inn DNS-postene Render viser hos domeneleverandøren.
 5. Google Cloud: OAuth-klient med redirect over. Resend: bekreft restoq.no.
 
+## Import av lagerbeholdning (Excel, ODS, CSV)
+Varetelling → «Importer beholdning fra Excel/CSV» (starter en ny telling) eller «Importer fra Excel/CSV» i en pågående telling. Filtyper: .xlsx/.xlsm og .ods leses på serveren (`/api/import/sheet`: exceljs, ellers `lib/xlsx-lite.ts`, som også leser OpenDocument), CSV i nettleseren. Kolonnene gjettes (varenummer, varenavn, leverandør, antall, utløpsdato) og kan rettes. Radene kobles til varene på varenummer (og leverandør hvis oppgitt), ellers navn; rader uten treff listes. Samme vare på flere rader legges sammen; tidligste utløpsdato brukes. Ingenting lagres før brukeren bekrefter, og tellingen må fortsatt fullføres og signeres. Gammel .xls og Numbers må lagres som .xlsx eller CSV først (brukeren får beskjed).
+
 ## Slette kunder (arkiv)
 Admin → Kunder → kunden → «Slett kunden» arkiverer kunden (`orgs.archived_at`): brukerne logges ut og kan ikke logge inn (passord, Google og API-nøkler avvises), stedets side (/v/…) forsvinner, og automatisk henting fra Tripletex/Planday stopper. Alle data beholdes. Admin → Arkiv viser slettede kunder med «Gjenopprett» og «Slett permanent» (skriv kundens navn; sletter kunden, brukerne og alle data). Alt logges i hendelsesloggen.
 

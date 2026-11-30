@@ -24,7 +24,8 @@ export async function readXlsxLite(buf: Buffer): Promise<{ name: string; rows: s
 
   const wb = await get("xl/workbook.xml");
   if (!wb) {
-    if (zip.file("content.xml")) throw new SheetFormatError("Dette er en OpenDocument-fil (.ods). Lagre den som Excel (.xlsx) eller CSV og prøv igjen.");
+    const ods = await get("content.xml");
+    if (ods) return readOdsContent(ods);
     if (zip.file(/^Index\//).length) throw new SheetFormatError("Dette er en Numbers-fil. Velg Arkiv → Eksporter til → Excel i Numbers og last opp .xlsx-filen.");
     throw new SheetFormatError("Filen ser ikke ut som et Excel-ark (.xlsx).");
   }
@@ -76,6 +77,40 @@ export async function readXlsxLite(buf: Buffer): Promise<{ name: string; rows: s
         vals[i] = val.trim();
       }
       if (vals.some((x) => x)) rows.push(vals);
+    }
+    if (rows.length) out.push({ name, rows });
+  }
+  return out;
+}
+
+/**
+ * OpenDocument-regneark (.ods fra LibreOffice, OpenOffice, Google Regneark-eksport): leser content.xml.
+ * Tekst fra <text:p>, tall fra office:value, datoer fra office:date-value. Gjentatte rader/celler
+ * (number-rows-repeated / number-columns-repeated) utvides, men tomme gjentakelser på slutten hoppes over.
+ */
+function readOdsContent(xml: string): { name: string; rows: string[][] }[] {
+  const out: { name: string; rows: string[][] }[] = [];
+  for (const t of xml.matchAll(/<table:table\b([^>]*)>([\s\S]*?)<\/table:table>/g)) {
+    const name = unxml(attr(` ${t[1]}`, "table:name") ?? `Ark ${out.length + 1}`);
+    const rows: string[][] = [];
+    for (const r of t[2].matchAll(/<table:table-row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/table:table-row>)/g)) {
+      if (rows.length >= 5000) break;
+      const vals: string[] = [];
+      for (const c of (r[2] ?? "").matchAll(/<table:(?:covered-)?table-cell\b([^>]*?)(?:\/>|>([\s\S]*?)<\/table:(?:covered-)?table-cell>)/g)) {
+        const a = ` ${c[1]}`;
+        const type = attr(a, "office:value-type");
+        let val = "";
+        if (type === "date") val = (attr(a, "office:date-value") ?? "").slice(0, 10);
+        else if (type === "float" || type === "currency" || type === "percentage") val = attr(a, "office:value") ?? "";
+        else if (type === "boolean") val = attr(a, "office:boolean-value") === "true" ? "TRUE" : "FALSE";
+        if (!val) val = [...(c[2] ?? "").matchAll(/<text:p\b[^>]*>([\s\S]*?)<\/text:p>/g)].map((m) => unxml(m[1].replace(/<text:s\b[^>]*\/>/g, " ").replace(/<text:tab\b[^>]*\/>/g, "\t").replace(/<[^>]+>/g, ""))).join("\n");
+        const rep = Math.min(Number(attr(a, "table:number-columns-repeated") ?? 1) || 1, val.trim() ? 200 : 1);
+        for (let k = 0; k < rep && vals.length <= 200; k++) vals.push(val.trim());
+      }
+      while (vals.length && !vals[vals.length - 1]) vals.pop();
+      if (!vals.length) continue;
+      const rrep = Math.min(Number(attr(` ${r[1]}`, "table:number-rows-repeated") ?? 1) || 1, 100);
+      for (let k = 0; k < rrep && rows.length < 5000; k++) rows.push([...vals]);
     }
     if (rows.length) out.push({ name, rows });
   }

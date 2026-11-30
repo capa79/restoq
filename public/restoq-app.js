@@ -581,7 +581,8 @@ function vTelling(){
     countWork = null;
     h += `<div class="card grid g2" style="align-items:end"><div><h3>Start ny telling</h3><div class="small muted">${done[0] ? 'Forrige telling: '+fmtDL(done[0].date) : 'Dette blir første telling. Faktisk forbruk beregnes fra og med andre telling.'}</div></div>
       <div class="row" style="flex-wrap:nowrap"><label class="f" style="flex:1">Tellingsdato<input type="date" id="cDate" value="${C.today}"></label><button class="btn primary lg" id="cStart" ${ro()}>Start telling</button></div></div>
-      <div class="row"><button class="btn" id="cSheet">Last ned telleliste (for utskrift)</button><span class="small muted">Excel-fil sortert kjøl → frys → tørr, med kolonner å skrive i.</span></div>`;
+      <div class="row"><button class="btn" id="cSheet">Last ned telleliste (for utskrift)</button><span class="small muted">Fil sortert kjøl → frys → tørr, med kolonner å skrive i.</span></div>
+      <div class="row"><button class="btn" id="cImport" ${ro()}>Importer beholdning fra Excel/CSV</button><span class="small muted">Lagerbeholdning fra et annet system eller en utfylt telleliste (.xlsx, .ods eller .csv). Du ser over før noe lagres.</span></div>`;
   } else {
     if (!countWork || countWork.id !== draft.id || (!countDirty && !countSaving)) countWork = JSON.parse(JSON.stringify(draft));
     const L = countWork.lines || (countWork.lines = {});
@@ -600,7 +601,7 @@ function vTelling(){
     const theoAny = items.some(i => isCounted(i) && tq(i) != null);
     const diffV = val - theoCounted;
     h += `<div class="card"><div class="row between"><div><h3>Telling ${fmtDL(countWork.date)}</h3><div class="small muted">Lagres automatisk mens du teller · ${countSaving ? 'lagrer …' : countDirty ? 'endringer venter' : 'alt er lagret'}</div></div>
-      <div class="row"><span class="num"><b>${nDone}</b> av ${items.length} talt · ${kr(val)}</span><button class="btn danger sm" id="cDiscard" ${ro()}>Forkast</button></div></div>
+      <div class="row"><span class="num"><b>${nDone}</b> av ${items.length} talt · ${kr(val)}</span><button class="btn sm" id="cImport" ${ro()}>Importer fra Excel/CSV</button><button class="btn danger sm" id="cDiscard" ${ro()}>Forkast</button></div></div>
       <div class="progress" style="margin-top:10px"><span style="width:${nDone/items.length*100}%"></span></div>
       ${hasTheo ? `<div class="grid g3 cvals" style="margin-top:12px"><div><div class="small muted">Teoretisk verdi (talte varer)</div><div class="num big2">${theoAny ? kr(theoCounted) : '–'}</div></div><div><div class="small muted">Faktisk verdi (talt)</div><div class="num big2">${kr(val)}</div></div><div><div class="small muted">Avvik</div><div class="num big2 ${theoAny && diffV < -0.5 ? 'neg' : theoAny && diffV > 0.5 ? 'pos' : ''}">${theoAny ? `${diffV > 0 ? '+' : ''}${kr(diffV)}${theoCounted ? ` <span class="small">(${diffV > 0 ? '+' : ''}${nf1.format(diffV / theoCounted * 100)} %)</span>` : ''}` : '–'}</div></div></div>` : '<div class="small muted" style="margin-top:8px">Teoretisk verdi vises fra og med andre telling.</div>'}</div>`;
     h += `<div class="row between"><div class="chips">${[...STORES,'Alle'].map(s => { const arr = s==='Alle'?items:byStore(s); const d = arr.filter(isCounted).length; return `<button class="chip ${UI.cStore===s&&!sq?'on':''}" data-cs="${s}">${s} <span class="num muted">${d}/${arr.length}</span></button>`; }).join('')}
@@ -621,6 +622,7 @@ function vTelling(){
   document.querySelectorAll('[data-reopen]').forEach(b => b.onclick = () => confirmBox('Åpne siste telling for retting?', 'Tellingen blir «pågår» igjen til du fullfører og signerer den på nytt. Signaturen fjernes. Beregningene bruker forrige telling så lenge.', 'Åpne', async () => { const c = JSON.parse(JSON.stringify(S.counts.find(x => x.id === b.dataset.reopen))); const id = c.id; delete c.id; c.status = 'pågår'; delete c.signed; await store.put('counts', id, c); }));
   document.querySelectorAll('[data-cdl]').forEach(b => b.onclick = () => { const c = S.counts.find(x => x.id === b.dataset.cdl); const sg = c.signed; download(`telling-${c.date}.csv`, csv([['Lager','Leverandør','Varenr','Vare','Enhet','Teoretisk antall','Talt antall','Avvik antall','Utløpsdato','Pris','Teoretisk verdi','Faktisk verdi','Avvik verdi'], ...getItems().map(i => { const l = c.lines[i.id] || {}; const pr = l.p ?? i.price; const t = l.t; return [i.stor,i.sup,i.no,i.name,i.unit,t ?? '',l.q??'',t != null && l.q != null && l.q !== '' ? Math.round((l.q - t)*100)/100 : '',l.exp||'',pr,t != null ? Math.round(t*pr) : '',l.q?Math.round(l.q*pr):'',t != null && l.q != null && l.q !== '' ? Math.round((l.q - t)*pr) : '']; }), [], ...(sg ? [['Signert av', sg.name], ['Rolle', sg.role || ''], ['Innlogget bruker', sg.by || ''], ['Tidspunkt', sg.at], ['Teoretisk verdi', sg.theoValue ?? ''], ['Faktisk verdi', sg.actualValue], ['Avvik', sg.diff ?? '']] : [['Ikke signert']])])); });
   document.querySelectorAll('[data-csig]').forEach(b => b.onclick = () => countSignatureModal(S.counts.find(x => x.id === b.dataset.csig)));
+  const ci = $('#cImport'); if (ci) ci.onclick = () => { if (draft) flushCount(); countImportModal(draft); };
   if (!draft) return;
   const L = countWork.lines;
   const mark = id => { const row = document.getElementById('row-'+id); const v = L[id] && L[id].q != null && L[id].q !== ''; if (row) row.classList.toggle('done', v); };
@@ -634,6 +636,79 @@ function vTelling(){
   document.querySelectorAll('[data-ce]').forEach(inp => inp.onchange = () => { const id = inp.dataset.ce; L[id] = L[id] || {}; if (inp.value) L[id].exp = inp.value; else delete L[id].exp; queueCountSave(); });
   $('#cDiscard').onclick = () => confirmBox('Forkaste tellingen?', 'Alt du har talt i denne tellingen slettes. Tidligere tellinger påvirkes ikke.', 'Forkast', async () => { clearTimeout(countSaveTimer); countDirty = false; await store.del('counts', draft.id); countWork = null; });
   $('#cFinish').onclick = () => finishCount(draft, done[0], items);
+}
+/* ---- Import av lagerbeholdning fra Excel (.xlsx/.xlsm), OpenDocument (.ods) eller CSV ---- */
+const CI_FIELDS = [['', '– Ikke bruk –'], ['no', 'Varenummer'], ['name', 'Varenavn'], ['sup', 'Leverandør'], ['qty', 'Antall på lager (må velges)'], ['exp', 'Utløpsdato']];
+/** Dato fra cellen: 2026-12-24, 24.12.2026 eller 24.12.26. */
+const ciDate = v => { const t = String(v || '').trim(); if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10); const m = t.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})$/); return m ? `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null; };
+/** Tall fra cellen: tåler «12,5», «1 200», «12 stk». */
+const ciNum = v => { let t = String(v ?? '').replace(/[\s\u00a0]/g, '').replace(/[^0-9,.\-]/g, ''); if (!t || !/\d/.test(t)) return null; if (t.includes(',') && t.includes('.')) t = t.replace(/\./g, '').replace(',', '.'); else t = t.replace(',', '.'); const n = Number(t); return isFinite(n) ? n : null; };
+/** Finn varen en rad gjelder: varenummer (og leverandør hvis oppgitt), ellers navn. */
+function ciMatch(items, r){
+  const set = SET();
+  const supOk = i => { if (!r.sup) return true; const v = r.sup.trim().toUpperCase(); return i.sup === v || sameSupName(set.suppliers[i.sup]?.name || '', r.sup); };
+  if (r.no){ const hits = items.filter(i => normNo(i.no) && normNo(i.no) === normNo(r.no)); const h = hits.filter(supOk); if (h.length === 1) return h[0]; if (hits.length === 1 && !r.sup) return hits[0]; }
+  if (r.name){ const n = normName(r.name); const ex = items.filter(i => normName(i.name) === n && supOk(i)); if (ex.length === 1) return ex[0]; if (n.length > 4){ const c = items.filter(i => supOk(i) && (normName(i.name).includes(n) || n.includes(normName(i.name)))); if (c.length === 1) return c[0]; } }
+  return null;
+}
+function countImportModal(draft){
+  const items = getItems();
+  if (!items.length){ toast('Dere har ingen varer ennå. Legg inn varer først (Varer eller Kom i gang).'); return; }
+  const st = {sheet: null, idx: 0, headRow: 0, map: {}, overwrite: true, date: C.today, file: ''};
+  const rowsOf = () => { if (!st.sheet) return []; const m = st.map; const g = (r, k) => m[k] != null && m[k] !== '' ? String(r[m[k]] ?? '').trim() : '';
+    return st.sheet[st.idx].rows.slice(st.headRow + 1).map(r => ({no: g(r, 'no'), name: g(r, 'name'), sup: g(r, 'sup'), qtyRaw: g(r, 'qty'), qty: ciNum(g(r, 'qty')), exp: ciDate(g(r, 'exp'))})).filter(r => (r.no || r.name) && !/^EKSEMPEL\b/i.test(r.name) && !/^(sum|totalt?)\b/i.test(r.name)); };
+  const guess = () => { const rows = st.sheet[st.idx].rows; for (let r = 0; r < Math.min(rows.length, 15); r++){ const map = {}; rows[r].forEach((hd, i) => { const g = wzFieldFor(hd); if (g && ['no','name','sup','qty','exp'].includes(g[0]) && map[g[0]] == null) map[g[0]] = i; if (!g && /^(antall|talt|beholdning|qty|stock)$/i.test(String(hd).trim()) && map.qty == null) map.qty = i; }); if (map.qty != null && (map.no != null || map.name != null)){ st.headRow = r; st.map = map; return; } } st.headRow = 0; st.map = {}; };
+  const draw = m => {
+    const body = m.querySelector('#ciBody');
+    if (!st.sheet){ body.innerHTML = `<div class="small muted">Excel (.xlsx), OpenDocument (.ods fra LibreOffice eller Google Regneark) eller CSV, med én vare per rad og kolonnenavn øverst. Lista trenger <b>antall</b> og <b>varenummer eller varenavn</b>. Telleliste lastet ned fra Restoq kan fylles ut og importeres direkte.</div>
+      <div class="row"><label class="btn primary" style="cursor:pointer">📄 Velg fil<input type="file" id="ciFile" accept=".xlsx,.xlsm,.ods,.csv,.txt,text/csv" class="hide"></label></div>
+      <div class="small muted">Gammel Excel-fil (.xls) eller Numbers? Åpne den og velg <b>Lagre som / Eksporter → Excel-arbeidsbok (.xlsx)</b>, eller CSV.</div>`;
+      const fi = body.querySelector('#ciFile'); fi.onchange = async e => { const f = e.target.files[0]; if (!f) return; body.innerHTML = '<div class="small muted"><span class="spin"></span> Leser filen …</div>'; try { if (/\.xls$/i.test(f.name)) throw new Error('Dette er en gammel Excel-fil (.xls). Åpne den i Excel og velg Lagre som → Excel-arbeidsbok (.xlsx), og last opp på nytt.'); const sheets = await readSheetFile(f); if (!sheets.length) throw new Error('Fant ingen rader i filen.'); st.sheet = sheets; st.file = f.name; st.idx = Math.max(0, sheets.findIndex(x => /lager|telling|beholdning|varer/i.test(x.name))); guess(); } catch(err){ toast(err.message || 'Kunne ikke lese filen.'); } draw(m); };
+      return;
+    }
+    const sh = st.sheet[st.idx]; const head = sh.rows[st.headRow] || []; const R = rowsOf();
+    const withQty = R.filter(r => r.qty != null);
+    const matched = withQty.map(r => ({r, it: ciMatch(items, r)}));
+    const ok = matched.filter(x => x.it); const miss = matched.filter(x => !x.it);
+    const seen = new Map(); ok.forEach(x => seen.set(x.it.id, (seen.get(x.it.id) || 0) + 1));
+    const dup = [...seen.values()].filter(n => n > 1).length;
+    const L = draft ? (countWork?.lines || draft.lines || {}) : {};
+    const already = ok.filter(x => L[x.it.id] && L[x.it.id].q != null && L[x.it.id].q !== '').length;
+    const fieldOf = i => Object.keys(st.map).find(f => st.map[f] === i) || '';
+    const ex = i => [...new Set(sh.rows.slice(st.headRow + 1).map(r => String(r[i] ?? '').trim()).filter(Boolean))].slice(0, 3);
+    body.innerHTML = `<div class="small"><b translate="no">${esc(st.file)}</b> · ${R.length} <span>rader</span> <button class="btn sm" id="ciOther">Velg annen fil</button></div>
+      ${st.sheet.length > 1 ? `<label class="f">Ark<select id="ciIdx">${st.sheet.map((x, i) => `<option value="${i}" ${i === st.idx ? 'selected' : ''} translate="no">${esc(x.name)}</option>`).join('')}</select></label>` : ''}
+      <div class="tblwrap" style="max-height:220px"><table><thead><tr><th>Kolonne i fila</th><th>Eksempler</th><th>Hva er dette?</th></tr></thead><tbody>${head.map((hd, i) => `<tr class="${fieldOf(i) ? '' : 'off'}"><td><b translate="no">${esc(hd || 'Kolonne ' + (i + 1))}</b></td><td class="small muted" translate="no">${ex(i).map(esc).join(' · ') || '–'}</td><td><select data-cicol="${i}">${CI_FIELDS.map(([k, l]) => `<option value="${k}" ${fieldOf(i) === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+      ${st.map.qty == null || (st.map.no == null && st.map.name == null) ? '<div class="note warn small"><div>Velg hvilken kolonne som har <b>antall på lager</b>, og hvilken som har <b>varenummer</b> eller <b>varenavn</b>.</div></div>' : `
+      <div class="grid g3" style="gap:8px"><div class="stat"><b>${ok.length - dup}</b><span class="small muted"> varer funnet</span></div><div class="stat"><b>${miss.length}</b><span class="small muted"> rader uten treff</span></div><div class="stat"><b>${R.length - withQty.length}</b><span class="small muted"> rader uten antall (hoppes over)</span></div></div>
+      ${dup ? `<div class="note warn small"><div>${dup} <span>varer står på flere rader. Antallene legges sammen.</span></div></div>` : ''}
+      ${miss.length ? `<details class="small"><summary style="cursor:pointer">Vis rader uten treff (${miss.length})</summary><div class="muted" style="margin-top:6px">Disse finnes ikke blant varene i Restoq, eller passer med flere varer. Legg dem inn under Varer først, eller rett varenummer/navn i fila.</div><ul style="margin:6px 0 0;padding-left:18px">${miss.slice(0, 30).map(x => `<li translate="no">${esc([x.r.no, x.r.name, x.r.sup].filter(Boolean).join(' · '))} – ${esc(x.r.qtyRaw)}</li>`).join('')}${miss.length > 30 ? `<li>… ${miss.length - 30} til</li>` : ''}</ul></details>` : ''}
+      ${draft ? `${already ? `<label class="row small" style="gap:8px"><input type="checkbox" id="ciOver" ${st.overwrite ? 'checked' : ''} style="width:20px;height:20px"> <span>Overskriv</span> ${already} <span>varer som allerede er talt i denne tellingen</span></label>` : ''}` : `<label class="f" style="max-width:220px">Tellingsdato<input type="date" id="ciDate" value="${st.date}"></label><div class="small muted">Det startes en ny telling med disse antallene. Du kan rette og telle resten før du fullfører og signerer.</div>`}`}
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="ciGo" ${ok.length ? '' : 'disabled'}>${draft ? 'Fyll inn' : 'Start telling med'} ${ok.length - dup} varer</button></div>`;
+    body.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
+    body.querySelector('#ciOther').onclick = () => { st.sheet = null; draw(m); };
+    const ix = body.querySelector('#ciIdx'); if (ix) ix.onchange = () => { st.idx = +ix.value; guess(); draw(m); };
+    body.querySelectorAll('[data-cicol]').forEach(sel => sel.onchange = () => { const i = +sel.dataset.cicol; Object.keys(st.map).forEach(k => { if (st.map[k] === i) delete st.map[k]; }); if (sel.value) st.map[sel.value] = i; draw(m); });
+    const ov = body.querySelector('#ciOver'); if (ov) ov.onchange = () => { st.overwrite = ov.checked; };
+    const dt = body.querySelector('#ciDate'); if (dt) dt.onchange = () => { st.date = dt.value || C.today; };
+    const go = body.querySelector('#ciGo'); if (go) go.onclick = async () => {
+      go.disabled = true;
+      const lines = {}; ok.forEach(({r, it}) => { const l = lines[it.id] || (lines[it.id] = {}); l.q = Math.round(((l.q || 0) + r.qty) * 1000) / 1000; if (r.exp && (!l.exp || r.exp < l.exp)) l.exp = r.exp; });
+      const n = Object.keys(lines).length;
+      try {
+        if (draft){
+          if (!countWork || countWork.id !== draft.id) countWork = JSON.parse(JSON.stringify(draft));
+          const CL = countWork.lines || (countWork.lines = {}); let set = 0;
+          Object.entries(lines).forEach(([id, l]) => { if (!st.overwrite && CL[id] && CL[id].q != null && CL[id].q !== '') return; CL[id] = {...(CL[id] || {}), q: l.q, ...(l.exp ? {exp: l.exp} : {})}; set++; });
+          closeModal(); queueCountSave(); await flushCount(); toast(`${set} varer er fylt inn fra ${st.file}.`); render();
+        } else {
+          const id = uid(); await store.put('counts', id, {date: st.date, status: 'pågår', lines, ts: Date.now(), source: {file: st.file, at: new Date().toISOString()}});
+          closeModal(); toast(`Tellingen er startet med ${n} varer fra ${st.file}. Se over og fullfør.`);
+        }
+      } catch(e){ go.disabled = false; toast(e.message || 'Kunne ikke lagre.'); }
+    };
+  };
+  modal(`<h3>Importer lagerbeholdning</h3><div id="ciBody" class="grid" style="gap:12px"></div>`, m => draw(m));
 }
 function queueCountSave(){ countDirty = true; clearTimeout(countSaveTimer); countSaveTimer = setTimeout(flushCount, 900); }
 async function flushCount(){
