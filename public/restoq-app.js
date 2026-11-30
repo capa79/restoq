@@ -243,6 +243,8 @@ function getItems(){
   list.forEach(i => { if (i.stor && !STORES.includes(i.stor)) i.stor = storFix(i.stor); });
   return list.filter(i => !i.removed);
 }
+/** Dato for første fullførte telling (startbeholdningen). Varemottak og fakturaer på eller før denne datoen er med i de talte antallene og regnes ikke inn i beholdningen. */
+const firstCountDate = () => S.counts.filter(c => c.status === 'fullført' && c.date).map(c => c.date).sort()[0] || null;
 /** Varer importert uten leverandør samles under en plassholder-leverandør og kobles til riktig leverandør senere (Varer → «Koble til leverandør»). */
 const NO_SUP = 'UTEN';
 const isNoSup = c => c === NO_SUP;
@@ -282,7 +284,8 @@ function compute(){
     if (o.status === 'mottatt') rcv.push({id:l.id, date:o.deliveryDate, qty: l.recv != null ? l.recv : l.qty});
     else if (o.status === 'bestilt') open[l.id] = (open[l.id]||0) + (l.qty||0);
   }));
-  const sumIn = (arr, id, after, upTo) => arr.reduce((s,x) => s + ((x.id === id || x.itemId === id) && x.date > after && (!upTo || x.date <= upTo) ? (x.qty||0) : 0), 0);
+  // Bare bevegelser ETTER tellingsdatoen telles: varer mottatt (og fakturert) på eller før tellingen er allerede med i de talte antallene.
+  const sumIn = (arr, id, after, upTo) => arr.reduce((s,x) => s + ((x.id === id || x.itemId === id) && x.date && x.date > after && (!upTo || x.date <= upTo) ? (x.qty||0) : 0), 0);
   const wasteArr = S.waste.map(w => ({id:w.itemId, date:w.date, qty:w.qty}));
   // Siste manuelle bestandsendring per vare (signert med passord). Brukes som utgangspunkt hvis den er nyere enn tellingen.
   const lastAdj = {}; (S.adjust || []).forEach(a => { const o = lastAdj[a.itemId]; if (!o || a.date > o.date || (a.date === o.date && (a.ts||0) > (o.ts||0))) lastAdj[a.itemId] = a; });
@@ -737,7 +740,7 @@ function countImportModal(draft){
   const items = getItems();
   const aiOn = !!S.features?.readInvoice;
   // create: rader uten treff blir nye varer (uten leverandør – kobles etterpå). Standard når kunden ikke har varer ennå.
-  const st = {sheet: null, idx: 0, headRow: 0, map: {}, overwrite: true, date: C.today, file: '', ai: null, create: !items.length};
+  const st = {sheet: null, idx: 0, headRow: 0, map: {}, overwrite: true, date: '', file: '', ai: null, create: !items.length};
   const byId = Object.fromEntries(items.map(i => [i.id, i]));
   const itemLabel = it => `${it.name} · ${it.sup} ${it.no || ''} · ${it.unit}`.trim();
   const rowsOf = () => { if (!st.sheet) return []; const m = st.map; const g = (r, k) => m[k] != null && m[k] !== '' ? String(r[m[k]] ?? '').trim() : '';
@@ -806,8 +809,8 @@ function countImportModal(draft){
       ${st.ai && st.ai.asked && !st.ai.busy && !aiRows.length && miss.length ? '<div class="small muted">AI fant ingen sikre treff for radene uten treff.</div>' : ''}
       ${dup ? `<div class="note warn small"><div>${dup} <span>varer står på flere rader. Antallene legges sammen.</span></div></div>` : ''}
       ${miss.length ? `<details class="small"><summary style="cursor:pointer">Vis rader uten treff (${miss.length})</summary><div class="muted" style="margin-top:6px">Disse finnes ikke blant varene i Restoq, eller passer med flere varer. Legg dem inn under Varer først, eller rett varenummer/navn i fila.</div><ul style="margin:6px 0 0;padding-left:18px">${miss.slice(0, 30).map(x => `<li translate="no">${esc([x.r.no, x.r.name, x.r.sup].filter(Boolean).join(' · '))} – ${esc(x.r.qtyRaw)}</li>`).join('')}${miss.length > 30 ? `<li>… ${miss.length - 30} til</li>` : ''}</ul></details>` : ''}
-      ${draft ? `${already ? `<label class="row small" style="gap:8px"><input type="checkbox" id="ciOver" ${st.overwrite ? 'checked' : ''} style="width:20px;height:20px"> <span>Overskriv</span> ${already} <span>varer som allerede er talt i denne tellingen</span></label>` : ''}` : `<label class="f" style="max-width:220px">Tellingsdato<input type="date" id="ciDate" value="${st.date}"></label><div class="small muted">Det startes en ny telling med disse antallene. Du kan rette og telle resten før du fullfører og signerer.</div>`}`}
-      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="ciGo" ${(ok.length || nNew) && !(st.ai && st.ai.busy) ? '' : 'disabled'}>${draft ? `Fyll inn ${nItems} varer` : `Start telling med ${nItems} varer`}</button></div>`;
+      ${draft ? `<div class="small muted"><span>Antallene legges inn i tellingen datert</span> ${fmtDL(draft.date)}. <span>Fakturaer og varemottak på eller før denne datoen regnes ikke inn i beholdningen.</span></div>${already ? `<label class="row small" style="gap:8px"><input type="checkbox" id="ciOver" ${st.overwrite ? 'checked' : ''} style="width:20px;height:20px"> <span>Overskriv</span> ${already} <span>varer som allerede er talt i denne tellingen</span></label>` : ''}` : `<label class="f" style="max-width:260px">Dato for varebeholdningen (må fylles inn)<input type="date" id="ciDate" value="${st.date}" max="${C.today}" required></label><div class="small muted">Datoen lageret ble talt. Leverandørfakturaer og varemottak på eller før denne datoen er allerede med i antallene og regnes ikke inn i beholdningen – bare det som kommer etterpå. Det startes en ny telling med disse antallene; du kan rette og telle resten før du fullfører og signerer.</div>`}`}
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button>${!draft && !st.date && mapOk() ? '<span class="small" style="color:var(--red)">Fyll inn datoen for varebeholdningen.</span>' : ''}<button class="btn primary" id="ciGo" ${(ok.length || nNew) && !(st.ai && st.ai.busy) && (draft || (st.date && st.date <= C.today)) ? '' : 'disabled'}>${draft ? `Fyll inn ${nItems} varer` : `Start telling med ${nItems} varer`}</button></div>`;
     body.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
     body.querySelector('#ciOther').onclick = () => { st.sheet = null; st.ai = null; draw(m); };
     const ix = body.querySelector('#ciIdx'); if (ix) ix.onchange = () => { st.idx = +ix.value; st.ai = null; guess(); draw(m); if (aiOn && !mapOk()) runAi(m, []); };
@@ -818,7 +821,7 @@ function countImportModal(draft){
     body.querySelectorAll('[data-ciai]').forEach(cb => cb.onchange = () => { const x = st.ai.matches[+cb.dataset.ciai]; if (x) x.on = cb.checked; draw(m); });
     const ov = body.querySelector('#ciOver'); if (ov) ov.onchange = () => { st.overwrite = ov.checked; };
     const cr = body.querySelector('#ciCreate'); if (cr) cr.onchange = () => { st.create = cr.checked; draw(m); };
-    const dt = body.querySelector('#ciDate'); if (dt) dt.onchange = () => { st.date = dt.value || C.today; };
+    const dt = body.querySelector('#ciDate'); if (dt) dt.onchange = () => { st.date = dt.value || ''; if (st.date > C.today){ toast('Datoen for varebeholdningen kan ikke være fram i tid.'); st.date = ''; } draw(m); };
     const go = body.querySelector('#ciGo'); if (go) go.onclick = async () => {
       go.disabled = true;
       const lines = {}; const addLine = (id, r) => { const l = lines[id] || (lines[id] = {}); l.q = Math.round(((l.q || 0) + r.qty) * 1000) / 1000; if (r.exp && (!l.exp || r.exp < l.exp)) l.exp = r.exp; };
@@ -1337,7 +1340,7 @@ const WZ_FIELDS = [['', '– Ikke bruk –'], ['name','Varenavn (må velges)'], 
 /** Hjelpetekst som vises under valget */
 const WZ_HELP = {name:'Navnet slik det står på fakturaen.', qty:'Det dere har på lager i dag. Brukes som første varetelling i steg 3.', bought:'Hvor mye som er kjøpt inn i perioden lista gjelder. Restoq deler på antall uker og får forbruk per uke.', date:'Brukes til å finne hvor lang perioden er.'};
 let WZ = null;
-function wzReset(clear){ if (clear) wzClearDraft(); WZ_EDITS = {}; WZ_CHG = {}; WZ = {step: 1, sheet: null, map: {}, defSup: '', newSups: [], invoices: [], rows: [], countMode: 'sheet', countDate: C.today, regInvoices: false, result: null, supF: '', manual: []}; }
+function wzReset(clear){ if (clear) wzClearDraft(); WZ_EDITS = {}; WZ_CHG = {}; WZ = {step: 1, sheet: null, map: {}, defSup: '', newSups: [], invoices: [], rows: [], countMode: 'sheet', countDate: '', regInvoices: false, result: null, supF: '', manual: []}; }
 async function readSheetFile(f){
   if (/\.(xlsx|xlsm|xls|ods|numbers)$/i.test(f.name) || /spreadsheet|excel/i.test(f.type)){
     const fd = new FormData(); fd.append('file', f);
@@ -1748,7 +1751,7 @@ function vKomigang(){
     h += `<div class="card grid" style="gap:12px"><h3>3. Beholdning</h3>
       <div>${nNew} nye varer${nUpd ? ` og ${nUpd} varer med ny pris` : ''} legges inn${wzNewSupsUsed().length ? `, og ${wzNewSupsUsed().length} nye leverandører opprettes (<span translate="no">${esc(wzNewSupsUsed().map(n => n.sup.name).join(', '))}</span>)` : ''}.</div>
       ${withQty.length ? `<div class="grid" style="gap:8px">
-        <label class="wzopt"><input type="radio" name="wzc" value="sheet" ${WZ.countMode === 'sheet' ? 'checked' : ''}><div><b>Bruk antallene fra lista som første varetelling</b><div class="small muted">${withQty.length} varer har antall. Varer uten antall regnes som ikke talt. Appen kan da regne ut beholdning og forslag med en gang.</div><label class="f" style="max-width:220px;margin-top:6px">Tellingsdato<input type="date" id="wzDate" value="${WZ.countDate}"></label></div></label>
+        <label class="wzopt"><input type="radio" name="wzc" value="sheet" ${WZ.countMode === 'sheet' ? 'checked' : ''}><div><b>Bruk antallene fra lista som første varetelling</b><div class="small muted">${withQty.length} varer har antall. Varer uten antall regnes som ikke talt. Appen kan da regne ut beholdning og forslag med en gang.</div><label class="f" style="max-width:260px;margin-top:6px">Dato for varebeholdningen (må fylles inn)<input type="date" id="wzDate" value="${WZ.countDate || ''}" max="${C.today}" required></label><div class="small muted">Datoen lageret ble talt. Leverandørfakturaer og varemottak på eller før denne datoen er allerede med i antallene og regnes ikke inn i beholdningen – bare det som kommer etterpå.</div></div></label>
         <label class="wzopt"><input type="radio" name="wzc" value="none" ${WZ.countMode === 'none' ? 'checked' : ''}><div><b>Ikke legg inn beholdning nå</b><div class="small muted">Bare varene opprettes. Dere teller varelageret senere under Varetelling.</div></div></label></div>`
         : `<div class="note info small"><div>Ingen av varene har antall, så beholdningen legges ikke inn nå. Dere teller varelageret under Varetelling når varene er på plass.</div></div>`}
       ${WZ.invoices.some(v => v.inv && !v.dup) ? `<label class="row small" style="gap:8px"><input type="checkbox" id="wzReg" ${WZ.regInvoices ? 'checked' : ''} style="width:20px;height:20px"> Registrer også fakturaene under Faktura for kontroll og godkjenning (la stå av hvis de allerede er betalt og bokført)</label>` : ''}
@@ -1802,7 +1805,7 @@ function vKomigang(){
   }
   if (WZ.step === 3){
     document.querySelectorAll('input[name=wzc]').forEach(r => r.onchange = () => { WZ.countMode = r.value; });
-    const dt = $('#wzDate'); if (dt) dt.onchange = () => { WZ.countDate = dt.value || C.today; };
+    const dt = $('#wzDate'); if (dt) dt.onchange = () => { WZ.countDate = dt.value || ''; };
     const rg = $('#wzReg'); if (rg) rg.onchange = () => { WZ.regInvoices = rg.checked; };
     $('#wzRun').onclick = wzRun;
   }
@@ -1820,7 +1823,13 @@ const _wzBuild = wzBuildRows;
 wzBuildRows = function(){ _wzBuild(); WZ.rows.forEach(r => { r.key0 = wzKey(r); const e = WZ_EDITS[r.key0]; if (e) Object.assign(r, e); if (!r.sup) r.on = false; }); };
 const wzNewSupsUsed = () => WZ.newSups.filter(n => WZ.invoices.some(v => v.supCode === n.code) || WZ.rows.some(r => r.on && r.sup === n.code));
 async function wzRun(){
-  const b = $('#wzRun'); b.disabled = true; b.textContent = 'Legger inn …';
+  const b = $('#wzRun');
+  if (WZ.countMode === 'sheet' && WZ.rows.some(r => (r.on || r.ex) && r.qty != null)){
+    const d = WZ.countDate || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)){ toast('Fyll inn datoen for varebeholdningen først.'); const el = $('#wzDate'); if (el){ el.focus(); el.scrollIntoView({block: 'center'}); } return; }
+    if (d > C.today){ toast('Datoen for varebeholdningen kan ikke være fram i tid.'); return; }
+  }
+  b.disabled = true; b.textContent = 'Legger inn …';
   try {
     const set = JSON.parse(JSON.stringify(SET())); let sups = 0;
     const used = new Set([...WZ.invoices.map(v => v.supCode), ...WZ.rows.filter(r => r.on).map(r => r.sup)]);
@@ -1845,7 +1854,7 @@ async function wzRun(){
     let counted = 0;
     if (WZ.countMode === 'sheet'){
       const lines = {}; WZ.rows.forEach(r => { const id = idFor[r.id]; if (id && r.qty != null && (r.on || r.ex)){ lines[id] = {q: r.qty, ...(r.exp ? {exp: r.exp} : {})}; counted++; } });
-      if (counted) await store.put('counts', uid(), {date: WZ.countDate || C.today, status:'fullført', lines, sales:null, ts:Date.now(), doneTs:Date.now(), source:'kom-i-gang'});
+      if (counted) await store.put('counts', uid(), {date: WZ.countDate, status:'fullført', lines, sales:null, ts:Date.now(), doneTs:Date.now(), source:'kom-i-gang'});
     }
     let invs = 0;
     if (WZ.regInvoices) for (const v of WZ.invoices.filter(v => v.inv && !v.dup && v.supCode && SET().suppliers[v.supCode])){
@@ -1930,7 +1939,7 @@ function vFaktura(){
     <button class="tile green" data-fs="matchet"><span class="lbl">Klar til godkjenning</span><span class="big">${cnt('matchet')}</span><span class="small muted">stemmer med varemottak</span></button>
     <div class="tile"><span class="lbl">Åpne fakturaer</span><span class="big">${kr(sumOpen)}</span><span class="small muted">ikke sendt til regnskap</span></div></div>`;
   h += `<div class="chips">${[['aktive','Aktive'],['kontroll','Til kontroll'],['avvik','Avvik'],['matchet','Matchet'],['godkjent','Godkjent'],['sendt','Sendt til regnskap'],['betalt','Til betaling'],['avvist','Avvist'],['alle','Alle']].map(([k,l]) => `<button class="chip ${f===k?'on':''}" data-fs="${k}">${l}</button>`).join('')}</div>`;
-  h += `<div class="card flush"><div class="tblwrap"><table><thead><tr><th>Leverandør</th><th>Faktura</th><th>Dato</th><th>Forfall</th><th class="n">Beløp</th><th>Bestilling</th><th>Status</th></tr></thead><tbody>${rows.map(i => { const o = S.orders.find(x => x.id === i.orderId); return `<tr class="click" data-inv="${esc(i.id)}"><td translate="no"><b>${esc(i.supplier)}</b> <span class="isub">${esc(set.suppliers[i.supplier]?.name||'')}</span></td><td>${esc(i.invoiceNo)}${i.fileId?' 📎':''}${i.source==='tripletex'?(i.ttx && i.ttx.inbox ? ' <span class="isub">fra bilagsmottak</span>' : ' <span class="isub">fra regnskap</span>'):i.source==='api'?' <span class="isub">via API</span>':''}</td><td>${fmtDL(i.invoiceDate)}</td><td>${i.dueDate?fmtDL(i.dueDate):'–'}</td><td class="n">${i.amount!=null?kr(i.amount):i.amountExVat!=null?kr(i.amountExVat)+' eks.':'–'}</td><td>${o?fmtD(o.deliveryDate)+' · '+o.lines.length+' varer':'<span class="muted">–</span>'}</td><td>${invPill(i.status)}${i.match&&i.match.issues&&i.match.issues.length?` <span class="isub">${i.match.issues.length} avvik</span>`:''}</td></tr>`; }).join('') || '<tr><td colspan="7"><div class="empty">Ingen fakturaer her. Registrer en faktura, eller hent fra regnskap.</div></td></tr>'}</tbody></table></div></div>`;
+  h += `<div class="card flush"><div class="tblwrap"><table><thead><tr><th>Leverandør</th><th>Faktura</th><th>Dato</th><th>Forfall</th><th class="n">Beløp</th><th>Bestilling</th><th>Status</th></tr></thead><tbody>${(fc => rows.map(i => { const o = S.orders.find(x => x.id === i.orderId); return `<tr class="click" data-inv="${esc(i.id)}"><td translate="no"><b>${esc(i.supplier)}</b> <span class="isub">${esc(set.suppliers[i.supplier]?.name||'')}</span></td><td>${esc(i.invoiceNo)}${i.fileId?' 📎':''}${i.source==='tripletex'?(i.ttx && i.ttx.inbox ? ' <span class="isub">fra bilagsmottak</span>' : ' <span class="isub">fra regnskap</span>'):i.source==='api'?' <span class="isub">via API</span>':''}</td><td>${fmtDL(i.invoiceDate)}${fc && i.invoiceDate && i.invoiceDate <= fc ? '<div class="isub" title="Varene er med i startbeholdningen og regnes ikke inn på nytt">før første telling</div>' : ''}</td><td>${i.dueDate?fmtDL(i.dueDate):'–'}</td><td class="n">${i.amount!=null?kr(i.amount):i.amountExVat!=null?kr(i.amountExVat)+' eks.':'–'}</td><td>${o?fmtD(o.deliveryDate)+' · '+o.lines.length+' varer':'<span class="muted">–</span>'}</td><td>${invPill(i.status)}${i.match&&i.match.issues&&i.match.issues.length?` <span class="isub">${i.match.issues.length} avvik</span>`:''}</td></tr>`; }).join('') || '<tr><td colspan="7"><div class="empty">Ingen fakturaer her. Registrer en faktura, eller hent fra regnskap.</div></td></tr>')(firstCountDate())}</tbody></table></div></div>`;
   const slips = [...S.slips].sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,15);
   h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Siste pakksedler</h3></div>${slips.length ? `<table><thead><tr><th>Dato</th><th>Leverandør</th><th>Pakkseddel</th><th class="n">Linjer</th><th>Bestilling</th></tr></thead><tbody>${slips.map(s => `<tr><td>${fmtDL(s.date)}</td><td>${esc(s.supplier)}</td><td>${esc(s.slipNo)}${s.fileId?` <a href="/api/files/${esc(s.fileId)}" target="_blank" rel="noopener">📎</a>`:''}</td><td class="n">${s.lines.length}</td><td>${s.orderId?(s.received?'<span class="pill p-ok">mottak registrert</span>':'koblet'):'<span class="muted">ikke funnet</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Ingen pakksedler ennå.</div>'}</div>`;
   $('#view').innerHTML = h;

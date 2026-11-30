@@ -133,6 +133,11 @@ Varetelling → «Importer beholdning fra Excel/CSV» (starter en ny telling) el
 
 **AI-hjelp** (krever `ANTHROPIC_API_KEY`, `POST /api/import/ai`, `lib/ai-stock-import.ts`, maks 40 per kunde per døgn): finner kolonnene automatisk når Restoq ikke kjenner igjen overskriftene, og «Finn resten med AI» kobler rader uten treff til varer (forkortelser, størrelser, varenummer med/uten nuller). Claude får kolonnenavn, de første radene, radene uten treff og varelista (id, leverandørkode, varenr, navn, enhet). Hvert forslag merkes sikker/trolig/usikker med begrunnelse og eventuell advarsel om ulik enhet; sikre og trolige er forhåndsvalgt, usikre må velges. Ukjente vare-id-er og kolonner forkastes på serveren. Modell: `RESTOQ_IMPORT_MODEL` (ellers samme som fakturalesing).
 
+## Dato for startbeholdningen
+- Første telling fra fil (Kom i gang steg 3 og Varetelling → «Importer beholdning») krever at brukeren fyller inn **dato for varebeholdningen** (ingen standardverdi, ikke fram i tid).
+- Beregningen (`compute()` i `public/restoq-app.js`) tar bare med varemottak og avskrivninger med dato **etter** tellingsdatoen. Leverandørfakturaer påvirker aldri beholdningen direkte; varer kommer inn via varemottak/pakkseddel. Fakturaer og varemottak på eller før første telling er dermed med i de talte antallene og regnes ikke inn på nytt.
+- Fakturalista merker fakturaer datert på eller før første telling med «før første telling».
+
 ## Varer uten leverandør (første registrering)
 - Kom i gang: en vareliste uten leverandørkolonne legges inn «Uten leverandør – kobles senere» (standard), med antallene som første telling. Varetelling → «Importer beholdning» kan også opprette nye varer for rader uten treff (standard når kunden ikke har varer).
 - Varene får plassholder-leverandøren `UTEN` (`NO_SUP` i `public/restoq-app.js`, opprettes ved behov i innstillingene). Den vises ikke i bestilling, leveringskalender eller fakturavalg, og sjekklisten viser «Koble varer til leverandør».
