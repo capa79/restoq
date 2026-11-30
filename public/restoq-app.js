@@ -62,8 +62,19 @@ async function api(method, path, body){
   const res = await fetch(path, {method, headers: body !== undefined ? {'Content-Type':'application/json'} : {}, body: body !== undefined ? JSON.stringify(body) : undefined, credentials:'same-origin'});
   if (res.status === 401){ location.href = '/login?next=/app'; throw {code:'auth'}; }
   const j = await res.json().catch(() => ({}));
+  if (res.status === 402 && j.credit) creditNotice(j.error);
   if (!res.ok) throw {code: res.status === 403 ? 'forbidden' : 'http', status: res.status, message: j.error || 'Kunne ikke lagre.', needPassword: !!j.needPassword, locked: !!j.locked, what: j.what || ''};
   return j;
+}
+/** Claude-kontoen er tom for kreditt: varsel øverst med lenke til påfylling i Claude Console. Vises én gang til det lukkes. */
+const CREDIT_URL = 'https://platform.claude.com/settings/billing';
+function creditNotice(msg){
+  if (document.getElementById('creditbar')) return;
+  const d = document.createElement('div'); d.id = 'creditbar'; d.className = 'creditbar'; d.setAttribute('role', 'alert');
+  d.innerHTML = `<div><b>Tom for kreditt hos Claude.</b> <span>${esc(msg || 'Fakturalesing og AI-hjelp virker ikke før det er fylt på.')}</span></div>
+    <div class="row" style="gap:8px;flex-wrap:nowrap"><a class="btn primary sm" href="${CREDIT_URL}" target="_blank" rel="noopener noreferrer">Fyll på kreditt</a><button class="btn sm" id="creditClose" aria-label="Lukk">Lukk</button></div>
+    <div class="small" style="flex-basis:100%;opacity:.8"><span>Lenken går til Claude Console (gjelder Restoq sin Claude-konto, krever Admin- eller Billing-tilgang).</span> <span translate="no">${CREDIT_URL.replace('https://', '')}</span></div>`;
+  document.body.appendChild(d); d.querySelector('#creditClose').onclick = () => d.remove();
 }
 /** Kjører en forespørsel som endrer noe i et annet system (Tripletex, Planday). Krever serveren passord, spør vi og prøver igjen. */
 function withPassword(run, opts = {}){
@@ -1559,7 +1570,7 @@ async function wzReadTtx(docs){
   await Promise.all([worker(), worker()]);
   jobs.forEach(([v]) => { if (v.busy){ v.busy = false; v.err = creditMsg ? 'Ikke lest – Claude-kontoen er tom for kreditt.' : 'Ikke lest – døgngrensen er nådd. Prøv igjen i morgen.'; } });
   wzMarkDups(); render();
-  if (creditMsg) modal(`<h3>Fakturaene kan ikke leses akkurat nå</h3><div>${esc(creditMsg)}</div><div class="small muted">Når det er fylt på, fjerner du fakturaene som feilet og henter dem på nytt.</div><div class="row" style="justify-content:flex-end"><button class="btn primary" data-close>OK</button></div>`);
+  if (creditMsg) toast('Når det er fylt på, fjerner du fakturaene som feilet og henter dem på nytt.');
   else toast(`${ok} av ${jobs.length} fakturaer fra Tripletex er lest.`);
 }
 /* ---- Oppstart: sjekkliste over det som må være på plass, og lagring av påbegynt veiviser ---- */

@@ -1,6 +1,7 @@
 // Import av lagerbeholdning med hjelp fra Claude: finner kolonnene i fila og kobler rader som ikke
 // fikk treff på varenummer/navn til riktig vare i Restoq. Bare forslag – brukeren godkjenner før noe lagres.
 // Krever ANTHROPIC_API_KEY. Data som sendes: kolonnenavn, noen eksempelrader, radene uten treff og kundens vareliste.
+import { AiCreditError } from "./invoice-reader";
 
 export type AiItem = { id: string; no: string; name: string; sup: string; unit: string };
 export type AiRow = { i: number; no: string; name: string; sup: string; qty: string; unit: string };
@@ -82,7 +83,7 @@ export async function aiStockImport(input: { head: string[]; sample: string[][];
   }).catch((e) => { throw new Error(e?.name === "TimeoutError" ? "Claude brukte for lang tid. Prøv igjen, eller del opp fila." : "Fikk ikke kontakt med Claude. Prøv igjen om litt."); });
   if (!res.ok) {
     const t = await res.text().catch(() => "");
-    if (/credit balance is too low|purchase credits/i.test(t)) throw new Error("Claude-kontoen til Restoq er tom for kreditt, så AI-hjelpen er ikke tilgjengelig akkurat nå. Restoq-administrator må fylle på i Claude Console (Settings → Billing → Buy credits).");
+    if (/credit balance is too low|purchase credits/i.test(t)) throw new AiCreditError();
     if (res.status === 429 || res.status === 529) throw new Error("Claude er opptatt akkurat nå. Prøv igjen om litt.");
     throw new Error(`AI-hjelpen feilet (HTTP ${res.status}).`);
   }

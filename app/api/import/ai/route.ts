@@ -1,6 +1,7 @@
 import { apiUser, json } from "@/lib/api-auth";
 import { audit, db } from "@/lib/db";
 import { aiStockImport, type AiItem, type AiRow } from "@/lib/ai-stock-import";
+import { AiCreditError } from "@/lib/invoice-reader";
 
 const DAILY_LIMIT = 40; // AI-hjelp ved import, per kunde per døgn
 const s = (v: unknown, n = 120) => String(v ?? "").slice(0, n);
@@ -23,6 +24,7 @@ export async function POST(req: Request) {
     await audit(u.email, "brukte AI ved import", `${rows.length} rader, ${out.matches.filter((m) => m.itemId).length} koblet`, u.org_id);
     return json(out);
   } catch (e) {
+    if (e instanceof AiCreditError) return json({ error: e.message, credit: true }, 402);
     return json({ error: e instanceof Error ? e.message : "AI-hjelpen feilet." }, 502);
   }
 }

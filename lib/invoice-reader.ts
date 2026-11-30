@@ -5,7 +5,7 @@ import sharp from "sharp";
 export const invoiceReaderEnabled = () => Boolean(process.env.ANTHROPIC_API_KEY);
 /** Claude-kontoen (Claude Console) er tom for kreditt. Rutene svarer 402, og appen stopper resten av lesingen. */
 export class AiCreditError extends Error {
-  constructor() { super("Claude-kontoen til Restoq er tom for kreditt, så fakturaer kan ikke leses akkurat nå. Restoq-administrator må fylle på i Claude Console (Settings → Billing → Buy credits)."); }
+  constructor() { super("Claude-kontoen til Restoq er tom for kreditt, så fakturalesing og AI-hjelp virker ikke akkurat nå. Restoq-administrator må fylle på i Claude Console (Settings → Billing → Buy credits)."); }
 }
 export const isCreditMessage = (m: string) => /credit balance is too low|purchase credits/i.test(m);
 
