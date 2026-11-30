@@ -149,6 +149,12 @@ Admin → Kunder → kunden → «Slett kunden» arkiverer kunden (`orgs.archive
 ## Nullstill kontoen
 Innstillinger → «Nullstill kontoen» (bare administrator). Sletter leverandører, varer, tellinger, bestillinger, avskrivninger, fakturaer, pakksedler, innstillinger og opplastede filer (`POST /api/reset`, i én transaksjon). Brukere, logo/farger og stedets side beholdes; Tripletex/Planday kobles fra bare hvis det krysses av. Krever avkrysning og passord (`requirePassword`, maks 5 feil per 15 min), og logges i hendelsesloggen.
 
+## Revisjon av leverandører og priser (AI)
+- Oversikt (når det finnes leverandører, minst 10 varer og minst 3 fakturaer/bestillinger) og Leverandører har kortet «Revisjon av leverandører og priser». «Kjør revisjon» (bare leder, maks 5 per døgn) sender et sammendrag av kundens egne tall til `POST /api/audit` (`lib/ai-supplier-audit.ts`).
+- Sammendraget (`auditDataset()` i appen, siste 120 dager): leverandører med leveringsdager, intervall, ledetid, avtalte gebyrer, antall bestillinger/fakturaer/leveringsdager, innkjøp, frakt/gebyrer fra fakturalinjer; de 180 viktigste varene med pris, pris per liter/kilo, forbruk, lagertype, holdbarhet, prishistorikk og samme vare hos andre leverandører; avskrivninger per leverandør.
+- Claude svarer med oppsummering, anslått besparelse per måned, tiltak (leveringsfrekvens, samordning, pris, gebyrer og frakt, avtale, svinn), forslag til leveringsrytme, prissammenligninger og datahull. Ingen markedspriser – bare kundens egne tall; besparelser er anslag.
+- Rapporten lagres i `docs` (col `audits`) og vises under `#revisjon` med historikk, avkryssing av tiltak («Gjort») og sletting (bare leder).
+
 ## Hvorfor stoppet serveren? (`lib/runtime.ts`)
 - Hver oppstart noteres (`runtime_boots`, versjon fra `RENDER_GIT_COMMIT`), og tunge jobber (fakturalesing, Tripletex-oppstart, AI-import) noteres mens de pågår (`runtime_jobs`, med filstørrelse og minnebruk). SIGTERM noteres som pen avslutning. Høyeste minnebruk lagres jevnlig.
 - 30 sekunder etter oppstart (Render bytter uten nedetid) sammenlignes med forrige oppstart: ny versjon → «deploy», samme versjon og pen avslutning → «restart» (dvale/omstart), ellers → «crash» (trolig tom for minne). Resultatet lagres i `runtime_restarts` med avbrutte jobber, og krasj/avbrutte jobber skrives i feilloggen (Utvikler → Feillogg).

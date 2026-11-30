@@ -9,6 +9,8 @@ async function check(req: Request, col: string, id: string) {
   if (!isCol(col) || !CLIENT_WRITABLE.includes(col) || !ID_RE.test(id)) return json({ error: "Ugyldig adresse." }, 400);
   // Oppsett (leverandører, varer, logo og farger) kan bare endres av leder
   if (col === "config" && !canManage(u)) return json({ error: "Bare leder kan endre oppsettet." }, 403);
+  // Leverandørrevisjoner (avkryssing av tiltak, sletting) er for leder
+  if (col === "audits" && !canManage(u)) return json({ error: "Bare leder kan endre revisjonen." }, 403);
   return u;
 }
 

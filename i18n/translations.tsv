@@ -1725,3 +1725,54 @@ Det skjedde to ganger – fakturaen er trolig for stor for serverens minne (Rend
 Prøv igjen.	Try again.	Versuchen Sie es erneut.	Spróbuj ponownie.	Inténtalo de nuevo.
 leser …	reading …	wird gelesen …	odczytywanie …	leyendo …
 Ikke lest.	Not read.	Nicht gelesen.	Nie odczytano.	No leído.
+Anslått besparelse per måned	Estimated saving per month	Geschätzte Ersparnis pro Monat	Szacowana oszczędność miesięcznie	Ahorro estimado al mes
+anslått besparelse per måned	estimated saving per month	geschätzte Ersparnis pro Monat	szacowana oszczędność miesięcznie	ahorro estimado al mes
+Avtale og betingelser	Agreement and terms	Vereinbarung und Konditionen	Umowa i warunki	Acuerdo y condiciones
+Claude går gjennom leverandørene, leveringsdagene, frakt og gebyrer, prisene og samme vare hos andre leverandører, og foreslår hvordan dere kan bestille smartere og billigere. Bygger bare på deres egne tall.	Claude reviews your suppliers, delivery days, freight and fees, prices and the same item at other suppliers, and suggests how you can order smarter and cheaper. Based only on your own figures.	Claude prüft Ihre Lieferanten, Liefertage, Fracht und Gebühren, Preise und denselben Artikel bei anderen Lieferanten und schlägt vor, wie Sie klüger und günstiger bestellen. Basiert nur auf Ihren eigenen Zahlen.	Claude przegląda dostawców, dni dostaw, transport i opłaty, ceny oraz ten sam towar u innych dostawców i proponuje, jak zamawiać mądrzej i taniej. Opiera się tylko na waszych danych.	Claude revisa los proveedores, días de entrega, portes y cargos, precios y el mismo artículo en otros proveedores, y sugiere cómo pedir de forma más inteligente y barata. Se basa solo en vuestras cifras.
+Data som ville gjort revisjonen bedre	Data that would improve the audit	Daten, die die Prüfung verbessern würden	Dane, które poprawiłyby audyt	Datos que mejorarían la auditoría
+Endre under Leverandører hvis dere vil følge forslaget.	Change it under Suppliers if you want to follow the suggestion.	Ändern Sie dies unter Lieferanten, wenn Sie dem Vorschlag folgen möchten.	Zmień w zakładce Dostawcy, jeśli chcesz zastosować propozycję.	Cámbialo en Proveedores si quieres seguir la sugerencia.
+Flere leverandører	Several suppliers	Mehrere Lieferanten	Kilku dostawców	Varios proveedores
+Forslag fra Claude basert på deres egne tall. Besparelser er anslag – sjekk med leverandøren før dere endrer avtaler.	Suggestions from Claude based on your own figures. Savings are estimates – check with the supplier before changing agreements.	Vorschläge von Claude auf Basis Ihrer eigenen Zahlen. Ersparnisse sind Schätzungen – klären Sie das mit dem Lieferanten, bevor Sie Vereinbarungen ändern.	Propozycje Claude na podstawie waszych danych. Oszczędności są szacunkowe – sprawdź z dostawcą, zanim zmienisz umowy.	Sugerencias de Claude basadas en vuestras cifras. Los ahorros son estimaciones: consulta con el proveedor antes de cambiar acuerdos.
+Gjør:	Do:	Tun:	Zrób:	Hacer:
+Ikke helt sammenlignbar – sjekk størrelse	Not fully comparable – check the size	Nicht ganz vergleichbar – Größe prüfen	Nie w pełni porównywalne – sprawdź rozmiar	No del todo comparable: revisa el tamaño
+Ingen funn.	No findings.	Keine Befunde.	Brak ustaleń.	Sin hallazgos.
+Ingen revisjon er kjørt ennå.	No audit has been run yet.	Es wurde noch keine Prüfung durchgeführt.	Nie przeprowadzono jeszcze audytu.	Aún no se ha hecho ninguna auditoría.
+Kjør ny revisjon	Run new audit	Neue Prüfung starten	Uruchom nowy audyt	Ejecutar nueva auditoría
+Kjør revisjon	Run audit	Prüfung starten	Uruchom audyt	Ejecutar auditoría
+Kjører …	Running …	Läuft …	Trwa …	En curso …
+Per mnd	Per month	Pro Monat	Miesięcznie	Al mes
+per mnd	per month	pro Monat	miesięcznie	al mes
+Pris nå	Current price	Aktueller Preis	Obecna cena	Precio actual
+Rapporten og avkryssingene slettes.	The report and the ticks are deleted.	Der Bericht und die Haken werden gelöscht.	Raport i zaznaczenia zostaną usunięte.	Se eliminan el informe y las marcas.
+Revisjon av leverandører og priser	Supplier and price audit	Prüfung von Lieferanten und Preisen	Audyt dostawców i cen	Auditoría de proveedores y precios
+Revisjonen er klar.	The audit is ready.	Die Prüfung ist fertig.	Audyt jest gotowy.	La auditoría está lista.
+Revisjonen feilet.	The audit failed.	Die Prüfung ist fehlgeschlagen.	Audyt nie powiódł się.	La auditoría ha fallado.
+Revisjonen kjører – det tar vanligvis {0}–{1} minutter …	The audit is running – it usually takes {0}–{1} minutes …	Die Prüfung läuft – das dauert meist {0}–{1} Minuten …	Audyt trwa – zwykle zajmuje to {0}–{1} minuty …	La auditoría está en curso: suele tardar {0}–{1} minutos …
+Revisjonen kjører …	The audit is running …	Die Prüfung läuft …	Audyt trwa …	La auditoría está en curso …
+Revisjonen trenger mer data:	The audit needs more data:	Die Prüfung braucht mehr Daten:	Audyt potrzebuje więcej danych:	La auditoría necesita más datos:
+Samme vare billigere et annet sted	Same item cheaper elsewhere	Gleicher Artikel anderswo günstiger	Ten sam towar taniej gdzie indziej	El mismo artículo más barato en otro sitio
+Se siste revisjon	See latest audit	Letzte Prüfung ansehen	Zobacz ostatni audyt	Ver la última auditoría
+Sist kjørt	Last run	Zuletzt ausgeführt	Ostatnio uruchomiony	Última ejecución
+Slett denne revisjonen	Delete this audit	Diese Prüfung löschen	Usuń ten audyt	Eliminar esta auditoría
+Slette revisjonen?	Delete the audit?	Prüfung löschen?	Usunąć audyt?	¿Eliminar la auditoría?
+Svinn og holdbarhet	Waste and shelf life	Schwund und Haltbarkeit	Straty i trwałość	Mermas y caducidad
+Tiltak gjort	Actions done	Erledigte Maßnahmen	Wykonane działania	Acciones hechas
+tiltak gjort	actions done	Maßnahmen erledigt	działań wykonano	acciones hechas
+minst {0} fakturaer eller bestillinger	at least {0} invoices or orders	mindestens {0} Rechnungen oder Bestellungen	co najmniej {0} faktury lub zamówienia	al menos {0} facturas o pedidos
+minst {0} varer med leverandør	at least {0} items with a supplier	mindestens {0} Artikel mit Lieferant	co najmniej {0} towarów z dostawcą	al menos {0} artículos con proveedor
+Leveringsfrekvens	Delivery frequency	Lieferhäufigkeit	Częstotliwość dostaw	Frecuencia de entrega
+Samordning	Consolidation	Bündelung	Konsolidacja	Consolidación
+Sortiment	Range	Sortiment	Asortyment	Surtido
+Leveringsrytme	Delivery rhythm	Lieferrhythmus	Rytm dostaw	Ritmo de entrega
+Oppsummering	Summary	Zusammenfassung	Podsumowanie	Resumen
+Tiltak	Actions	Maßnahmen	Działania	Acciones
+Grunnlag	Basis	Grundlage	Podstawa	Base
+Alternativ	Alternative	Alternative	Alternatywa	Alternativa
+innsats	effort	Aufwand	nakład	esfuerzo
+sikkerhet	confidence	Sicherheit	pewność	confianza
+Gjort	Done	Erledigt	Zrobione	Hecho
+Nå	Now	Jetzt	Teraz	Ahora
+Revisjon	Audit	Prüfung	Audyt	Auditoría
+Bare administrator kan kjøre revisjonen.	Only an administrator can run the audit.	Nur ein Administrator kann die Prüfung durchführen.	Tylko administrator może uruchomić audyt.	Solo un administrador puede ejecutar la auditoría.
+Grensen på {0} revisjoner per døgn er nådd.	The limit of {0} audits per day has been reached.	Das Limit von {0} Prüfungen pro Tag ist erreicht.	Osiągnięto limit {0} audytów na dobę.	Se ha alcanzado el límite de {0} auditorías al día.
+Revisjonen tok for lang tid. Prøv igjen.	The audit took too long. Try again.	Die Prüfung hat zu lange gedauert. Versuchen Sie es erneut.	Audyt trwał zbyt długo. Spróbuj ponownie.	La auditoría tardó demasiado. Inténtalo de nuevo.

@@ -47,7 +47,7 @@ const num = v => { if(v === '' || v == null) return null; const n = Number(Strin
 function toast(msg){ const t = document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), 2600); }
 
 /* ---------- lagring: delt database, ellers lokalt på enheten ---------- */
-const S = { waste:[], orders:[], counts:[], invoices:[], slips:[], settings:null, itemcfg:{ov:{}}, brand:null, ready:false, mode:'connecting', canWrite:true, canManage:true, me:null };
+const S = { waste:[], orders:[], counts:[], invoices:[], slips:[], audits:[], settings:null, itemcfg:{ov:{}}, brand:null, ready:false, mode:'connecting', canWrite:true, canManage:true, me:null };
 let DB = null;
 const LS_KEY = 'ac-dispo-v1';
 function defaultSettings(){
@@ -171,7 +171,7 @@ function handleWriteErr(e){
   else toast('Kunne ikke lagre. Sjekk nettet og prøv igjen.');
 }
 function applyDocs(d){
-  S.waste = d.waste || []; S.orders = d.orders || []; S.counts = d.counts || []; S.invoices = d.invoices || []; S.slips = d.slips || []; S.adjust = d.adjust || [];
+  S.waste = d.waste || []; S.orders = d.orders || []; S.counts = d.counts || []; S.invoices = d.invoices || []; S.slips = d.slips || []; S.adjust = d.adjust || []; S.audits = (d.audits || []).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   (d.config || []).forEach(c => { const {id, ...data} = c; if (id === 'settings') S.settings = data; if (id === 'items') S.itemcfg = data; if (id === 'brand') S.brand = data; if (id === 'planday') S.planday = data; if (id === 'ttxinbox') S.ttxinbox = data; if (id === 'accounting') S.accounting = data; });
 }
 /* ---- Koblinger til andre systemer: grønt lys når de er koblet til ---- */
@@ -432,7 +432,7 @@ function render(){
   const nB = C.items.filter(r => r.status === 'bestill').length;
   renderTabs(nB);
   const ae = document.activeElement; const keep = ae && ae.id ? {id:ae.id, s:ae.selectionStart, e:ae.selectionEnd} : null;
-  ({oversikt:vOversikt, bestill:vBestill, mottak:vMottak, telling:vTelling, svinn:vSvinn, varer:vVarer, faktura:vFaktura, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang}[view] || vOversikt)();
+  ({oversikt:vOversikt, bestill:vBestill, mottak:vMottak, telling:vTelling, svinn:vSvinn, varer:vVarer, faktura:vFaktura, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon}[view] || vOversikt)();
   if (keep){ const el = document.getElementById(keep.id); if (el && el !== document.activeElement){ el.focus(); try { if (keep.s != null) el.setSelectionRange(keep.s, keep.e); } catch(e){} } }
 }
 const nInv = () => S.invoices.filter(i => ['kontroll','avvik'].includes(i.status)).length;
@@ -518,6 +518,7 @@ function vOversikt(){
     <div class="row"><button class="btn" data-go="svinn">+ Avskrivning</button><button class="btn primary" data-go="bestill">Lag bestilling</button></div></div>`;
   h += roNote();
   if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
+  h += auditCardHtml('oversikt');
   if (S.canManage && !SET().setupHidden && setupTasks().some(t => t.req && !t.done)) h += setupChecklistHtml({title: 'Kom i gang med Restoq', hideBtn: true});
   else if (!getItems().length || (!C.cur && !SET().onboarded)) h += `<div class="note info wzbanner"><div><b>Kom i gang:</b> ${S.canManage ? 'legg inn leverandører og varer fra vareliste (Excel/CSV) og/eller fakturaer. Du velger selv hvilke varer som tas med, og om beholdningen skal legges inn nå.' : 'administrator hos dere må legge inn leverandører og varer før dere kan telle og bestille.'}</div>${S.canManage ? '<button class="btn primary" data-go="komigang">Start veiviseren</button>' : ''}</div>`;
   else if (!C.cur) h += `<div class="note info"><div><b>Start med første varetelling.</b> Uten telling vet ikke systemet hva som står på lager, og alle varer står som «Tell». Når tellingen er ført, regner appen ut beholdning, hvor mange dager den holder og hva som bør bestilles.<div style="margin-top:10px"><button class="btn primary" data-go="telling">Gå til varetelling</button></div></div></div>`;
@@ -713,6 +714,109 @@ function vTelling(){
   document.querySelectorAll('[data-ce]').forEach(inp => inp.onchange = () => { const id = inp.dataset.ce; L[id] = L[id] || {}; if (inp.value) L[id].exp = inp.value; else delete L[id].exp; queueCountSave(); });
   $('#cDiscard').onclick = () => confirmBox('Forkaste tellingen?', 'Alt du har talt i denne tellingen slettes. Tidligere tellinger påvirkes ikke.', 'Forkast', async () => { clearTimeout(countSaveTimer); countDirty = false; await store.del('counts', draft.id); countWork = null; });
   $('#cFinish').onclick = () => finishCount(draft, done[0], items);
+}
+/* ---- Revisjon av leverandører og priser (AI) ---- */
+/** Er det nok data til en meningsfull revisjon? */
+function auditReady(){
+  const sups = realSupCodes(SET()); const items = getItems().filter(i => !isNoSup(i.sup) && i.active !== false);
+  const n = S.invoices.length + S.orders.filter(o => o.status !== 'kansellert').length;
+  const miss = [];
+  if (!sups.length) miss.push('leverandører');
+  if (items.length < 10) miss.push('minst 10 varer med leverandør');
+  if (n < 3) miss.push('minst 3 fakturaer eller bestillinger');
+  return {ok: !miss.length, miss};
+}
+/** Pris per liter/kilo fra varenavnet (f.eks. «24X0,33L»), så ulike størrelser kan sammenlignes. */
+function perUnitPrice(i){
+  const c = contentOf(i.name); if (!c || !c.amt || !(i.price > 0)) return null;
+  return {kr: Math.round(i.price / (c.amt / 1000) * 100) / 100, per: c.dim === 'ml' ? 'l' : 'kg'};
+}
+/** Sammendrag av kundens egne tall som Claude reviderer. Ingen persondata. */
+function auditDataset(){
+  const set = SET(); const today = C.today; const from = addDays(today, -120);
+  const FEE_RE = /frakt|pant|gebyr|transport|leveringskost|sm[åa]ordre|tillegg|drivstoff|milj[øo]avgift/i;
+  const byItem = Object.fromEntries(C.items.map(r => [r.id, r]));
+  const r2 = v => v == null ? null : Math.round(v * 100) / 100;
+  const suppliers = realSupCodes(set).map(code => {
+    const sp = set.suppliers[code];
+    const ords = S.orders.filter(o => o.sup === code && o.status !== 'kansellert' && (o.orderDate || o.deliveryDate || '') >= from);
+    const invs = S.invoices.filter(i => i.supplier === code && (i.invoiceDate || '') >= from);
+    let fees = 0; const feeLines = {};
+    invs.forEach(i => (i.lines || []).forEach(l => { if (FEE_RE.test(l.description || '')){ const a = chargeAmount(l) || 0; fees += a; const k = String(l.description).slice(0, 50); feeLines[k] = (feeLines[k] || 0) + a; } }));
+    const spend = invs.reduce((t, i) => t + (i.amountExVat ?? i.amount ?? 0), 0);
+    const deliveries = new Set([...ords.filter(o => o.status === 'mottatt').map(o => o.deliveryDate), ...invs.map(i => i.invoiceDate)].filter(Boolean)).size;
+    const its = getItems().filter(i => i.sup === code && i.active !== false);
+    const stor = {}; its.forEach(i => { const k = i.stor || 'ukjent'; stor[k] = (stor[k] || 0) + 1; });
+    return {code, name: sp.name, deliveryDays: sp.days || '', weekdays: (sp.wd || []).map(d => WDL[d]), orderIntervalDays: sp.interval ?? null, leadTimeDays: sp.lead ?? null, safetyDays: sp.safety ?? null, agreedFeesAndTerms: sp.fees || '', notes: sp.notes || '',
+      last120Days: {orders: ords.length, invoices: invs.length, deliveryDays: deliveries, spendExVatKr: Math.round(spend), avgInvoiceKr: invs.length ? Math.round(spend / invs.length) : null, feesAndFreightKr: Math.round(fees), feeLines: Object.entries(feeLines).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([text, amount]) => ({text, amountKr: Math.round(amount)}))},
+      activeItems: its.length, itemsByStorage: stor, estimatedWeeklyPurchaseKr: Math.round(its.reduce((t, i) => t + (byItem[i.id]?.usageWeek || 0) * (i.price || 0), 0))};
+  });
+  const items = getItems().filter(i => i.active !== false && !isNoSup(i.sup)).map(i => ({i, r: byItem[i.id] || {}, w: (byItem[i.id]?.usageWeek || 0) * (i.price || 0)}))
+    .sort((a, b) => b.w - a.w || (b.i.price || 0) - (a.i.price || 0)).slice(0, 180)
+    .map(({i, r, w}) => ({id: i.id, name: i.name, supplier: i.sup, itemNo: i.no || '', unit: i.unit || '', priceExVat: i.price || 0, pricePerUnit: perUnitPrice(i), storage: i.stor || '', category: [i.group, i.cat].filter(Boolean).join(' › '), shelfLifeDays: i.shelf || null, pack: i.pack || 1,
+      usagePerWeek: r2(r.usageWeek || 0), usageSource: r.usageSource || '', weeklyCostKr: Math.round(w),
+      priceHistory: (i.priceHist || []).filter(h => h.d).slice(-6).map(h => ({date: h.d, price: h.p})),
+      sameItemAtOtherSuppliers: altsFor(i).filter(o => o.sup !== i.sup && !isNoSup(o.sup)).slice(0, 3).map(o => ({id: o.id, supplier: o.sup, name: o.name, unit: o.unit || '', priceExVat: o.price || 0, pricePerUnit: perUnitPrice(o)}))}));
+  const wasteBySup = {}; const priceOf = Object.fromEntries(getItems().map(i => [i.id, i]));
+  S.waste.filter(w => (w.date || '') >= from).forEach(w => { const it = priceOf[w.id || w.itemId]; if (!it) return; const v = (w.qty || 0) * (it.price || 0); wasteBySup[it.sup] = (wasteBySup[it.sup] || 0) + v; });
+  return {period: {from, to: today}, currency: 'NOK, priser eks. mva', restaurant: {expectedFoodSalesPerWeekKr: Math.round(C.sales || 0)}, defaultOrderFrequencyDaysByStorage: Object.fromEntries(['Kjøl', 'Frys', 'Tørr', 'Romtemp.'].map(k => [k, freqFor(set, k)])),
+    suppliers, items, writeOffsLast120DaysKrBySupplier: Object.fromEntries(Object.entries(wasteBySup).map(([k, v]) => [k, Math.round(v)])),
+    notes: ['usagePerWeek er beregnet forbruk (fra telling, manuelt satt eller innkjøpshistorikk – se usageSource).', 'sameItemAtOtherSuppliers er funnet automatisk på navn/strekkode og kan være en annen størrelse – bruk pricePerUnit når den finnes.']};
+}
+function auditCardHtml(where){
+  if (!MODE_API || !S.canManage) return '';
+  const rd = auditReady(); const last = (S.audits || [])[0];
+  if (where === 'oversikt' && (!rd.ok || !S.features?.readInvoice)) return '';
+  const nDone = last ? Object.keys(last.done || {}).length : 0; const nF = last ? (last.report?.findings || []).length : 0;
+  return `<div class="card grid" style="gap:8px"><div class="row between"><h3>Revisjon av leverandører og priser</h3>${last ? `<span class="small muted"><span>Sist kjørt</span> ${fmtDL(String(last.at).slice(0, 10))}</span>` : ''}</div>
+    <div class="small muted">Claude går gjennom leverandørene, leveringsdagene, frakt og gebyrer, prisene og samme vare hos andre leverandører, og foreslår hvordan dere kan bestille smartere og billigere. Bygger bare på deres egne tall.</div>
+    ${last ? `<div class="small"><b>${last.report?.savings ? `${kr(last.report.savings.monthlyLow)} – ${kr(last.report.savings.monthlyHigh)}` : ''}</b> <span class="muted">anslått besparelse per måned</span> · ${nDone} <span>av</span> ${nF} <span>tiltak gjort</span></div>` : ''}
+    ${!rd.ok ? `<div class="note warn small"><div><span>Revisjonen trenger mer data:</span> ${rd.miss.map(esc).join(', ')}.</div></div>` : ''}
+    ${!S.features?.readInvoice ? '<div class="note warn small"><div>AI-hjelp er ikke satt opp (ANTHROPIC_API_KEY i Render).</div></div>' : ''}
+    <div class="row"><button class="btn primary" data-audit-run ${rd.ok && S.features?.readInvoice && !AUDIT_BUSY ? '' : 'disabled'}>${AUDIT_BUSY ? '<span class="spin"></span> Revisjonen kjører …' : last ? 'Kjør ny revisjon' : 'Kjør revisjon'}</button>${last ? '<button class="btn" data-go="revisjon">Se siste revisjon</button>' : ''}</div></div>`;
+}
+var AUDIT_BUSY = false;
+async function runAudit(){
+  if (AUDIT_BUSY) return;
+  const rd = auditReady(); if (!rd.ok){ toast('Revisjonen trenger mer data: ' + rd.miss.join(', ') + '.'); return; }
+  AUDIT_BUSY = true; render();
+  toast('Revisjonen kjører – det tar vanligvis 1–2 minutter …');
+  try {
+    const r = await apiWithRecovery('POST', '/api/audit', {data: auditDataset()}, note => toast(note));
+    const {id, ...doc} = r; upsertLocal('audits', id, doc); S.audits.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+    UI.auditId = id; go('revisjon'); toast('Revisjonen er klar.');
+  } catch(e){ if (e.status !== 402) toast(e.message || 'Revisjonen feilet.'); }
+  finally { AUDIT_BUSY = false; render(); }
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-audit-run]'); if (b && !b.disabled){ e.preventDefault(); runAudit(); } });
+var AREA_LABEL = {'leveringsfrekvens': 'Leveringsfrekvens', 'pris': 'Pris', 'gebyrer og frakt': 'Gebyrer og frakt', 'samordning': 'Samordning', 'sortiment': 'Sortiment', 'svinn og holdbarhet': 'Svinn og holdbarhet', 'avtale og betingelser': 'Avtale og betingelser', 'data': 'Data'};
+function vRevisjon(){
+  const set = SET(); const list = S.audits || [];
+  const a = list.find(x => x.id === UI.auditId) || list[0];
+  const supName = c => c ? (set.suppliers[c]?.name || c) : 'Flere leverandører';
+  let h = `<div class="row between"><div><h2>Revisjon av leverandører og priser</h2><div class="muted">Forslag fra Claude basert på deres egne tall. Besparelser er anslag – sjekk med leverandøren før dere endrer avtaler.</div></div>
+    <div class="row">${S.canManage ? `<button class="btn primary" data-audit-run ${AUDIT_BUSY || !auditReady().ok ? 'disabled' : ''}>${AUDIT_BUSY ? '<span class="spin"></span> Kjører …' : 'Kjør ny revisjon'}</button>` : ''}<button class="btn" data-go="leverandorer">Leverandører</button></div></div>`;
+  if (!a){ h += `<div class="card"><div class="empty">Ingen revisjon er kjørt ennå.</div></div>` + auditCardHtml('revisjon'); $('#view').innerHTML = h; return; }
+  const R = a.report || {}; const done = a.done || {};
+  const F = (R.findings || []);
+  if (list.length > 1) h += `<label class="f" style="max-width:320px">Revisjon<select id="audSel">${list.map(x => `<option value="${esc(x.id)}" ${x.id === a.id ? 'selected' : ''}>${fmtDL(String(x.at).slice(0, 10))} · ${(x.report?.findings || []).length} funn</option>`).join('')}</select></label>`;
+  h += `<div class="grid g3"><div class="card"><div class="small muted">Anslått besparelse per måned</div><div style="font-size:26px;font-weight:700">${R.savings ? `${kr(R.savings.monthlyLow)} – ${kr(R.savings.monthlyHigh)}` : '–'}</div><div class="small muted">${esc(R.savings?.basis || '')}</div></div>
+    <div class="card"><div class="small muted">Tiltak gjort</div><div style="font-size:26px;font-weight:700">${Object.keys(done).filter(k => F.some(f => f.id === k)).length} / ${F.length}</div></div>
+    <div class="card"><div class="small muted">Grunnlag</div><div class="small">${a.period ? `${fmtDL(a.period.from)} – ${fmtDL(a.period.to)}` : ''}<br>${a.counts?.suppliers ?? '–'} <span>leverandører</span>, ${a.counts?.items ?? '–'} <span>varer</span><br><span class="muted">${esc(a.by || '')} · ${fmtDL(String(a.at).slice(0, 10))}</span></div></div></div>`;
+  h += `<div class="card"><h3>Oppsummering</h3><p style="margin:0">${esc(R.summary || '')}</p></div>`;
+  h += `<div class="card grid" style="gap:10px"><h3>Tiltak</h3>${F.map(f => `<div class="wzinv ${done[f.id] ? 'off' : ''}" style="display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start">
+      <input type="checkbox" data-auddone="${esc(f.id)}" ${done[f.id] ? 'checked' : ''} ${S.canManage ? '' : 'disabled'} style="width:20px;height:20px;margin-top:3px" aria-label="Gjort">
+      <div><div class="row between" style="align-items:flex-start"><b>${esc(f.title)}</b><span class="row" style="gap:6px;flex-wrap:wrap"><span class="pill">${esc(AREA_LABEL[f.area] || f.area)}</span>${f.savingMonthly ? `<span class="pill p-ok">${kr(f.savingMonthly)} <span>per mnd</span></span>` : ''}</span></div>
+      <div class="small"><span translate="no">${esc(supName(f.supplier))}</span> · <span>innsats</span> ${esc(f.effort)} · <span>sikkerhet</span> ${esc(f.confidence)}</div>
+      <div style="margin-top:4px">${esc(f.detail)}</div><div style="margin-top:4px"><b>Gjør:</b> ${esc(f.action)}</div><div class="small muted" style="margin-top:4px">${esc(f.evidence || '')}</div>${done[f.id] ? `<div class="small muted"><span>Gjort</span> ${fmtDL(String(done[f.id]).slice(0, 10))}</div>` : ''}</div></div>`).join('') || '<div class="empty">Ingen funn.</div>'}</div>`;
+  if ((R.schedule || []).length) h += `<div class="card flush"><div style="padding:14px 16px 0"><h3>Leveringsrytme</h3><div class="small muted">Endre under Leverandører hvis dere vil følge forslaget.</div></div><div class="tblwrap"><table><thead><tr><th>Leverandør</th><th>Nå</th><th>Forslag</th><th>Hvorfor</th></tr></thead><tbody>${R.schedule.map(x => `<tr><td translate="no"><b>${esc(supName(x.supplier))}</b></td><td class="small">${esc(x.current)}</td><td class="small"><b>${esc(x.suggested)}</b></td><td class="small">${esc(x.reason)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  if ((R.priceChecks || []).length) h += `<div class="card flush"><div style="padding:14px 16px 0"><h3>Samme vare billigere et annet sted</h3></div><div class="tblwrap"><table><thead><tr><th>Vare</th><th class="n">Pris nå</th><th>Alternativ</th><th class="n">Pris</th><th class="n">Per mnd</th></tr></thead><tbody>${R.priceChecks.map(x => `<tr><td><div class="iname" translate="no">${esc(x.item)}</div><div class="isub" translate="no">${esc(supName(x.supplier))}</div>${x.comparable ? '' : '<div class="isub" style="color:var(--red)">Ikke helt sammenlignbar – sjekk størrelse</div>'}${x.note ? `<div class="isub">${esc(x.note)}</div>` : ''}</td><td class="n">${kr2(x.price)}</td><td><div class="small" translate="no">${esc(x.altItem)}</div><div class="isub" translate="no">${esc(supName(x.altSupplier))}</div></td><td class="n">${kr2(x.altPrice)}</td><td class="n">${x.savingMonthly ? kr(x.savingMonthly) : '–'}</td></tr>`).join('')}</tbody></table></div></div>`;
+  if ((R.dataGaps || []).length) h += `<div class="card"><h3>Data som ville gjort revisjonen bedre</h3><ul class="wtips">${R.dataGaps.map(g => `<li>${esc(g)}</li>`).join('')}</ul></div>`;
+  if (S.canManage) h += `<div class="row" style="justify-content:flex-end"><button class="btn sm danger" id="audDel">Slett denne revisjonen</button></div>`;
+  $('#view').innerHTML = h;
+  const sel = $('#audSel'); if (sel) sel.onchange = () => { UI.auditId = sel.value; render(); };
+  document.querySelectorAll('[data-auddone]').forEach(cb => cb.onchange = async () => { const d = {...(a.done || {})}; if (cb.checked) d[cb.dataset.auddone] = new Date().toISOString(); else delete d[cb.dataset.auddone]; const {id, ...doc} = a; try { await store.put('audits', id, {...doc, done: d}); } catch(e){} });
+  const del = $('#audDel'); if (del) del.onclick = () => confirmBox('Slette revisjonen?', 'Rapporten og avkryssingene slettes.', 'Slett', async () => { await store.del('audits', a.id); UI.auditId = null; render(); });
 }
 /* ---- Koble varer uten leverandør til riktig leverandør ---- */
 /** Forslag ut fra registrerte fakturaer: samme varenummer eller navn på en fakturalinje fra en leverandør. */
@@ -2577,6 +2681,7 @@ function vLeverandorer(){
   const lastInv = {}; S.invoices.forEach(i => { if (!lastInv[i.supplier] || (i.invoiceDate||'') > lastInv[i.supplier].invoiceDate) lastInv[i.supplier] = i; });
   const codes = Object.keys(set.suppliers).sort((a,b) => set.suppliers[a].name.localeCompare(set.suppliers[b].name, 'nb'));
   let h = `<div class="row between"><div><h2>Leverandører</h2><div class="muted">Kontaktinfo, kontonummer, adresser og leveringsdager. Kontonummeret brukes til å oppdage fakturaer med endret konto.</div></div><div class="row"><button class="btn" data-go="oppsett">Tilbake</button><button class="btn primary" id="supNew" ${roM()}>+ Ny leverandør</button></div></div>`;
+  h += auditCardHtml('leverandorer');
   h += codes.length ? `<div class="grid g2">${codes.map(c => { const s = set.suppliers[c]; const warn = [!s.orgnr && 'mangler org.nr.', s.orgnr && !orgnrOk(s.orgnr) && 'ugyldig org.nr.', !s.bank && !s.iban && 'mangler kontonummer', s.bank && !kontoOk(s.bank) && 'ugyldig kontonummer'].filter(Boolean); const li = lastInv[c];
     return `<div class="card grid" style="gap:8px"><div class="row between"><div><h3 translate="no">${esc(s.name)}</h3><div class="small muted">${esc(c)}${s.orgnr?' · org.nr. '+esc(fmtOrg(s.orgnr)):''}</div></div><button class="btn sm" data-supedit="${esc(c)}">${S.canManage?'Rediger':'Vis'}</button></div>
       <dl class="kv">${s.address||s.city?`<dt>Adresse</dt><dd translate="no">${esc([s.address, [s.zip, s.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</dd>`:''}${s.bank||s.iban?`<dt>Konto</dt><dd>${esc(s.bank?fmtKonto(s.bank):s.iban)}${s.bankChanged?` <span class="pill p-tell">endret ${fmtD(s.bankChanged.at)}</span>`:''}</dd>`:''}${s.email||s.phone?`<dt>Bestilling</dt><dd translate="no">${[s.email&&`<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`, s.phone&&`<a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>`].filter(Boolean).join(' · ')}</dd>`:''}${(s.contacts||[]).length?`<dt>Kontakt</dt><dd translate="no">${s.contacts.map(k => `${esc(k.name)}${k.role?' ('+esc(k.role)+')':''}${k.phone?' · <a href="tel:'+esc(k.phone)+'">'+esc(k.phone)+'</a>':''}${k.email?' · <a href="mailto:'+esc(k.email)+'">'+esc(k.email)+'</a>':''}`).join('<br>')}</dd>`:''}<dt>Levering</dt><dd>${esc(s.days||'Etter avtale')} · ledetid ${q(s.lead??1)} d</dd>${s.customerNo?`<dt>Kundenr.</dt><dd>${esc(s.customerNo)}</dd>`:''}</dl>
