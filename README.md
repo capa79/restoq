@@ -128,6 +128,9 @@ Tabellene opprettes automatisk første gang appen kobler til databasen.
 4. Domene: Render → Settings → Custom Domains → `restoq.no` og `www.restoq.no`, og legg inn DNS-postene Render viser hos domeneleverandøren.
 5. Google Cloud: OAuth-klient med redirect over. Resend: bekreft restoq.no.
 
+## Nullstill kontoen
+Innstillinger → «Nullstill kontoen» (bare administrator). Sletter leverandører, varer, tellinger, bestillinger, avskrivninger, fakturaer, pakksedler, innstillinger og opplastede filer (`POST /api/reset`, i én transaksjon). Brukere, logo/farger og stedets side beholdes; Tripletex/Planday kobles fra bare hvis det krysses av. Krever avkrysning og passord (`requirePassword`, maks 5 feil per 15 min), og logges i hendelsesloggen.
+
 ## Sikkerhet
 - Passord: scrypt (N=2^15, r=8, p=1) med salt. Sesjoner 30 dager, bare hash av nøkkelen lagres.
 - Etter 8 feil på samme e-post eller 30 fra samme IP stenges innlogging i 15 minutter.

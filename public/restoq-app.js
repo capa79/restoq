@@ -1010,6 +1010,7 @@ function vOppsett(){
       <div class="f" style="display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;color:var(--muted)">Aksentfarge<div class="swatch"><input type="color" id="bAccent" value="${B.accent}"><span class="small">streker og markering</span></div></div></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" id="bReset" ${roM()}>Tilbakestill</button><button class="btn primary" id="bSave" ${roM()}>Lagre logo og farger</button></div></div>`;
   h += `<div class="card grid" style="gap:10px"><h3>Data</h3><div class="small muted">Sikkerhetskopi av alle tellinger, bestillinger, svinn og innstillinger.</div><div class="row"><button class="btn" id="dExp">Last ned sikkerhetskopi</button><button class="btn" id="dWaste">Svinnrapport (Excel)</button><label class="btn" style="cursor:pointer">Gjenopprett fra fil<input type="file" id="dImp" accept=".json" class="hide" ${roM()}></label></div></div>`;
+  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:10px;border-color:var(--red)"><h3>Nullstill kontoen</h3><div class="small muted">Sletter alle leverandører, varer, tellinger, bestillinger, avskrivninger, fakturaer, pakksedler, innstillinger og opplastede filer, så dere kan starte på nytt med Kom i gang. Brukere, logo og farger og stedets side beholdes. Kan ikke angres – last gjerne ned en sikkerhetskopi først.</div><div><button class="btn danger" id="resetAcc">Nullstill kontoen …</button></div></div>`;
   $('#view').innerHTML = h;
   if (!S.canManage) document.querySelectorAll('#view input, #view .chip[data-wd], #view button[data-wkdel], #wkAdd, #wkTotal').forEach(el => el.disabled = true);
   const read = () => { const s = set; s.expectedSales = num($('#sExp').value.replace(/\s/g,'')); s.freq = s.freq || {}; document.querySelectorAll('[data-freq]').forEach(inp => { const v = num(inp.value); s.freq[inp.dataset.freq] = v > 0 ? v : FREQ_DEFAULT[inp.dataset.freq]; }); document.querySelectorAll('[data-sp]').forEach(inp => { const [c,k] = inp.dataset.sp.split(':'); s.suppliers[c][k] = ['days','notes','orgnr'].includes(k) ? inp.value.trim() : (num(inp.value) ?? 0); }); return s; };
@@ -1024,6 +1025,7 @@ function vOppsett(){
   if ($('#keysCard')) loadKeys();
   $('#wkAdd').onclick = async () => { const f = $('#wkFrom').value, v = num($('#wkSales').value.replace(/\s/g,'')), t = num(($('#wkTotal').value || '').replace(/\s/g,'')); if (!f || !v){ toast('Fyll inn dato og salg mat.'); return; } if (t != null && t < v){ toast('Salg totalt kan ikke være lavere enn salg mat.'); return; } const s = read(); s.weeks = s.weeks.filter(w => w.from !== f); s.weeks.push({wk:isoWeek(pd(f)), from:f, sales:v, ...(t != null ? {total:t} : {})}); await saveSettings(s); toast('Uka er lagt til.'); };
   document.querySelectorAll('[data-wkdel]').forEach(b => b.onclick = async () => { const s = read(); s.weeks = s.weeks.filter(w => w.from !== b.dataset.wkdel); await saveSettings(s); });
+  const ra = $('#resetAcc'); if (ra) ra.onclick = resetAccountModal;
   bindBrand();
   $('#dExp').onclick = () => download(`restoq-backup-${C.today}.json`, JSON.stringify({exported:new Date().toISOString(), waste:S.waste, orders:S.orders, counts:S.counts, settings:SET(), itemcfg:S.itemcfg, brand:S.brand}, null, 1));
   $('#dWaste').onclick = () => { const its = getItems(); download(`svinn-${C.today}.csv`, csv([['Dato','Leverandør','Varenr','Vare','Antall','Enhet','Årsak','Verdi','Kommentar'], ...[...S.waste].sort((a,b)=>a.date<b.date?-1:1).map(w => { const i = its.find(x=>x.id===w.itemId)||{}; return [w.date,i.sup,i.no,i.name,w.qty,i.unit,w.reason,w.value,w.comment||'']; })])); };
@@ -2513,6 +2515,33 @@ function closeModal(){ LAYER().innerHTML = ''; }
 function drawer(html, bind){ LAYER().innerHTML = `<div class="drawer-bg" id="dbg"><div class="drawer" role="dialog" aria-modal="true">${html}</div></div>`; const d = LAYER().querySelector('.drawer'); d.querySelectorAll('[data-close]').forEach(b => b.onclick = closeLayer); $('#dbg').onclick = e => { if (e.target.id === 'dbg') closeLayer(); }; bind && bind(d); }
 const closeLayer = closeModal;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+/** Nullstill kontoen: krever avkrysning og passord. Brukere, logo/farger og stedets side beholdes. */
+function resetAccountModal(){
+  const org = (S.me && S.me.org) || 'kontoen';
+  modal(`<h3>Nullstill <span translate="no">${esc(org)}</span>?</h3>
+    <div class="note bad small"><div>Alt av leverandører, varer, tellinger, bestillinger, avskrivninger, fakturaer, pakksedler, innstillinger og opplastede filer slettes for alle brukere. Dette kan ikke angres.</div></div>
+    <div class="small muted">Beholdes: brukere, logo og farger, og stedets side.</div>
+    <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" id="rsInteg" style="width:20px;height:20px"> <span>Koble også fra Tripletex og Planday</span></label>
+    <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" id="rsOk" style="width:20px;height:20px"> <span><b>Jeg forstår at alt slettes og ikke kan gjenopprettes</b></span></label>
+    <label class="f">Passordet ditt til Restoq<input type="password" id="rsPw" autocomplete="current-password"></label>
+    <div class="small muted">Logger du inn med Google og har ikke eget passord? <a href="/bytt-passord">Velg et passord</a>.</div>
+    <div id="rsErr"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn danger" id="rsGo" disabled>Nullstill kontoen</button></div>`, m => {
+    const ok = m.querySelector('#rsOk'), pw = m.querySelector('#rsPw'), btn = m.querySelector('#rsGo');
+    const upd = () => { btn.disabled = !(ok.checked && pw.value.length > 0); };
+    ok.onchange = upd; pw.oninput = upd; setTimeout(() => ok.focus(), 0);
+    btn.onclick = async () => {
+      btn.disabled = true; m.querySelector('#rsErr').innerHTML = '';
+      try {
+        const r = await api('POST', '/api/reset', {confirm: true, password: pw.value, integrations: m.querySelector('#rsInteg').checked});
+        try { wzClearDraft(); localStorage.removeItem('ac-dispo-draft'); } catch(e){}
+        WZ = null; UI.draft = {}; closeModal();
+        toast(`Kontoen er nullstilt (${r.docs} oppføringer og ${r.files} filer slettet).`);
+        await apiLoad(true); go('oversikt');
+      } catch(e){ m.querySelector('#rsErr').innerHTML = `<div class="note bad small"><div>${esc(e.message || 'Kunne ikke nullstille kontoen.')}</div></div>`; pw.value = ''; pw.focus(); upd(); }
+    };
+  });
+}
 function confirmBox(title, text, okLabel, fn){ modal(`<h3>${esc(title)}</h3><div>${esc(text)}</div><div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="cfOk">${esc(okLabel)}</button></div>`, m => { m.querySelector('#cfOk').onclick = async () => { const b = m.querySelector('#cfOk'); b.disabled = true; try { await fn(); } catch(e){} closeModal(); }; }); }
 function showText(title, txt){ modal(`<h3>${esc(title)}</h3><textarea rows="12" readonly>${esc(txt)}</textarea><div class="small muted">Marker teksten og kopier.</div><div class="row" style="justify-content:flex-end"><button class="btn" data-close>Lukk</button></div>`); }
 const csv = rows => '﻿' + rows.map(r => r.map(v => { const s = typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; }).join(';')).join('\r\n');
