@@ -2,6 +2,7 @@ import { apiUser, ID_RE, json } from "@/lib/api-auth";
 import { audit, db } from "@/lib/db";
 import { readFile } from "@/lib/files";
 import { AiCreditError, invoiceReaderEnabled, readInvoice } from "@/lib/invoice-reader";
+import { withJob } from "@/lib/runtime";
 
 const DAILY_LIMIT = 150; // per kunde, for å holde kostnaden nede
 
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
   const used = Number((await p.query("SELECT count(*)::int AS n FROM audit WHERE org_id = $1 AND action = 'leste faktura med Claude' AND created_at > now() - interval '24 hours'", [u.org_id])).rows[0].n);
   if (used >= DAILY_LIMIT) return json({ error: `Grensen på ${DAILY_LIMIT} automatiske lesinger per døgn er nådd. Registrer fakturaen manuelt.` }, 429);
   try {
-    const inv = await readInvoice(f);
+    const inv = await withJob(u.org_id, `Faktura ${f.name}`, f.data.length, () => readInvoice(f));
     await audit(u.email, "leste faktura med Claude", `${f.name} · ${inv.lines.length} linjer`, u.org_id);
     return json({ invoice: inv });
   } catch (e) {

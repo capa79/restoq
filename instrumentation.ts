@@ -1,5 +1,11 @@
 // Next.js kaller onRequestError for feil på serveren (sider, server actions, API-ruter).
-export async function register() {}
+export async function register() {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  // Noter oppstarten (og finn ut hvorfor forrige prosess stoppet), og at prosessen avsluttes pent ved SIGTERM.
+  const { ensureBoot, installShutdownHook } = await import("./lib/runtime");
+  installShutdownHook();
+  if (process.env.DATABASE_URL) ensureBoot().catch(() => {});
+}
 
 export async function onRequestError(err: unknown, request: { path: string; method: string; headers: Record<string, string | string[] | undefined> }, context: { routePath?: string; routeType?: string }) {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;

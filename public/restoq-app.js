@@ -86,6 +86,44 @@ function creditNotice(msg){
   // «Fortsett»: kjør det som stoppet på nytt. Er kreditten fortsatt tom, kommer varselet tilbake.
   d.querySelector('#creditGo').onclick = () => { const f = creditRetry; creditRetry = null; d.remove(); if (f) f(); };
 }
+/* ---- Når serveren ikke svarer (HTTP 502/503/504 uten svar fra Restoq): vent til den er oppe og finn ut hvorfor ---- */
+const isOutage = e => !!e && [502, 503, 504].includes(e.status) && (!e.message || e.message === 'Kunne ikke lagre.');
+async function waitForServer(maxMs = 120000){
+  const end = Date.now() + maxMs;
+  while (Date.now() < end){
+    try { const r = await fetch('/api/health', {cache: 'no-store', credentials: 'same-origin'}); if (r.ok){ const j = await r.json().catch(() => null); if (j && j.ok) return true; } } catch(e){}
+    await new Promise(res => setTimeout(res, 3000));
+  }
+  return false;
+}
+/** Forklaring på hvorfor en forespørsel som startet ved t0 (ISO-tid) ble avbrutt. retry: om det er vits å prøve igjen med en gang. */
+async function outageReason(t0, status){
+  if (!(await waitForServer())) return {retry: false, kind: 'down', text: 'Serveren svarer ikke etter 2 minutter. Sjekk status under Events og Logs i Render.'};
+  let r = null; try { r = (await api('GET', '/api/health/why?since=' + encodeURIComponent(t0))).restart; } catch(e){}
+  if (!r) return {retry: true, kind: 'net', text: `Render svarte ikke i tide (HTTP ${status || 502}), men serveren startet ikke på nytt – trolig et kortvarig brudd.`};
+  if (r.reason === 'deploy') return {retry: true, kind: 'deploy', text: 'Avbrutt fordi Restoq ble oppdatert til en ny versjon mens fakturaen ble lest.'};
+  if (r.reason === 'restart') return {retry: true, kind: 'restart', text: 'Avbrutt fordi Render startet serveren på nytt (dvale eller omstart) mens fakturaen ble lest.'};
+  const j = (r.jobs || [])[0] || {}; const mb = j.bytes ? Math.round(j.bytes / 104857.6) / 10 : null;
+  return {retry: true, kind: 'crash', text: 'Avbrutt fordi serveren stoppet uventet – mest sannsynlig gikk den tom for minne' + (mb != null || r.peakRssMb ? ` (${[mb != null ? `fila var ${mb} MB` : '', r.peakRssMb ? `høyeste minnebruk ${r.peakRssMb} MB` : ''].filter(Boolean).join(', ')})` : '') + '. Gratis- og Starter-planen på Render har 512 MB minne.'};
+}
+/** Kjører et API-kall; blir det avbrutt av en omstart, forklarer vi hvorfor og prøver én gang til. */
+async function apiWithRecovery(method, path, body, onNote){
+  const t0 = new Date().toISOString();
+  try { return await api(method, path, body); }
+  catch(e1){
+    if (!isOutage(e1)) throw e1;
+    const w1 = await outageReason(t0, e1.status);
+    if (!w1.retry) throw {status: e1.status, message: w1.text};
+    if (onNote) onNote(w1.text + ' Prøver igjen …');
+    const t1 = new Date().toISOString();
+    try { return await api(method, path, body); }
+    catch(e2){
+      if (!isOutage(e2)) throw e2;
+      const w2 = await outageReason(t1, e2.status);
+      throw {status: e2.status, message: w2.text + (w2.kind === 'crash' ? ' Det skjedde to ganger – fakturaen er trolig for stor for serverens minne (Render Standard har 2 GB).' : ' Prøv igjen.')};
+    }
+  }
+}
 /** Kjører en forespørsel som endrer noe i et annet system (Tripletex, Planday). Krever serveren passord, spør vi og prøver igjen. */
 function withPassword(run, opts = {}){
   return run(undefined).catch(e => {
@@ -1605,13 +1643,11 @@ async function wzReadTtx(docs){
     while (i < jobs.length && !stop){
       const [v, d] = jobs[i++];
       try {
-        let r;
-        // 502/503/504 uten svar fra Restoq betyr at serveren startet på nytt (ny versjon eller for lite minne): vent og prøv én gang til
-        try { r = await api('POST', '/api/tripletex/oppstart/les', {kind: d.kind, id: d.id}); }
-        catch(e1){ if (![502, 503, 504].includes(e1.status) || (e1.message && e1.message !== 'Kunne ikke lagre.')) throw e1; await new Promise(res => setTimeout(res, 8000)); r = await api('POST', '/api/tripletex/oppstart/les', {kind: d.kind, id: d.id}); }
-        v.fileId = r.fileId; v.inv = r.invoice; wzAttachSup(v); ok++;
+        // Blir lesingen avbrutt av en omstart, venter vi til serveren er oppe, forklarer hvorfor og prøver én gang til
+        const r = await apiWithRecovery('POST', '/api/tripletex/oppstart/les', {kind: d.kind, id: d.id}, note => { v.note = note; render(); toast(note); });
+        v.note = ''; v.fileId = r.fileId; v.inv = r.invoice; wzAttachSup(v); ok++;
       }
-      catch(e){ v.err = e.status === 402 ? CREDIT_ERR : (e.message && e.message !== 'Kunne ikke lagre.' ? e.message : `Serveren svarte ikke som forventet${e.status ? ' (HTTP ' + e.status + ')' : ''}. Prøv igjen.`); if (e.status === 402 || e.status === 429 || e.status === 503){ stop = true; if (e.status === 402) creditMsg = e.message; } }
+      catch(e){ v.note = ''; v.err = e.status === 402 ? CREDIT_ERR : (e.message && e.message !== 'Kunne ikke lagre.' ? e.message : `Serveren svarte ikke som forventet${e.status ? ' (HTTP ' + e.status + ')' : ''}. Prøv igjen.`); if (e.status === 402 || e.status === 429 || e.status === 503){ stop = true; if (e.status === 402) creditMsg = e.message; } }
       v.busy = false; wzMarkDups(); render();
     }
   };
@@ -1677,7 +1713,7 @@ function vKomigang(){
       ${codes.length ? `<div class="chips">${codes.map(c => `<button class="chip" data-supedit="${esc(c)}" translate="no">${esc(set.suppliers[c].name)}</button>`).join('')}</div>` : '<div class="empty" style="padding:10px">Ingen leverandører ennå.</div>'}
       <div class="row"><button class="btn" id="wzSupNew">+ Ny leverandør</button>${S.features?.readInvoice ? `<label class="btn" style="cursor:pointer">📎 Les leverandør fra faktura<input type="file" id="wzInv1" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp,.xml" multiple class="hide"></label>` : ''}</div>
       <div class="small muted">${S.features?.readInvoice ? 'Last opp en eller flere fakturaer, så leser Restoq navn, org.nr., adresse, kontonummer og kontaktperson. Varelinjene fra fakturaene følger med til neste steg.' : ''}</div>
-      ${(() => { const pend = WZ.newSups.filter(n => !n.fromSheet); const known = WZ.invoices.filter(v => v.inv && !v.dup && SET().suppliers[v.supCode]); return (pend.length || known.length || WZ.invoices.some(v => v.busy || v.err)) ? `<div class="grid" style="gap:8px">${WZ.invoices.filter(v => v.busy || v.err).map(v => `<div class="wzinv small"><b translate="no">${esc(v.name)}</b> – ${v.busy ? '<span class="spin"></span> leser …' : `<span style="color:var(--red)">${esc(v.err)}</span>`}</div>`).join('')}${pend.map(n => `<div class="wzinv"><div class="row between"><div><b translate="no">${esc(n.sup.name)}</b> <span class="pill p-tell">ny</span><div class="small muted" translate="no">${[n.sup.orgnr && 'org.nr. ' + fmtOrg(n.sup.orgnr), n.sup.bank && 'konto ' + fmtKonto(n.sup.bank), [n.sup.address, n.sup.city].filter(Boolean).join(', '), n.sup.email].filter(Boolean).map(esc).join(' · ') || 'Ingen detaljer funnet'}</div></div><button class="btn sm" data-wzsupreview="${esc(n.code)}">Se over og opprett</button></div></div>`).join('')}${known.map(v => `<div class="wzinv small"><b translate="no">${esc(SET().suppliers[v.supCode].name)}</b> – finnes allerede <span class="muted" translate="no">(${esc(v.name)})</span></div>`).join('')}${pend.length > 1 ? '<div><button class="btn sm primary" id="wzSupAll">Opprett alle nye</button></div>' : ''}</div>` : ''; })()}</div>
+      ${(() => { const pend = WZ.newSups.filter(n => !n.fromSheet); const known = WZ.invoices.filter(v => v.inv && !v.dup && SET().suppliers[v.supCode]); return (pend.length || known.length || WZ.invoices.some(v => v.busy || v.err)) ? `<div class="grid" style="gap:8px">${WZ.invoices.filter(v => v.busy || v.err).map(v => `<div class="wzinv small"><b translate="no">${esc(v.name)}</b> – ${v.busy ? `<span class="spin"></span> <span>${v.note ? esc(v.note) : 'leser …'}</span>` : `<span style="color:var(--red)">${esc(v.err)}</span>`}</div>`).join('')}${pend.map(n => `<div class="wzinv"><div class="row between"><div><b translate="no">${esc(n.sup.name)}</b> <span class="pill p-tell">ny</span><div class="small muted" translate="no">${[n.sup.orgnr && 'org.nr. ' + fmtOrg(n.sup.orgnr), n.sup.bank && 'konto ' + fmtKonto(n.sup.bank), [n.sup.address, n.sup.city].filter(Boolean).join(', '), n.sup.email].filter(Boolean).map(esc).join(' · ') || 'Ingen detaljer funnet'}</div></div><button class="btn sm" data-wzsupreview="${esc(n.code)}">Se over og opprett</button></div></div>`).join('')}${known.map(v => `<div class="wzinv small"><b translate="no">${esc(SET().suppliers[v.supCode].name)}</b> – finnes allerede <span class="muted" translate="no">(${esc(v.name)})</span></div>`).join('')}${pend.length > 1 ? '<div><button class="btn sm primary" id="wzSupAll">Opprett alle nye</button></div>' : ''}</div>` : ''; })()}</div>
       <div class="row" style="justify-content:flex-end"><button class="btn primary lg" id="wzNext">Neste: varer</button></div>`;
   }
   if (WZ.step === 2){
@@ -1721,7 +1757,7 @@ function vKomigang(){
       const dupN = WZ.invoices.filter(v => v.dup).length, errN = WZ.invoices.filter(v => v.err).length;
       const vis = WZ.invoices.map((v, i) => ({v, i})).filter(({v}) => !WZ.supF || v.supCode === WZ.supF);
       h += `<div class="card flush"><div class="row between" style="padding:14px 16px 6px"><div><h3>Opplastede fakturaer</h3><div class="small muted">${WZ.invoices.length} filer${dupN ? ` · ${dupN} duplikat${dupN > 1 ? 'er' : ''} (tas ikke med)` : ''}${errN ? ` · ${errN} kunne ikke leses` : ''}${WZ.supF ? ` · viser <span translate="no">${esc(wzSupName(WZ.supF))}</span>` : ''}</div></div><div class="row">${dupN ? `<button class="btn sm" id="wzDupDel">Fjern duplikater</button>` : ''}${errN ? `<button class="btn sm" id="wzErrDel">Fjern de som feilet</button>` : ''}</div></div>
-        <div class="tblwrap" style="max-height:360px"><table class="wzinvtbl"><thead><tr><th>Fil</th><th>Leverandør</th><th>Fakturanr.</th><th>Dato</th><th class="n">Linjer</th><th class="n">Beløp</th><th></th></tr></thead><tbody>${vis.map(({v, i}) => `<tr class="${v.dup || v.err ? 'off' : ''}"><td><b translate="no" class="small">${esc(v.name)}</b>${v.dup ? ' <span class="pill p-bestill">duplikat</span>' : ''}${v.inv?.supplierName ? `<div class="isub">På fakturaen: <span translate="no">${esc(v.inv.supplierName)}</span>${v.inv.supplierOrgNo ? ' · ' + esc(fmtOrg(v.inv.supplierOrgNo)) : ''}</div>` : ''}</td>${v.busy ? '<td colspan="5" class="small"><span class="spin"></span> Leser …</td>' : v.err ? `<td colspan="5" class="small" style="color:var(--red)">${esc(v.err)}</td>` : `<td><select data-wzsup="${i}" style="min-width:200px">${!matchSupplier(set, v.inv) && v.inv.supplierName ? `<option value="__new" ${v.supCode === '__new' ? 'selected' : ''}>+ Opprett ny: ${esc(v.inv.supplierName)}</option>` : ''}${Object.keys(set.suppliers).map(c => `<option value="${esc(c)}" translate="no" ${v.supCode === c ? 'selected' : ''}>${esc(c)} – ${esc(set.suppliers[c].name)}</option>`).join('')}${WZ.newSups.map(n => `<option value="${esc(n.code)}" translate="no" ${v.supCode === n.code ? 'selected' : ''}>${esc(n.code)} – ${esc(n.sup.name)} (ny)</option>`).join('')}</select></td><td class="small" translate="no">${esc(v.inv.invoiceNo || '–')}</td><td class="small">${v.inv.invoiceDate ? fmtDL(v.inv.invoiceDate) : '–'}</td><td class="n">${v.inv.lines.length}</td><td class="n small">${v.inv.amount != null ? kr(v.inv.amount) : v.inv.amountExVat != null ? kr(v.inv.amountExVat) : '–'}</td>`}<td class="n">${v.busy ? '' : `<button class="btn sm danger" data-wzdel="${i}" title="Fjern fakturaen fra veiviseren">Fjern</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
+        <div class="tblwrap" style="max-height:360px"><table class="wzinvtbl"><thead><tr><th>Fil</th><th>Leverandør</th><th>Fakturanr.</th><th>Dato</th><th class="n">Linjer</th><th class="n">Beløp</th><th></th></tr></thead><tbody>${vis.map(({v, i}) => `<tr class="${v.dup || v.err ? 'off' : ''}"><td><b translate="no" class="small">${esc(v.name)}</b>${v.dup ? ' <span class="pill p-bestill">duplikat</span>' : ''}${v.inv?.supplierName ? `<div class="isub">På fakturaen: <span translate="no">${esc(v.inv.supplierName)}</span>${v.inv.supplierOrgNo ? ' · ' + esc(fmtOrg(v.inv.supplierOrgNo)) : ''}</div>` : ''}</td>${v.busy ? `<td colspan="5" class="small"><span class="spin"></span> <span>${v.note ? esc(v.note) : 'Leser …'}</span></td>` : v.err ? `<td colspan="5" class="small" style="color:var(--red)">${esc(v.err)}</td>` : `<td><select data-wzsup="${i}" style="min-width:200px">${!matchSupplier(set, v.inv) && v.inv.supplierName ? `<option value="__new" ${v.supCode === '__new' ? 'selected' : ''}>+ Opprett ny: ${esc(v.inv.supplierName)}</option>` : ''}${Object.keys(set.suppliers).map(c => `<option value="${esc(c)}" translate="no" ${v.supCode === c ? 'selected' : ''}>${esc(c)} – ${esc(set.suppliers[c].name)}</option>`).join('')}${WZ.newSups.map(n => `<option value="${esc(n.code)}" translate="no" ${v.supCode === n.code ? 'selected' : ''}>${esc(n.code)} – ${esc(n.sup.name)} (ny)</option>`).join('')}</select></td><td class="small" translate="no">${esc(v.inv.invoiceNo || '–')}</td><td class="small">${v.inv.invoiceDate ? fmtDL(v.inv.invoiceDate) : '–'}</td><td class="n">${v.inv.lines.length}</td><td class="n small">${v.inv.amount != null ? kr(v.inv.amount) : v.inv.amountExVat != null ? kr(v.inv.amountExVat) : '–'}</td>`}<td class="n">${v.busy ? '' : `<button class="btn sm danger" data-wzdel="${i}" title="Fjern fakturaen fra veiviseren">Fjern</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
     }
     h += `<div class="card grid" style="gap:10px"><div class="row between"><div><h3>Kategorier for innkjøp</h3></div><button class="btn sm" id="wzCats">Tilpass kategorier</button></div><div class="small muted">Varene sorteres i hovedkategorier og underkategorier, og Restoq foreslår kategori for hver vare i tabellen under. Underkategorien setter også lagertype. Tilpass gjerne før du går videre:</div>
       <div class="catchips">${CATS().map(g => `<div><b>${esc(g.name)}</b>${g.stocked === false ? ' <span class="pill p-behov">telles ikke</span>' : ''}<div class="small muted">${g.subs.map(s => esc(s.name)).join(' · ')}</div></div>`).join('')}</div></div>`;
@@ -2676,7 +2712,7 @@ async function createSupplierFrom(inv){
   return code;
 }
 async function readInvoiceFile(fileId){
-  const r = await api('POST', '/api/invoices/read', {fileId});
+  const r = await apiWithRecovery('POST', '/api/invoices/read', {fileId}, note => toast(note));
   return r.invoice;
 }
 function supplierPicker(inv, id){

@@ -149,6 +149,12 @@ Admin → Kunder → kunden → «Slett kunden» arkiverer kunden (`orgs.archive
 ## Nullstill kontoen
 Innstillinger → «Nullstill kontoen» (bare administrator). Sletter leverandører, varer, tellinger, bestillinger, avskrivninger, fakturaer, pakksedler, innstillinger og opplastede filer (`POST /api/reset`, i én transaksjon). Brukere, logo/farger og stedets side beholdes; Tripletex/Planday kobles fra bare hvis det krysses av. Krever avkrysning og passord (`requirePassword`, maks 5 feil per 15 min), og logges i hendelsesloggen.
 
+## Hvorfor stoppet serveren? (`lib/runtime.ts`)
+- Hver oppstart noteres (`runtime_boots`, versjon fra `RENDER_GIT_COMMIT`), og tunge jobber (fakturalesing, Tripletex-oppstart, AI-import) noteres mens de pågår (`runtime_jobs`, med filstørrelse og minnebruk). SIGTERM noteres som pen avslutning. Høyeste minnebruk lagres jevnlig.
+- 30 sekunder etter oppstart (Render bytter uten nedetid) sammenlignes med forrige oppstart: ny versjon → «deploy», samme versjon og pen avslutning → «restart» (dvale/omstart), ellers → «crash» (trolig tom for minne). Resultatet lagres i `runtime_restarts` med avbrutte jobber, og krasj/avbrutte jobber skrives i feilloggen (Utvikler → Feillogg).
+- `GET /api/health` (offentlig) svarer når serveren er oppe. `GET /api/health/why?since=<ISO>` gir siste omstart etter tidspunktet med kundens avbrutte jobber.
+- Appen (`apiWithRecovery`): ved HTTP 502/503/504 uten svar fra Restoq venter den til serveren er oppe, viser hvorfor lesingen ble avbrutt og prøver én gang til. Feiler det igjen, står forklaringen på raden.
+
 ## Sikkerhet
 - Passord: scrypt (N=2^15, r=8, p=1) med salt. Sesjoner 30 dager, bare hash av nøkkelen lagres.
 - Etter 8 feil på samme e-post eller 30 fra samme IP stenges innlogging i 15 minutter.
