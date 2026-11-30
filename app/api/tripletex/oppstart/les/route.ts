@@ -1,7 +1,7 @@
 import { apiUser, canManage, json } from "@/lib/api-auth";
 import { audit, db } from "@/lib/db";
 import { saveFile } from "@/lib/files";
-import { invoiceReaderEnabled, readInvoice } from "@/lib/invoice-reader";
+import { AiCreditError, invoiceReaderEnabled, readInvoice } from "@/lib/invoice-reader";
 import { onboardingDocument } from "@/lib/ttx-onboard";
 
 const DAILY_LIMIT = 150; // samme grense som for opplastede fakturaer
@@ -26,6 +26,8 @@ export async function POST(req: Request) {
     await audit(u.email, "leste faktura med Claude", `Tripletex ${kind} ${id} · ${inv.lines.length} linjer`, u.org_id);
     return json({ invoice: inv, fileId: saved.id });
   } catch (e) {
+    if (e instanceof AiCreditError) return json({ error: e.message, credit: true }, 402);
+    console.error("oppstart/les", kind, id, e);
     return json({ error: e instanceof Error ? e.message : "Kunne ikke hente eller lese fakturaen." }, 502);
   }
 }

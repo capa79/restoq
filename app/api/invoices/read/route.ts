@@ -1,7 +1,7 @@
 import { apiUser, ID_RE, json } from "@/lib/api-auth";
 import { audit, db } from "@/lib/db";
 import { readFile } from "@/lib/files";
-import { invoiceReaderEnabled, readInvoice } from "@/lib/invoice-reader";
+import { AiCreditError, invoiceReaderEnabled, readInvoice } from "@/lib/invoice-reader";
 
 const DAILY_LIMIT = 150; // per kunde, for å holde kostnaden nede
 
@@ -23,6 +23,7 @@ export async function POST(req: Request) {
     await audit(u.email, "leste faktura med Claude", `${f.name} · ${inv.lines.length} linjer`, u.org_id);
     return json({ invoice: inv });
   } catch (e) {
+    if (e instanceof AiCreditError) return json({ error: e.message, credit: true }, 402);
     return json({ error: e instanceof Error ? e.message : "Kunne ikke lese fakturaen." }, 502);
   }
 }

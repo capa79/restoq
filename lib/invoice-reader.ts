@@ -3,6 +3,11 @@
 import sharp from "sharp";
 
 export const invoiceReaderEnabled = () => Boolean(process.env.ANTHROPIC_API_KEY);
+/** Claude-kontoen (Claude Console) er tom for kreditt. Rutene svarer 402, og appen stopper resten av lesingen. */
+export class AiCreditError extends Error {
+  constructor() { super("Claude-kontoen til Restoq er tom for kreditt, så fakturaer kan ikke leses akkurat nå. Restoq-administrator må fylle på i Claude Console (Settings → Billing → Buy credits)."); }
+}
+export const isCreditMessage = (m: string) => /credit balance is too low|purchase credits/i.test(m);
 
 export type ReadLine = { itemNo: string; gtin?: string; description: string; qty: number | null; unit: string; unitPrice: number | null; lineTotal: number | null; vatRate: number | null; storage: string; category: string; shelfDays: number | null };
 export type ReadInvoice = {
@@ -112,6 +117,7 @@ async function apiError(res: Response): Promise<string> {
   const t = await res.text().catch(() => "");
   let msg = "";
   try { msg = JSON.parse(t)?.error?.message ?? ""; } catch { msg = t; }
+  if (isCreditMessage(msg)) throw new AiCreditError();
   if (res.status === 401) return "ANTHROPIC_API_KEY er ugyldig.";
   if (res.status === 429 || res.status === 529) return "Claude er opptatt akkurat nå. Prøv igjen om litt.";
   if (res.status === 413) return "Filen er for stor til å leses. Maks 32 MB og 100 sider.";

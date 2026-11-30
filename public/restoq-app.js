@@ -1546,19 +1546,21 @@ async function wzReadTtx(docs){
   WZ.invoices = WZ.invoices.filter(v => !(v.ttx && v.err && docs.some(d => d.kind + ':' + d.id === v.ttx)));
   const jobs = docs.map(d => { const v = {name: `Tripletex: ${d.supName}${d.invoiceNo ? ' · ' + d.invoiceNo : ''}`, size: 0, busy: true, ttx: d.kind + ':' + d.id}; WZ.invoices.push(v); return [v, d]; });
   render();
-  let i = 0, stop = false, ok = 0;
+  let i = 0, stop = false, ok = 0, creditMsg = '';
   const worker = async () => {
     while (i < jobs.length && !stop){
       const [v, d] = jobs[i++];
       try { const r = await api('POST', '/api/tripletex/oppstart/les', {kind: d.kind, id: d.id}); v.fileId = r.fileId; v.inv = r.invoice; wzAttachSup(v); ok++; }
-      catch(e){ v.err = e.message || 'Kunne ikke lese'; if (e.status === 429 || e.status === 503) stop = true; }
+      catch(e){ v.err = e.status === 402 ? 'Ikke lest – Claude-kontoen er tom for kreditt.' : (e.message && e.message !== 'Kunne ikke lagre.' ? e.message : `Serveren svarte ikke som forventet${e.status ? ' (HTTP ' + e.status + ')' : ''}. Prøv igjen.`); if (e.status === 402 || e.status === 429 || e.status === 503){ stop = true; if (e.status === 402) creditMsg = e.message; } }
       v.busy = false; wzMarkDups(); render();
     }
   };
-  await Promise.all([worker(), worker(), worker()]);
-  jobs.forEach(([v]) => { if (v.busy){ v.busy = false; v.err = 'Ikke lest – døgngrensen er nådd. Prøv igjen i morgen.'; } });
+  // To om gangen: tre store PDF-er samtidig kan gå tom for minne på Render (gratisplanen har 512 MB)
+  await Promise.all([worker(), worker()]);
+  jobs.forEach(([v]) => { if (v.busy){ v.busy = false; v.err = creditMsg ? 'Ikke lest – Claude-kontoen er tom for kreditt.' : 'Ikke lest – døgngrensen er nådd. Prøv igjen i morgen.'; } });
   wzMarkDups(); render();
-  toast(`${ok} av ${jobs.length} fakturaer fra Tripletex er lest.`);
+  if (creditMsg) modal(`<h3>Fakturaene kan ikke leses akkurat nå</h3><div>${esc(creditMsg)}</div><div class="small muted">Når det er fylt på, fjerner du fakturaene som feilet og henter dem på nytt.</div><div class="row" style="justify-content:flex-end"><button class="btn primary" data-close>OK</button></div>`);
+  else toast(`${ok} av ${jobs.length} fakturaer fra Tripletex er lest.`);
 }
 /* ---- Oppstart: sjekkliste over det som må være på plass, og lagring av påbegynt veiviser ---- */
 function setupTasks(){

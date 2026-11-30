@@ -81,6 +81,8 @@ export async function aiStockImport(input: { head: string[]; sample: string[][];
     signal: AbortSignal.timeout(150_000),
   }).catch((e) => { throw new Error(e?.name === "TimeoutError" ? "Claude brukte for lang tid. Prøv igjen, eller del opp fila." : "Fikk ikke kontakt med Claude. Prøv igjen om litt."); });
   if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    if (/credit balance is too low|purchase credits/i.test(t)) throw new Error("Claude-kontoen til Restoq er tom for kreditt, så AI-hjelpen er ikke tilgjengelig akkurat nå. Restoq-administrator må fylle på i Claude Console (Settings → Billing → Buy credits).");
     if (res.status === 429 || res.status === 529) throw new Error("Claude er opptatt akkurat nå. Prøv igjen om litt.");
     throw new Error(`AI-hjelpen feilet (HTTP ${res.status}).`);
   }
