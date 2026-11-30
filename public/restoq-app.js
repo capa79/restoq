@@ -721,7 +721,7 @@ function countImportModal(draft){
       ${dup ? `<div class="note warn small"><div>${dup} <span>varer står på flere rader. Antallene legges sammen.</span></div></div>` : ''}
       ${miss.length ? `<details class="small"><summary style="cursor:pointer">Vis rader uten treff (${miss.length})</summary><div class="muted" style="margin-top:6px">Disse finnes ikke blant varene i Restoq, eller passer med flere varer. Legg dem inn under Varer først, eller rett varenummer/navn i fila.</div><ul style="margin:6px 0 0;padding-left:18px">${miss.slice(0, 30).map(x => `<li translate="no">${esc([x.r.no, x.r.name, x.r.sup].filter(Boolean).join(' · '))} – ${esc(x.r.qtyRaw)}</li>`).join('')}${miss.length > 30 ? `<li>… ${miss.length - 30} til</li>` : ''}</ul></details>` : ''}
       ${draft ? `${already ? `<label class="row small" style="gap:8px"><input type="checkbox" id="ciOver" ${st.overwrite ? 'checked' : ''} style="width:20px;height:20px"> <span>Overskriv</span> ${already} <span>varer som allerede er talt i denne tellingen</span></label>` : ''}` : `<label class="f" style="max-width:220px">Tellingsdato<input type="date" id="ciDate" value="${st.date}"></label><div class="small muted">Det startes en ny telling med disse antallene. Du kan rette og telle resten før du fullfører og signerer.</div>`}`}
-      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="ciGo" ${ok.length && !(st.ai && st.ai.busy) ? '' : 'disabled'}>${draft ? 'Fyll inn' : 'Start telling med'} ${nItems} varer</button></div>`;
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="ciGo" ${ok.length && !(st.ai && st.ai.busy) ? '' : 'disabled'}>${draft ? `Fyll inn ${nItems} varer` : `Start telling med ${nItems} varer`}</button></div>`;
     body.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
     body.querySelector('#ciOther').onclick = () => { st.sheet = null; st.ai = null; draw(m); };
     const ix = body.querySelector('#ciIdx'); if (ix) ix.onchange = () => { st.idx = +ix.value; st.ai = null; guess(); draw(m); if (aiOn && !mapOk()) runAi(m, []); };
@@ -741,10 +741,10 @@ function countImportModal(draft){
           if (!countWork || countWork.id !== draft.id) countWork = JSON.parse(JSON.stringify(draft));
           const CL = countWork.lines || (countWork.lines = {}); let set = 0;
           Object.entries(lines).forEach(([id, l]) => { if (!st.overwrite && CL[id] && CL[id].q != null && CL[id].q !== '') return; CL[id] = {...(CL[id] || {}), q: l.q, ...(l.exp ? {exp: l.exp} : {})}; set++; });
-          closeModal(); queueCountSave(); await flushCount(); toast(`${set} varer er fylt inn fra ${st.file}${nAi ? ` (${nAi} koblet med AI)` : ''}.`); render();
+          closeModal(); queueCountSave(); await flushCount(); toast(nAi ? `${set} varer er fylt inn fra fila (${nAi} koblet med AI).` : `${set} varer er fylt inn fra fila.`); render();
         } else {
           const id = uid(); await store.put('counts', id, {date: st.date, status: 'pågår', lines, ts: Date.now(), source: {file: st.file, at: new Date().toISOString(), ai: nAi}});
-          closeModal(); toast(`Tellingen er startet med ${n} varer fra ${st.file}. Se over og fullfør.`);
+          closeModal(); toast(`Tellingen er startet med ${n} varer fra fila. Se over og fullfør.`);
         }
       } catch(e){ go.disabled = false; toast(e.message || 'Kunne ikke lagre.'); }
     };
@@ -1416,7 +1416,7 @@ function wzTtxCard(where){
 }
 function wzTtxModal(weeks){
   weeks = weeks || TTXO?.weeks || 8;
-  modal(`<h3>Hent fakturaer fra Tripletex</h3><div id="ttxoBody" class="grid" style="gap:12px"><div class="small muted"><span class="spin"></span> <span>Henter leverandørfakturaer for de siste</span> ${weeks} <span>ukene …</span></div></div>`, async m => {
+  modal(`<h3>Hent fakturaer fra Tripletex</h3><div id="ttxoBody" class="grid" style="gap:12px"><div class="small muted"><span class="spin"></span> <span>Henter leverandørfakturaer for de siste ${weeks} ukene …</span></div></div>`, async m => {
     try {
       const d = await api('GET', '/api/tripletex/oppstart?uker=' + weeks);
       const pre = g => g.goods === true || (g.goods === null && g.key !== 'ukjent' && !!matchSupplier(SET(), {supplierName: g.name, supplierOrgNo: g.orgnr}));
@@ -2120,7 +2120,7 @@ async function loadTtx(){
     if (!s.available){ box.innerHTML = 'Koblingen til regnskap er ikke aktivert på serveren ennå (Restoq må ha godkjent integrasjon hos Tripletex).'; return; }
     box.className = 'grid'; box.style.gap = '10px';
     const ib = S.ttxinbox || {}; const ign = ib.ignore || []; const unk = Object.values(ib.seen || {}).filter(x => x.s === 'ukjent' && x.name).reduce((m, x) => { const k = (x.orgnr || '') + '|' + x.name; m[k] = m[k] || {...x, n: 0}; m[k].n++; return m; }, {});
-    box.innerHTML = s.connected ? `<div class="note good">Koblet til regnskap (Tripletex)${s.env==='test'?' (testmiljø)':''}${s.info?.companyName ? ` – <span translate="no">${esc(s.info.companyName)}</span>` : ''} siden ${fmtDL(String(s.info?.connectedAt||'').slice(0,10))}.${s.info?.ownTestAccount ? ' <span>Egen testkonto fra api-test.tripletex.tech.</span>' : ''}</div>
+    box.innerHTML = s.connected ? `<div class="note good"><div><span>Koblet til regnskap (Tripletex)</span>${s.env==='test'?' <span>(testmiljø)</span>':''}${s.info?.companyName ? ` – <span translate="no">${esc(s.info.companyName)}</span>` : ''} <span>siden</span> ${fmtDL(String(s.info?.connectedAt||'').slice(0,10))}.${s.info?.ownTestAccount ? ' <span>Egen testkonto fra api-test.tripletex.tech.</span>' : ''}</div></div>
       <label class="row small" style="gap:8px"><input type="checkbox" id="ttxAuto" ${s.info?.inboxAuto === false ? '' : 'checked'} style="width:20px;height:20px"> <span>Hent fakturaer fra bilagsmottaket automatisk (fra leverandører som er registrert i Restoq)</span></label>
       <div class="small muted">${ib.lastRun ? `<span>Sist hentet</span> <span translate="no">${new Date(ib.lastRun).toLocaleString('nb-NO')}</span>${ib.lastResult ? ' · ' + esc(inboxSummary(ib.lastResult)) : ''}` : 'Ikke hentet ennå.'}</div>
       ${Object.keys(unk).length ? `<div class="small"><b>Fakturaer i bilagsmottaket fra leverandører som ikke er registrert:</b><div class="grid" style="gap:6px;margin-top:6px">${Object.values(unk).map(x => `<div class="row between"><span translate="no">${esc(x.name)}${x.orgnr ? ' · ' + esc(fmtOrg(x.orgnr)) : ''} (${x.n})</span><span class="row" style="gap:6px"><button class="btn sm" data-ttxnewsup="${esc(x.name)}" data-orgnr="${esc(x.orgnr || '')}">Opprett leverandør</button><button class="btn sm" data-ttxign="${esc(x.name)}" data-orgnr="${esc(x.orgnr || '')}">Ikke importer</button></span></div>`).join('')}</div><div class="small muted" style="margin-top:4px"><span>Når leverandøren er opprettet, hentes fakturaene deres ved neste henting.</span> <span>«Ikke importer» betyr at Restoq lar fakturaene fra leverandøren ligge i regnskapet.</span></div></div>` : ''}
