@@ -1555,7 +1555,8 @@ function wzTtxCard(where){
   if (!S.features?.readInvoice || !ac.available) return '';
   if (!ac.connected) return where === 1 ? `<div class="note info"><div><b>Bruker dere Tripletex?</b> Koble til først. Da henter Restoq leverandørfakturaene for de siste ukene, og du velger hvilke leverandører som skal med.</div><button class="btn" data-go="oppsett">Koble til Tripletex</button></div>` : '';
   const busy = WZ.invoices.some(v => v.ttx && v.busy);
-  return `<div class="card grid" style="gap:8px;border-color:var(--ink)"><h3>Hent fakturaer fra Tripletex</h3><div class="small muted">Restoq henter leverandørfakturaene for de siste ukene, gruppert per leverandør. Du krysser av for leverandørene som skal med, og Restoq leser leverandøropplysninger, varer og priser fra fakturaene.</div><div class="row"><button class="btn primary" id="wzTtx" ${busy ? 'disabled' : ''}>${busy ? '<span class="spin"></span> Leser fakturaer …' : 'Hent fra Tripletex'}</button>${WZ.invoices.some(v => v.ttx) ? `<span class="small muted">${WZ.invoices.filter(v => v.ttx && v.inv).length} av ${WZ.invoices.filter(v => v.ttx).length} fakturaer fra Tripletex er lest</span>` : ''}</div></div>`;
+  const failed = WZ.invoices.filter(v => v.ttx && v.err && !v.inv && !isCreditStuck(v));
+  return `<div class="card grid" style="gap:8px;border-color:var(--ink)"><h3>Hent fakturaer fra Tripletex</h3><div class="small muted">Restoq henter leverandørfakturaene for de siste ukene, gruppert per leverandør. Du krysser av for leverandørene som skal med, og Restoq leser leverandøropplysninger, varer og priser fra fakturaene.</div><div class="row"><button class="btn primary" id="wzTtx" ${busy ? 'disabled' : ''}>${busy ? '<span class="spin"></span> Leser fakturaer …' : 'Hent fra Tripletex'}</button>${failed.length && !busy ? `<button class="btn" id="wzTtxRetry">Prøv de ${failed.length} som feilet på nytt</button>` : ''}${WZ.invoices.some(v => v.ttx) ? `<span class="small muted">${WZ.invoices.filter(v => v.ttx && v.inv).length} av ${WZ.invoices.filter(v => v.ttx).length} fakturaer fra Tripletex er lest</span>` : ''}</div></div>`;
 }
 function wzTtxModal(weeks){
   weeks = weeks || TTXO?.weeks || 8;
@@ -1603,13 +1604,19 @@ async function wzReadTtx(docs){
   const worker = async () => {
     while (i < jobs.length && !stop){
       const [v, d] = jobs[i++];
-      try { const r = await api('POST', '/api/tripletex/oppstart/les', {kind: d.kind, id: d.id}); v.fileId = r.fileId; v.inv = r.invoice; wzAttachSup(v); ok++; }
+      try {
+        let r;
+        // 502/503/504 uten svar fra Restoq betyr at serveren startet på nytt (ny versjon eller for lite minne): vent og prøv én gang til
+        try { r = await api('POST', '/api/tripletex/oppstart/les', {kind: d.kind, id: d.id}); }
+        catch(e1){ if (![502, 503, 504].includes(e1.status) || (e1.message && e1.message !== 'Kunne ikke lagre.')) throw e1; await new Promise(res => setTimeout(res, 8000)); r = await api('POST', '/api/tripletex/oppstart/les', {kind: d.kind, id: d.id}); }
+        v.fileId = r.fileId; v.inv = r.invoice; wzAttachSup(v); ok++;
+      }
       catch(e){ v.err = e.status === 402 ? CREDIT_ERR : (e.message && e.message !== 'Kunne ikke lagre.' ? e.message : `Serveren svarte ikke som forventet${e.status ? ' (HTTP ' + e.status + ')' : ''}. Prøv igjen.`); if (e.status === 402 || e.status === 429 || e.status === 503){ stop = true; if (e.status === 402) creditMsg = e.message; } }
       v.busy = false; wzMarkDups(); render();
     }
   };
-  // To om gangen: tre store PDF-er samtidig kan gå tom for minne på Render (gratisplanen har 512 MB)
-  await Promise.all([worker(), worker()]);
+  // Én om gangen: store PDF-er samtidig kan gå tom for minne på Render (gratis- og Starter-planen har 512 MB)
+  await worker();
   jobs.forEach(([v]) => { if (v.busy){ v.busy = false; v.err = creditMsg ? CREDIT_ERR : 'Ikke lest – døgngrensen er nådd. Prøv igjen i morgen.'; } });
   wzMarkDups(); render();
   if (creditMsg){ setCreditRetry(() => wzRetryCredit()); toast('Fyll på kreditt, og trykk «Fortsett» – da leses resten.'); }
@@ -1772,6 +1779,7 @@ function vKomigang(){
   const nx = $('#wzNext'); if (nx) nx.onclick = () => { if (WZ.step === 2) wzReadTable(); WZ.step++; render(); $('#main').scrollTop = 0; };
   const bk = $('#wzBack'); if (bk) bk.onclick = () => { if (WZ.step === 2) wzReadTable(); WZ.step--; render(); };
   const wt = $('#wzTtx'); if (wt) wt.onclick = () => { if (WZ.step === 2) wzReadTable(); wzTtxModal(); };
+  const wtr = $('#wzTtxRetry'); if (wtr) wtr.onclick = () => { if (WZ.step === 2) wzReadTable(); wzReadTtx(WZ.invoices.filter(v => v.ttx && v.err && !v.inv && !isCreditStuck(v)).map(ttxDocOf).filter(Boolean)); };
   const wcr = $('#wzCredit'); if (wcr) wcr.onclick = () => { if (WZ.step === 2) wzReadTable(); const b = document.getElementById('creditbar'); if (b) b.remove(); creditRetry = null; wzRetryCredit(); };
   if (WZ.step === 1){
     $('#wzSupNew').onclick = () => supplierEditModal(null, {}, () => render());

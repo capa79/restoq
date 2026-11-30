@@ -1713,3 +1713,4 @@ Fyll inn datoen for varebeholdningen først.	Enter the stock date first.	Geben S
 Fyll inn datoen for varebeholdningen.	Enter the stock date.	Geben Sie das Datum des Lagerbestands ein.	Wpisz datę stanu magazynowego.	Introduce la fecha del stock.
 Varene er med i startbeholdningen og regnes ikke inn på nytt	The items are part of the opening stock and are not counted again	Die Artikel sind im Anfangsbestand enthalten und werden nicht erneut gezählt	Towary są ujęte w stanie początkowym i nie są liczone ponownie	Los artículos forman parte del stock inicial y no se vuelven a sumar
 før første telling	before first count	vor der ersten Zählung	przed pierwszą inwentaryzacją	antes del primer recuento
+Prøv de {0} som feilet på nytt	Retry the {0} that failed	Die {0} fehlgeschlagenen erneut versuchen	Ponów {0}, które się nie powiodły	Reintentar las {0} que fallaron
