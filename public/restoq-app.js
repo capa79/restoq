@@ -638,7 +638,7 @@ function vTelling(){
   $('#cFinish').onclick = () => finishCount(draft, done[0], items);
 }
 /* ---- Import av lagerbeholdning fra Excel (.xlsx/.xlsm), OpenDocument (.ods) eller CSV ---- */
-const CI_FIELDS = [['', '– Ikke bruk –'], ['no', 'Varenummer'], ['name', 'Varenavn'], ['sup', 'Leverandør'], ['qty', 'Antall på lager (må velges)'], ['exp', 'Utløpsdato']];
+const CI_FIELDS = [['', '– Ikke bruk –'], ['no', 'Varenummer'], ['name', 'Varenavn'], ['sup', 'Leverandør'], ['qty', 'Antall på lager (må velges)'], ['unit', 'Enhet'], ['exp', 'Utløpsdato']];
 /** Dato fra cellen: 2026-12-24, 24.12.2026 eller 24.12.26. */
 const ciDate = v => { const t = String(v || '').trim(); if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10); const m = t.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})$/); return m ? `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null; };
 /** Tall fra cellen: tåler «12,5», «1 200», «12 stk». */
@@ -654,55 +654,96 @@ function ciMatch(items, r){
 function countImportModal(draft){
   const items = getItems();
   if (!items.length){ toast('Dere har ingen varer ennå. Legg inn varer først (Varer eller Kom i gang).'); return; }
-  const st = {sheet: null, idx: 0, headRow: 0, map: {}, overwrite: true, date: C.today, file: ''};
+  const aiOn = !!S.features?.readInvoice;
+  const st = {sheet: null, idx: 0, headRow: 0, map: {}, overwrite: true, date: C.today, file: '', ai: null};
+  const byId = Object.fromEntries(items.map(i => [i.id, i]));
+  const itemLabel = it => `${it.name} · ${it.sup} ${it.no || ''} · ${it.unit}`.trim();
   const rowsOf = () => { if (!st.sheet) return []; const m = st.map; const g = (r, k) => m[k] != null && m[k] !== '' ? String(r[m[k]] ?? '').trim() : '';
-    return st.sheet[st.idx].rows.slice(st.headRow + 1).map(r => ({no: g(r, 'no'), name: g(r, 'name'), sup: g(r, 'sup'), qtyRaw: g(r, 'qty'), qty: ciNum(g(r, 'qty')), exp: ciDate(g(r, 'exp'))})).filter(r => (r.no || r.name) && !/^EKSEMPEL\b/i.test(r.name) && !/^(sum|totalt?)\b/i.test(r.name)); };
-  const guess = () => { const rows = st.sheet[st.idx].rows; for (let r = 0; r < Math.min(rows.length, 15); r++){ const map = {}; rows[r].forEach((hd, i) => { const g = wzFieldFor(hd); if (g && ['no','name','sup','qty','exp'].includes(g[0]) && map[g[0]] == null) map[g[0]] = i; if (!g && /^(antall|talt|beholdning|qty|stock)$/i.test(String(hd).trim()) && map.qty == null) map.qty = i; }); if (map.qty != null && (map.no != null || map.name != null)){ st.headRow = r; st.map = map; return; } } st.headRow = 0; st.map = {}; };
+    return st.sheet[st.idx].rows.slice(st.headRow + 1).map(r => ({no: g(r, 'no'), name: g(r, 'name'), sup: g(r, 'sup'), unit: g(r, 'unit'), qtyRaw: g(r, 'qty'), qty: ciNum(g(r, 'qty')), exp: ciDate(g(r, 'exp'))})).filter(r => (r.no || r.name) && !/^EKSEMPEL\b/i.test(r.name) && !/^(sum|totalt?)\b/i.test(r.name)).map((r, i) => ({...r, i})); };
+  const mapOk = () => st.map.qty != null && (st.map.no != null || st.map.name != null);
+  const guess = () => { const rows = st.sheet[st.idx].rows; for (let r = 0; r < Math.min(rows.length, 15); r++){ const map = {}; rows[r].forEach((hd, i) => { const g = wzFieldFor(hd); if (g && ['no','name','sup','qty','exp','unit'].includes(g[0]) && map[g[0]] == null) map[g[0]] = i; if (!g && /^(antall|talt|beholdning|qty|stock)$/i.test(String(hd).trim()) && map.qty == null) map.qty = i; }); if (map.qty != null && (map.no != null || map.name != null)){ st.headRow = r; st.map = map; return; } } st.headRow = 0; st.map = {}; };
+  const catalog = () => items.map(i => ({id: i.id, no: i.no || '', name: i.name, sup: i.sup || '', unit: i.unit || ''}));
+  /** Kall AI: kolonner (alltid) og koblinger for radene uten treff. */
+  const runAi = async (m, rows) => {
+    st.ai = {...(st.ai || {}), busy: true, err: ''}; draw(m);
+    try {
+      const r = await api('POST', '/api/import/ai', {sample: st.sheet[st.idx].rows.slice(0, 15), rows: rows.map(x => ({i: x.i, no: x.no, name: x.name, sup: x.sup, qty: x.qtyRaw, unit: x.unit})), items: catalog()});
+      const c = r.columns; const aiMap = {}; ['no','name','sup','qty','exp','unit'].forEach(k => { if (c[k] != null) aiMap[k] = c[k]; });
+      const matches = {}; (r.matches || []).forEach(x => { if (x.itemId) matches[x.row] = {...x, on: x.confidence !== 'lav'}; });
+      st.ai = {busy: false, err: '', cols: {headRow: c.headRow, map: aiMap}, matches, notes: r.notes || [], asked: rows.length, mapKey: JSON.stringify([st.idx, st.headRow, st.map])};
+      // Manglet kolonnevalget, bruker vi AI sitt med en gang
+      if (!mapOk() && aiMap.qty != null && (aiMap.no != null || aiMap.name != null)){ st.headRow = c.headRow; st.map = aiMap; st.ai.matches = {}; st.ai.mapKey = JSON.stringify([st.idx, st.headRow, st.map]); st.ai.appliedCols = true; }
+    } catch(e){ st.ai = {...(st.ai || {}), busy: false, err: e.message || 'AI-hjelpen feilet.'}; }
+    draw(m);
+  };
   const draw = m => {
     const body = m.querySelector('#ciBody');
-    if (!st.sheet){ body.innerHTML = `<div class="small muted">Excel (.xlsx), OpenDocument (.ods fra LibreOffice eller Google Regneark) eller CSV, med én vare per rad og kolonnenavn øverst. Lista trenger <b>antall</b> og <b>varenummer eller varenavn</b>. Telleliste lastet ned fra Restoq kan fylles ut og importeres direkte.</div>
+    if (!st.sheet){ body.innerHTML = `<div class="small muted">Excel (.xlsx), OpenDocument (.ods fra LibreOffice eller Google Regneark) eller CSV, med én vare per rad. Lista trenger <b>antall</b> og <b>varenummer eller varenavn</b>. Telleliste lastet ned fra Restoq kan fylles ut og importeres direkte.${aiOn ? ' Restoq bruker AI til å finne kolonnene og koble varer som er skrevet annerledes enn i Restoq.' : ''}</div>
       <div class="row"><label class="btn primary" style="cursor:pointer">📄 Velg fil<input type="file" id="ciFile" accept=".xlsx,.xlsm,.ods,.csv,.txt,text/csv" class="hide"></label></div>
       <div class="small muted">Gammel Excel-fil (.xls) eller Numbers? Åpne den og velg <b>Lagre som / Eksporter → Excel-arbeidsbok (.xlsx)</b>, eller CSV.</div>`;
-      const fi = body.querySelector('#ciFile'); fi.onchange = async e => { const f = e.target.files[0]; if (!f) return; body.innerHTML = '<div class="small muted"><span class="spin"></span> Leser filen …</div>'; try { if (/\.xls$/i.test(f.name)) throw new Error('Dette er en gammel Excel-fil (.xls). Åpne den i Excel og velg Lagre som → Excel-arbeidsbok (.xlsx), og last opp på nytt.'); const sheets = await readSheetFile(f); if (!sheets.length) throw new Error('Fant ingen rader i filen.'); st.sheet = sheets; st.file = f.name; st.idx = Math.max(0, sheets.findIndex(x => /lager|telling|beholdning|varer/i.test(x.name))); guess(); } catch(err){ toast(err.message || 'Kunne ikke lese filen.'); } draw(m); };
+      const fi = body.querySelector('#ciFile'); fi.onchange = async e => { const f = e.target.files[0]; if (!f) return; body.innerHTML = '<div class="small muted"><span class="spin"></span> Leser filen …</div>'; try { if (/\.xls$/i.test(f.name)) throw new Error('Dette er en gammel Excel-fil (.xls). Åpne den i Excel og velg Lagre som → Excel-arbeidsbok (.xlsx), og last opp på nytt.'); const sheets = await readSheetFile(f); if (!sheets.length) throw new Error('Fant ingen rader i filen.'); st.sheet = sheets; st.file = f.name; st.ai = null; st.idx = Math.max(0, sheets.findIndex(x => /lager|telling|beholdning|varer/i.test(x.name))); guess(); } catch(err){ toast(err.message || 'Kunne ikke lese filen.'); draw(m); return; }
+        draw(m);
+        // Fant vi ikke kolonnene selv, spør AI med en gang
+        if (aiOn && !mapOk()) runAi(m, []);
+      };
       return;
     }
+    // Kolonnevalget er endret siden AI-forslagene: forslagene gjelder ikke lenger
+    if (st.ai && st.ai.mapKey && st.ai.mapKey !== JSON.stringify([st.idx, st.headRow, st.map])) st.ai = {...st.ai, matches: {}, asked: 0, mapKey: JSON.stringify([st.idx, st.headRow, st.map])};
     const sh = st.sheet[st.idx]; const head = sh.rows[st.headRow] || []; const R = rowsOf();
     const withQty = R.filter(r => r.qty != null);
-    const matched = withQty.map(r => ({r, it: ciMatch(items, r)}));
-    const ok = matched.filter(x => x.it); const miss = matched.filter(x => !x.it);
+    const matched = withQty.map(r => ({r, it: ciMatch(items, r), ai: null}));
+    const AM = (st.ai && st.ai.matches) || {};
+    matched.forEach(x => { if (!x.it && AM[x.r.i]){ x.ai = AM[x.r.i]; if (x.ai.on) x.it = byId[x.ai.itemId] || null; } });
+    const ok = matched.filter(x => x.it); const miss = matched.filter(x => !x.it && !x.ai); const aiRows = matched.filter(x => x.ai);
     const seen = new Map(); ok.forEach(x => seen.set(x.it.id, (seen.get(x.it.id) || 0) + 1));
-    const dup = [...seen.values()].filter(n => n > 1).length;
+    const dup = [...seen.values()].filter(n => n > 1).length; const nItems = seen.size;
     const L = draft ? (countWork?.lines || draft.lines || {}) : {};
     const already = ok.filter(x => L[x.it.id] && L[x.it.id].q != null && L[x.it.id].q !== '').length;
     const fieldOf = i => Object.keys(st.map).find(f => st.map[f] === i) || '';
     const ex = i => [...new Set(sh.rows.slice(st.headRow + 1).map(r => String(r[i] ?? '').trim()).filter(Boolean))].slice(0, 3);
+    const aiColsDiffer = st.ai && st.ai.cols && st.ai.cols.map.qty != null && JSON.stringify(st.ai.cols.map) !== JSON.stringify(st.map) && !st.ai.appliedCols;
+    const headName = i => String(head[i] ?? (st.sheet[st.idx].rows[st.ai?.cols?.headRow || 0] || [])[i] ?? '') || 'kolonne ' + (i + 1);
+    const pill = c => `<span class="pill ${c === 'høy' ? 'p-ok' : c === 'middels' ? 'p-tell' : 'p-bestill'}">${c === 'høy' ? 'sikker' : c === 'middels' ? 'trolig' : 'usikker'}</span>`;
     body.innerHTML = `<div class="small"><b translate="no">${esc(st.file)}</b> · ${R.length} <span>rader</span> <button class="btn sm" id="ciOther">Velg annen fil</button></div>
       ${st.sheet.length > 1 ? `<label class="f">Ark<select id="ciIdx">${st.sheet.map((x, i) => `<option value="${i}" ${i === st.idx ? 'selected' : ''} translate="no">${esc(x.name)}</option>`).join('')}</select></label>` : ''}
-      <div class="tblwrap" style="max-height:220px"><table><thead><tr><th>Kolonne i fila</th><th>Eksempler</th><th>Hva er dette?</th></tr></thead><tbody>${head.map((hd, i) => `<tr class="${fieldOf(i) ? '' : 'off'}"><td><b translate="no">${esc(hd || 'Kolonne ' + (i + 1))}</b></td><td class="small muted" translate="no">${ex(i).map(esc).join(' · ') || '–'}</td><td><select data-cicol="${i}">${CI_FIELDS.map(([k, l]) => `<option value="${k}" ${fieldOf(i) === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
-      ${st.map.qty == null || (st.map.no == null && st.map.name == null) ? '<div class="note warn small"><div>Velg hvilken kolonne som har <b>antall på lager</b>, og hvilken som har <b>varenummer</b> eller <b>varenavn</b>.</div></div>' : `
-      <div class="grid g3" style="gap:8px"><div class="stat"><b>${ok.length - dup}</b><span class="small muted"> varer funnet</span></div><div class="stat"><b>${miss.length}</b><span class="small muted"> rader uten treff</span></div><div class="stat"><b>${R.length - withQty.length}</b><span class="small muted"> rader uten antall (hoppes over)</span></div></div>
+      ${st.ai && st.ai.busy ? '<div class="note info small"><div><span class="spin"></span> AI ser på fila og varelista … (tar vanligvis 10–40 sekunder)</div></div>' : ''}
+      ${st.ai && st.ai.err ? `<div class="note warn small"><div>${esc(st.ai.err)}</div></div>` : ''}
+      ${st.ai && st.ai.appliedCols ? '<div class="note good small"><div>AI fant kolonnene. Se over valgene under.</div></div>' : ''}
+      ${aiColsDiffer ? `<div class="note info small"><div><span>AI foreslår et annet kolonnevalg</span>${st.ai.cols.map.qty !== st.map.qty ? ` (<span>antall i</span> «<span translate="no">${esc(headName(st.ai.cols.map.qty))}</span>»)` : ''}. <button class="btn sm" id="ciAiCols">Bruk AI sitt valg</button></div></div>` : ''}
+      ${st.ai && (st.ai.notes || []).length ? `<div class="note info small"><div>${st.ai.notes.map(esc).join('<br>')}</div></div>` : ''}
+      <details ${mapOk() ? '' : 'open'}><summary class="small" style="cursor:pointer;font-weight:600">Kolonner i fila</summary><div class="tblwrap" style="max-height:220px;margin-top:6px"><table><thead><tr><th>Kolonne i fila</th><th>Eksempler</th><th>Hva er dette?</th></tr></thead><tbody>${head.map((hd, i) => `<tr class="${fieldOf(i) ? '' : 'off'}"><td><b translate="no">${esc(hd || 'Kolonne ' + (i + 1))}</b></td><td class="small muted" translate="no">${ex(i).map(esc).join(' · ') || '–'}</td><td><select data-cicol="${i}">${CI_FIELDS.map(([k, l]) => `<option value="${k}" ${fieldOf(i) === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div></details>
+      ${!mapOk() ? `<div class="note warn small"><div>Velg hvilken kolonne som har <b>antall på lager</b>, og hvilken som har <b>varenummer</b> eller <b>varenavn</b>.${aiOn && !(st.ai && st.ai.busy) ? ' <button class="btn sm" id="ciAiCols2">✨ Finn kolonnene med AI</button>' : ''}</div></div>` : `
+      <div class="grid g3" style="gap:8px"><div><b>${nItems}</b> <span class="small muted">varer funnet</span></div><div><b>${miss.length}</b> <span class="small muted">rader uten treff</span></div><div><b>${R.length - withQty.length}</b> <span class="small muted">rader uten antall (hoppes over)</span></div></div>
+      ${aiOn && miss.length && !(st.ai && st.ai.busy) ? `<div class="row"><button class="btn primary" id="ciAi">✨ Finn resten med AI (${miss.length} rader)</button><span class="small muted">AI kobler varer som er skrevet annerledes enn i Restoq (forkortelser, størrelser, varenummer). Du godkjenner hvert forslag.</span></div>` : ''}
+      ${aiRows.length ? `<div class="card flush" style="margin:0"><div style="padding:10px 12px 4px"><b>Forslag fra AI</b> <span class="small muted">· ${aiRows.filter(x => x.ai.on).length} av ${aiRows.length} valgt. Sikre og trolige er krysset av; usikre må du velge selv.</span></div><div class="tblwrap" style="max-height:260px"><table><thead><tr><th></th><th>I fila</th><th>Vare i Restoq</th><th></th></tr></thead><tbody>${aiRows.map(x => { const it = byId[x.ai.itemId]; return `<tr class="${x.ai.on ? '' : 'off'}"><td><input type="checkbox" data-ciai="${x.r.i}" ${x.ai.on ? 'checked' : ''} style="width:20px;height:20px"></td><td class="small" translate="no">${esc([x.r.no, x.r.name].filter(Boolean).join(' · '))}<div class="isub">${esc(x.r.qtyRaw)}${x.r.unit ? ' ' + esc(x.r.unit) : ''}</div></td><td class="small"><span translate="no">${esc(it ? itemLabel(it) : '–')}</span><div class="isub">${esc(x.ai.reason || '')}</div>${x.ai.unitNote ? `<div class="isub" style="color:var(--red)">${esc(x.ai.unitNote)}</div>` : ''}${it && seen.get(it.id) > 1 && x.ai.on ? '<div class="isub" style="color:var(--red)">Varen er også koblet til en annen rad – antallene legges sammen</div>' : ''}</td><td>${pill(x.ai.confidence)}</td></tr>`; }).join('')}</tbody></table></div></div>` : ''}
+      ${st.ai && st.ai.asked && !st.ai.busy && !aiRows.length && miss.length ? '<div class="small muted">AI fant ingen sikre treff for radene uten treff.</div>' : ''}
       ${dup ? `<div class="note warn small"><div>${dup} <span>varer står på flere rader. Antallene legges sammen.</span></div></div>` : ''}
       ${miss.length ? `<details class="small"><summary style="cursor:pointer">Vis rader uten treff (${miss.length})</summary><div class="muted" style="margin-top:6px">Disse finnes ikke blant varene i Restoq, eller passer med flere varer. Legg dem inn under Varer først, eller rett varenummer/navn i fila.</div><ul style="margin:6px 0 0;padding-left:18px">${miss.slice(0, 30).map(x => `<li translate="no">${esc([x.r.no, x.r.name, x.r.sup].filter(Boolean).join(' · '))} – ${esc(x.r.qtyRaw)}</li>`).join('')}${miss.length > 30 ? `<li>… ${miss.length - 30} til</li>` : ''}</ul></details>` : ''}
       ${draft ? `${already ? `<label class="row small" style="gap:8px"><input type="checkbox" id="ciOver" ${st.overwrite ? 'checked' : ''} style="width:20px;height:20px"> <span>Overskriv</span> ${already} <span>varer som allerede er talt i denne tellingen</span></label>` : ''}` : `<label class="f" style="max-width:220px">Tellingsdato<input type="date" id="ciDate" value="${st.date}"></label><div class="small muted">Det startes en ny telling med disse antallene. Du kan rette og telle resten før du fullfører og signerer.</div>`}`}
-      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="ciGo" ${ok.length ? '' : 'disabled'}>${draft ? 'Fyll inn' : 'Start telling med'} ${ok.length - dup} varer</button></div>`;
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="ciGo" ${ok.length && !(st.ai && st.ai.busy) ? '' : 'disabled'}>${draft ? 'Fyll inn' : 'Start telling med'} ${nItems} varer</button></div>`;
     body.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
-    body.querySelector('#ciOther').onclick = () => { st.sheet = null; draw(m); };
-    const ix = body.querySelector('#ciIdx'); if (ix) ix.onchange = () => { st.idx = +ix.value; guess(); draw(m); };
+    body.querySelector('#ciOther').onclick = () => { st.sheet = null; st.ai = null; draw(m); };
+    const ix = body.querySelector('#ciIdx'); if (ix) ix.onchange = () => { st.idx = +ix.value; st.ai = null; guess(); draw(m); if (aiOn && !mapOk()) runAi(m, []); };
     body.querySelectorAll('[data-cicol]').forEach(sel => sel.onchange = () => { const i = +sel.dataset.cicol; Object.keys(st.map).forEach(k => { if (st.map[k] === i) delete st.map[k]; }); if (sel.value) st.map[sel.value] = i; draw(m); });
+    const ac = body.querySelector('#ciAiCols'); if (ac) ac.onclick = () => { st.headRow = st.ai.cols.headRow; st.map = {...st.ai.cols.map}; st.ai.appliedCols = true; draw(m); };
+    const ac2 = body.querySelector('#ciAiCols2'); if (ac2) ac2.onclick = () => runAi(m, []);
+    const ab = body.querySelector('#ciAi'); if (ab) ab.onclick = () => runAi(m, miss.map(x => x.r));
+    body.querySelectorAll('[data-ciai]').forEach(cb => cb.onchange = () => { const x = st.ai.matches[+cb.dataset.ciai]; if (x) x.on = cb.checked; draw(m); });
     const ov = body.querySelector('#ciOver'); if (ov) ov.onchange = () => { st.overwrite = ov.checked; };
     const dt = body.querySelector('#ciDate'); if (dt) dt.onchange = () => { st.date = dt.value || C.today; };
     const go = body.querySelector('#ciGo'); if (go) go.onclick = async () => {
       go.disabled = true;
       const lines = {}; ok.forEach(({r, it}) => { const l = lines[it.id] || (lines[it.id] = {}); l.q = Math.round(((l.q || 0) + r.qty) * 1000) / 1000; if (r.exp && (!l.exp || r.exp < l.exp)) l.exp = r.exp; });
-      const n = Object.keys(lines).length;
+      const n = Object.keys(lines).length; const nAi = ok.filter(x => x.ai).length;
       try {
         if (draft){
           if (!countWork || countWork.id !== draft.id) countWork = JSON.parse(JSON.stringify(draft));
           const CL = countWork.lines || (countWork.lines = {}); let set = 0;
           Object.entries(lines).forEach(([id, l]) => { if (!st.overwrite && CL[id] && CL[id].q != null && CL[id].q !== '') return; CL[id] = {...(CL[id] || {}), q: l.q, ...(l.exp ? {exp: l.exp} : {})}; set++; });
-          closeModal(); queueCountSave(); await flushCount(); toast(`${set} varer er fylt inn fra ${st.file}.`); render();
+          closeModal(); queueCountSave(); await flushCount(); toast(`${set} varer er fylt inn fra ${st.file}${nAi ? ` (${nAi} koblet med AI)` : ''}.`); render();
         } else {
-          const id = uid(); await store.put('counts', id, {date: st.date, status: 'pågår', lines, ts: Date.now(), source: {file: st.file, at: new Date().toISOString()}});
+          const id = uid(); await store.put('counts', id, {date: st.date, status: 'pågår', lines, ts: Date.now(), source: {file: st.file, at: new Date().toISOString(), ai: nAi}});
           closeModal(); toast(`Tellingen er startet med ${n} varer fra ${st.file}. Se over og fullfør.`);
         }
       } catch(e){ go.disabled = false; toast(e.message || 'Kunne ikke lagre.'); }
