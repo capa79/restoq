@@ -71,6 +71,10 @@ const CREDIT_URL = 'https://platform.claude.com/settings/billing';
 const CREDIT_ERR = 'Ikke lest – Claude-kontoen er tom for kreditt.';
 /** Det som stoppet på grunn av tom kreditt, og som «Fortsett» kjører på nytt etter påfylling. */
 let creditRetry = null;
+/** Fakturaer som stoppet på kreditt – også de som feilet før denne meldingen fantes («credit balance is too low», HTTP 400). */
+const isCreditStuck = v => !!v.err && !v.inv && (!!v.ttx || !!v.fileId) && /kreditt|credit/i.test(v.err);
+/** Dokumentet i Tripletex en rad gjelder. Eldre rader har bare «si:123» og navnet. */
+const ttxDocOf = v => { if (v.doc) return v.doc; const [kind, id] = String(v.ttx || '').split(':'); const nm = String(v.name || '').replace(/^Tripletex:\s*/, '').split(' · '); return kind && +id ? {kind, id: +id, supName: nm[0] || '', invoiceNo: nm[1] || ''} : null; };
 function setCreditRetry(fn){ creditRetry = fn; const b = document.getElementById('creditGo'); if (b) b.hidden = !fn; }
 function creditNotice(msg){
   if (document.getElementById('creditbar')) return;
@@ -1510,10 +1514,10 @@ async function wzReadInvoices(files){
 /** Etter påfylling: les fakturaene som stoppet på tom kreditt (fra Tripletex og opplastede). */
 async function wzRetryCredit(){
   if (!WZ) return;
-  const stuck = WZ.invoices.filter(v => v.err === CREDIT_ERR);
-  const docs = stuck.filter(v => v.ttx && v.doc).map(v => v.doc);
+  const stuck = WZ.invoices.filter(isCreditStuck);
+  const docs = stuck.filter(v => v.ttx).map(ttxDocOf).filter(Boolean);
   const files = stuck.filter(v => !v.ttx && v.fileId);
-  if (!docs.length && !files.length){ toast('Ingenting å fortsette med.'); return; }
+  if (!docs.length && !files.length){ toast('Ingen fakturaer står og venter på kreditt. Hent eller last opp fakturaene på nytt.'); return; }
   if (view !== 'komigang') go('komigang');
   let noCredit = false, ok = 0;
   for (const v of files){
@@ -1540,7 +1544,7 @@ function wzAttachSup(v){
 let TTXO = null;
 /** Fakturaer som stoppet fordi Claude-kontoen var tom: påminnelse med «Fyll på» og «Fortsett» (også etter at siden er lastet på nytt). */
 function wzCreditNote(){
-  const n = WZ.invoices.filter(v => v.err === CREDIT_ERR).length;
+  const n = WZ.invoices.filter(isCreditStuck).length;
   return n ? `<div class="note warn"><div>${n} <span>fakturaer stoppet fordi Claude-kontoen var tom for kreditt.</span></div><div class="row" style="gap:8px"><a class="btn sm" href="${CREDIT_URL}" target="_blank" rel="noopener noreferrer">Fyll på kreditt</a><button class="btn primary sm" id="wzCredit">Fortsett lesingen</button></div></div>` : '';
 }
 function wzTtxCard(where){
