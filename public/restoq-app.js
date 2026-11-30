@@ -87,7 +87,7 @@ function creditNotice(msg){
   d.querySelector('#creditGo').onclick = () => { const f = creditRetry; creditRetry = null; d.remove(); if (f) f(); };
 }
 /* ---- Når serveren ikke svarer (HTTP 502/503/504 uten svar fra Restoq): vent til den er oppe og finn ut hvorfor ---- */
-const isOutage = e => !!e && [502, 503, 504].includes(e.status) && (!e.message || e.message === 'Kunne ikke lagre.');
+const isOutage = e => !!e && (e instanceof TypeError || ([502, 503, 504].includes(e.status) && (!e.message || e.message === 'Kunne ikke lagre.')));
 async function waitForServer(maxMs = 120000){
   const end = Date.now() + maxMs;
   while (Date.now() < end){
@@ -113,14 +113,14 @@ async function apiWithRecovery(method, path, body, onNote){
   catch(e1){
     if (!isOutage(e1)) throw e1;
     const w1 = await outageReason(t0, e1.status);
-    if (!w1.retry) throw {status: e1.status, message: w1.text};
+    if (!w1.retry) throw {status: e1.status || 0, message: w1.text, outage: w1.kind};
     if (onNote) onNote(w1.text + ' Prøver igjen …');
     const t1 = new Date().toISOString();
     try { return await api(method, path, body); }
     catch(e2){
       if (!isOutage(e2)) throw e2;
       const w2 = await outageReason(t1, e2.status);
-      throw {status: e2.status, message: w2.text + (w2.kind === 'crash' ? ' Det skjedde to ganger – fakturaen er trolig for stor for serverens minne (Render Standard har 2 GB).' : ' Prøv igjen.')};
+      throw {status: e2.status || 0, outage: w2.kind, message: w2.text + (w2.kind === 'crash' ? ' Det skjedde to ganger – fakturaen er trolig for stor for serverens minne (Render Standard har 2 GB).' : ' Prøv igjen.')};
     }
   }
 }
@@ -285,6 +285,13 @@ function getItems(){
 const firstCountDate = () => S.counts.filter(c => c.status === 'fullført' && c.date).map(c => c.date).sort()[0] || null;
 /** Varer importert uten leverandør samles under en plassholder-leverandør og kobles til riktig leverandør senere (Varer → «Koble til leverandør»). */
 const NO_SUP = 'UTEN';
+/** Id for en vare: finnes varen allerede hos leverandøren med samme varenummer, brukes den (kan ha en annen id, f.eks. «UTEN-…» etter kobling). */
+function itemIdFor(sup, no, cfg){
+  const n = normNo(no);
+  if (n){ const ex = getItems().find(i => i.sup === sup && normNo(i.no) === n); if (ex) return ex.id;
+    const ov = (cfg && cfg.ov) || {}; const k = Object.keys(ov).find(id => ov[id] && !ov[id].removed && ov[id].sup === sup && normNo(ov[id].no) === n); if (k) return k; }
+  return sup + '-' + String(no || '').replace(/[^A-Za-z0-9]/g, '');
+}
 const isNoSup = c => c === NO_SUP;
 const realSupCodes = set => Object.keys(set.suppliers || {}).filter(c => !isNoSup(c));
 function ensureNoSup(set){ if (!set.suppliers[NO_SUP]) set.suppliers[NO_SUP] = {name: 'Uten leverandør', placeholder: true, orgnr: '', wd: [], days: '', interval: 7, lead: 1, safety: 2, notes: 'Varer importert uten leverandør. Koble dem til riktig leverandør under Varer.', fees: '', contacts: []}; return set; }
@@ -873,7 +880,7 @@ function countImportModal(draft){
           newRows.forEach(({r}) => {
             const k = newKey(r); let id = made[k];
             if (!id){
-              const no = itemNoFor(NO_SUP, r.no, r.name, cfg, nextRe); id = NO_SUP + '-' + no.replace(/[^A-Za-z0-9]/g, '');
+              const no = itemNoFor(NO_SUP, r.no, r.name, cfg, nextRe); id = itemIdFor(NO_SUP, no, cfg);
               const c = suggestCat(r.name) || {group: '', cat: ''}; const prev = cfg.ov[id] || {};
               cfg.ov[id] = {...prev, id, custom: true, removed: false, sup: NO_SUP, no, name: r.name || r.no, unit: (r.unit || 'stk').toLowerCase(), price: prev.price || 0, stor: suggestStor(r.name, c, ''), group: c.group || '', cat: c.cat || '', area: prev.area || 'Kjøkken', pack: 1, shelf: null, manual: prev.manual ?? null, active: catStocked(c.group), h100: 0, b13: 0, b6: 0, ndel: 0, last: null, gtin: '', source: 'import', priceHist: []};
               made[k] = id;
@@ -1230,7 +1237,7 @@ function newItemModal(pre = {}, onAdded){
       if (!sup){ toast('Legg inn en leverandør først (Innstillinger → Leverandører).'); return; }
       if (!name){ toast('Fyll inn varenavn.'); return; }
       const no2 = itemNoFor(sup, no, name, S.itemcfg, reNoSeq());
-      const id = sup + '-' + no2.replace(/[^A-Za-z0-9]/g,'');
+      const id = itemIdFor(sup, no2, S.itemcfg);
       if (getItems().find(i => i.id === id)){ toast('Varen finnes allerede.'); if (onAdded) { closeModal(); onAdded(id); } return; }
       const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov:{}})); cfg.ov = cfg.ov || {};
       cfg.ov[id] = {id, custom:true, sup, no: no2, name:name.toUpperCase(), unit:g('#nUnit')||'stk', price:num(g('#nPrice'))||0, stor:g('#nStor'), ...splitCat(g('#nCat')), active: catStocked(splitCat(g('#nCat')).group), area:'Kjøkken', manual:num(g('#nMan')), shelf:num(g('#nShelf')), pack:num(g('#nPack'))||1, h100:0, b13:0, b6:0, ndel:0, last:null};
@@ -1366,7 +1373,7 @@ function importItemsModal(){
       if (newSup) await saveSettings(set);
       const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov:{}})); cfg.ov = cfg.ov || {};
       const nextRe = reNoSeq(cfg);
-      parsed.forEach(x => { x.no = itemNoFor(x.sup, x.no, x.name, cfg, nextRe); const id = x.sup + '-' + x.no.replace(/[^A-Za-z0-9]/g,''); const prev = cfg.ov[id] || {}; cfg.ov[id] = {...prev, id, custom:true, removed:false, sup:x.sup, no:x.no, name:x.name, unit:x.unit, price: prev.price ?? 0, stor:x.stor, group:x.group, cat:x.cat, area:prev.area||'Kjøkken', pack:x.pack, shelf:x.shelf, manual: x.manual ?? prev.manual ?? null, active: prev.active ?? true, h100: prev.h100 || 0, b13: prev.b13 || 0, b6: prev.b6 || 0}; });
+      parsed.forEach(x => { x.no = itemNoFor(x.sup, x.no, x.name, cfg, nextRe); const id = itemIdFor(x.sup, x.no, cfg); const prev = cfg.ov[id] || {}; cfg.ov[id] = {...prev, id, custom:true, removed:false, sup:x.sup, no:x.no, name:x.name, unit:x.unit, price: prev.price ?? 0, stor:x.stor, group:x.group, cat:x.cat, area:prev.area||'Kjøkken', pack:x.pack, shelf:x.shelf, manual: x.manual ?? prev.manual ?? null, active: prev.active ?? true, h100: prev.h100 || 0, b13: prev.b13 || 0, b6: prev.b6 || 0}; });
       await saveItemCfg(cfg); closeModal(); toast(`${parsed.length} varer er importert.`);
     };
   });
@@ -1638,7 +1645,7 @@ async function wzReadTtx(docs){
   WZ.invoices = WZ.invoices.filter(v => !(v.ttx && v.err && docs.some(d => d.kind + ':' + d.id === v.ttx)));
   const jobs = docs.map(d => { const v = {name: `Tripletex: ${d.supName}${d.invoiceNo ? ' · ' + d.invoiceNo : ''}`, size: 0, busy: true, ttx: d.kind + ':' + d.id, doc: d}; WZ.invoices.push(v); return [v, d]; });
   render();
-  let i = 0, stop = false, ok = 0, creditMsg = '';
+  let i = 0, stop = false, ok = 0, creditMsg = '', stopMsg = '';
   const worker = async () => {
     while (i < jobs.length && !stop){
       const [v, d] = jobs[i++];
@@ -1647,13 +1654,13 @@ async function wzReadTtx(docs){
         const r = await apiWithRecovery('POST', '/api/tripletex/oppstart/les', {kind: d.kind, id: d.id}, note => { v.note = note; render(); toast(note); });
         v.note = ''; v.fileId = r.fileId; v.inv = r.invoice; wzAttachSup(v); ok++;
       }
-      catch(e){ v.note = ''; v.err = e.status === 402 ? CREDIT_ERR : (e.message && e.message !== 'Kunne ikke lagre.' ? e.message : `Serveren svarte ikke som forventet${e.status ? ' (HTTP ' + e.status + ')' : ''}. Prøv igjen.`); if (e.status === 402 || e.status === 429 || e.status === 503){ stop = true; if (e.status === 402) creditMsg = e.message; } }
+      catch(e){ v.note = ''; v.err = e.status === 402 ? CREDIT_ERR : (e.message && e.message !== 'Kunne ikke lagre.' ? e.message : `Serveren svarte ikke som forventet${e.status ? ' (HTTP ' + e.status + ')' : ''}. Prøv igjen.`); if (e.status === 402){ stop = true; creditMsg = e.message; } else if (e.status === 429){ stop = true; stopMsg = 'Ikke lest – døgngrensen er nådd. Prøv igjen i morgen.'; } else if (e.outage === 'down' || (e.status === 503 && !e.outage)){ stop = true; stopMsg = 'Ikke lest – stoppet fordi: ' + (e.message || 'serveren svarer ikke'); } }
       v.busy = false; wzMarkDups(); render();
     }
   };
   // Én om gangen: store PDF-er samtidig kan gå tom for minne på Render (gratis- og Starter-planen har 512 MB)
   await worker();
-  jobs.forEach(([v]) => { if (v.busy){ v.busy = false; v.err = creditMsg ? CREDIT_ERR : 'Ikke lest – døgngrensen er nådd. Prøv igjen i morgen.'; } });
+  jobs.forEach(([v]) => { if (v.busy){ v.busy = false; v.err = creditMsg ? CREDIT_ERR : (stopMsg || 'Ikke lest.'); } });
   wzMarkDups(); render();
   if (creditMsg){ setCreditRetry(() => wzRetryCredit()); toast('Fyll på kreditt, og trykk «Fortsett» – da leses resten.'); }
   else toast(`${ok} av ${jobs.length} fakturaer fra Tripletex er lest.`);
@@ -1889,7 +1896,7 @@ async function wzRun(){
         idFor[r.id] = r.ex.id; if (r.on && r.price && Math.abs(r.price - r.ex.price) > Math.max(0.01, r.ex.price * 0.005)){ const o = cfg.ov[r.ex.id] || {}; cfg.ov[r.ex.id] = {...o, price: Math.round(r.price*100)/100, priceHist: [...(o.priceHist || [{d:'', p:r.ex.price}]), {d: r.srcDate || C.today, p: Math.round(r.price*100)/100, inv: r.srcName || ''}].slice(-12)}; prices++; } return; }
       if (!r.on || !r.sup || !r.name) return;
       const no = itemNoFor(r.sup, r.no, r.name, cfg, nextRe);
-      const id = r.sup + '-' + no.replace(/[^A-Za-z0-9]/g,'');
+      const id = itemIdFor(r.sup, no, cfg);
       const prev = cfg.ov[id] || {};
       cfg.ov[id] = {...prev, id, custom:true, removed:false, sup:r.sup, no, name:r.name, unit:r.unit || 'stk', price: Math.round((r.price || 0)*100)/100, stor:r.stor, group: r.group || '', cat:r.cat || '', area: prev.area || 'Kjøkken', pack: r.pack || 1, shelf: r.shelf ?? null, manual: r.manual ?? prev.manual ?? null, active: catStocked(r.group), h100:0, b13:0, b6:0, ndel:0, last: r.srcDate || null, gtin: r.gtin || '', source: r.src === 'liste' ? 'import' : 'faktura', priceHist: r.price ? [{d: r.srcDate || C.today, p: Math.round(r.price*100)/100, inv: r.srcName || ''}] : []};
       idFor[r.id] = id; items++;
@@ -2752,7 +2759,7 @@ function reviewItemsModal(sup, inv, onDone){
         const g = c => tr.querySelector(c).value.trim();
         const name = g('.rv-name'); if (!name) return;
         const no = itemNoFor(sup, g('.rv-no'), name, cfg, nextRe);
-        const id = sup + '-' + no.replace(/[^A-Za-z0-9]/g,'');
+        const id = itemIdFor(sup, no, cfg);
         if (all.find(i => i.id === id && !cfg.ov[id]?.removed) && !cfg.ov[id]?.custom) return;
         const prev = cfg.ov[id] || {};
         cfg.ov[id] = {...prev, id, custom:true, removed:false, sup, no, name, unit:g('.rv-unit')||'stk', price:num(g('.rv-price'))||0, stor:g('.rv-stor'), ...splitCat(tr.querySelector('.rv-cat').value), area:prev.area||'Kjøkken', shelf:num(g('.rv-shelf')), pack:num(g('.rv-pack'))||1, manual:prev.manual??null, active: prev.active ?? catStocked(splitCat(tr.querySelector('.rv-cat').value).group), h100:prev.h100||0, b13:prev.b13||0, b6:prev.b6||0, ndel:prev.ndel||0, last:inv.invoiceDate||C.today, gtin: (rows.find(x => x.i === +tr.dataset.rv)?.l.gtin) || prev.gtin || '', source:'faktura', priceHist:[{d:inv.invoiceDate||C.today, p:num(g('.rv-price'))||0, inv:inv.invoiceNo||''}]};
