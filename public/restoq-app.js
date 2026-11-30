@@ -222,6 +222,11 @@ function getItems(){
   list.forEach(i => { if (i.stor && !STORES.includes(i.stor)) i.stor = storFix(i.stor); });
   return list.filter(i => !i.removed);
 }
+/** Varer importert uten leverandør samles under en plassholder-leverandør og kobles til riktig leverandør senere (Varer → «Koble til leverandør»). */
+const NO_SUP = 'UTEN';
+const isNoSup = c => c === NO_SUP;
+const realSupCodes = set => Object.keys(set.suppliers || {}).filter(c => !isNoSup(c));
+function ensureNoSup(set){ if (!set.suppliers[NO_SUP]) set.suppliers[NO_SUP] = {name: 'Uten leverandør', placeholder: true, orgnr: '', wd: [], days: '', interval: 7, lead: 1, safety: 2, notes: 'Varer importert uten leverandør. Koble dem til riktig leverandør under Varer.', fees: '', contacts: []}; return set; }
 
 /* ---------- beregningsmotor (samme logikk som Excel-arket) ---------- */
 /** Omsetningsplan fra Planday for de neste 7 dagene (× matandel). null hvis ikke slått på eller ingen plan. */
@@ -458,7 +463,7 @@ function vOversikt(){
   h += integrationsStrip();
   h += calHtml();
   // leverandørkort
-  h += `<div class="grid g3">` + Object.keys(set.suppliers).map(code => {
+  h += `<div class="grid g3">` + realSupCodes(set).map(code => {
     const s = set.suppliers[code]; const lines = act.filter(r => r.sup === code && r.sugg > 0);
     const tot = lines.reduce((a,r) => a + r.suggNok, 0); const urgent = lines.filter(r => r.status==='bestill').length;
     const nd = nextDelivery(code, today); const op = openO.filter(o => o.sup === code);
@@ -485,8 +490,8 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 /* ================= BESTILL ================= */
 function vBestill(){
   const set = SET();
-  if (!Object.keys(set.suppliers).length){ $('#view').innerHTML = `<h2>Bestilling</h2><div class="card empty">Ingen leverandører er satt opp ennå. ${S.canManage ? '<button class="btn primary" data-go="oppsett">Legg til leverandør</button>' : 'Be leder legge inn leverandørene under Innstillinger.'}</div>`; return; }
-  if (!set.suppliers[UI.sup]) UI.sup = Object.keys(set.suppliers)[0];
+  if (!realSupCodes(set).length){ $('#view').innerHTML = `<h2>Bestilling</h2><div class="card empty">Ingen leverandører er satt opp ennå. ${S.canManage ? '<button class="btn primary" data-go="oppsett">Legg til leverandør</button>' : 'Be leder legge inn leverandørene under Innstillinger.'}</div>`; return; }
+  if (!set.suppliers[UI.sup] || isNoSup(UI.sup)) UI.sup = realSupCodes(set)[0];
   const code = UI.sup; const s = set.suppliers[code];
   if (!UI.delivery) UI.delivery = nextDelivery(code, C.today);
   const draft = UI.draft[code] || (UI.draft[code] = {});
@@ -502,7 +507,9 @@ function vBestill(){
   const hr = new Date().getHours();
   let h = `<div class="row between"><div><h2>Bestilling</h2><div class="muted">Velg leverandør og leveringsdag. Forslagene tar hensyn til lager, åpne ordre, salg og holdbarhet.</div></div></div>`;
   h += roNote();
-  h += `<div class="seg">` + Object.keys(set.suppliers).map(c => { const n = C.items.filter(r => r.sup===c && r.sugg>0).length; return `<button class="${c===code?'on':''}" data-sup="${c}"><b translate="no">${esc(set.suppliers[c].name)}</b><span class="small muted">${esc(set.suppliers[c].days)} · ${n} forslag</span></button>`; }).join('') + `</div>`;
+  const nNoSup = C.items.filter(r => isNoSup(r.sup)).length;
+  if (nNoSup) h += `<div class="note warn small"><div>${nNoSup} <span>varer har ingen leverandør ennå og kommer ikke med i bestillingsforslagene.</span> ${S.canManage ? '<button class="btn sm" data-supmatch>Koble til leverandør</button>' : ''}</div></div>`;
+  h += `<div class="seg">` + realSupCodes(set).map(c => { const n = C.items.filter(r => r.sup===c && r.sugg>0).length; return `<button class="${c===code?'on':''}" data-sup="${c}"><b translate="no">${esc(set.suppliers[c].name)}</b><span class="small muted">${esc(set.suppliers[c].days)} · ${n} forslag</span></button>`; }).join('') + `</div>`;
   h += `<div class="card grid g2" style="align-items:end"><label class="f">Ønsket leveringsdato<input type="date" id="ordDel" value="${UI.delivery}"></label>
       <div class="note ${code==='OL'&&hr>=14?'warn':'info'}" style="margin:0"><div><b>${esc(s.days)}.</b> ${esc(s.notes||'')}<br><span class="small">Bestillingsrytme: ${STORES.filter(st => all.some(r => r.stor === st)).map(st => `${esc(st.toLowerCase())} hver ${q(Math.max(s.interval||0, freqFor(set, st)))}. dag`).join(' · ')}</span>${code==='OL'&&hr>=14?'<br><b>Klokka er over 14 – bestilling nå kan gi sen-gebyr.</b>':''}</div></div></div>`;
   if (!C.cur) h += `<div class="note warn">Ingen telling er ført ennå. Forslagene er da et fullt mållager per vare – sjekk hylla før du bestiller.</div>`;
@@ -519,6 +526,7 @@ function vBestill(){
       <button class="btn" id="ordReset">Tilbakestill til forslag</button><button class="btn" id="ordCopy" ${chosen.length?'':'disabled'}>Kopier liste</button><button class="btn" id="ordDl" ${chosen.length?'':'disabled'}>Last ned</button><button class="btn primary lg" id="ordSave" ${chosen.length&&S.canWrite?'':'disabled'}>Lagre som bestilt</button></div></div>`;
   $('#view').innerHTML = h;
   document.querySelectorAll('.seg [data-sup]').forEach(b => b.onclick = () => { UI.sup = b.dataset.sup; UI.delivery = null; render(); });
+  document.querySelectorAll('[data-supmatch]').forEach(b => b.onclick = () => supMatchModal());
   $('#ordDel').onchange = e => { UI.delivery = e.target.value; render(); };
   $('#fSugg').onclick = () => { UI.showAll = false; render(); };
   $('#fAll').onclick = () => { UI.showAll = true; render(); };
@@ -637,6 +645,59 @@ function vTelling(){
   $('#cDiscard').onclick = () => confirmBox('Forkaste tellingen?', 'Alt du har talt i denne tellingen slettes. Tidligere tellinger påvirkes ikke.', 'Forkast', async () => { clearTimeout(countSaveTimer); countDirty = false; await store.del('counts', draft.id); countWork = null; });
   $('#cFinish').onclick = () => finishCount(draft, done[0], items);
 }
+/* ---- Koble varer uten leverandør til riktig leverandør ---- */
+/** Forslag ut fra registrerte fakturaer: samme varenummer eller navn på en fakturalinje fra en leverandør. */
+function supSuggestions(items){
+  const idx = [];
+  (S.invoices || []).forEach(inv => { if (!inv.supplier || isNoSup(inv.supplier) || !SET().suppliers[inv.supplier]) return; (inv.lines || []).forEach(l => idx.push({sup: inv.supplier, no: normNo(l.itemNo), name: normName(l.description), itemNo: l.itemNo || '', price: l.unitPrice, date: inv.invoiceDate || ''})); });
+  const out = {};
+  items.forEach(it => {
+    const nn = normName(it.name), no = /^RE-/i.test(it.no || '') ? '' : normNo(it.no);
+    const hits = idx.filter(x => (no && x.no && x.no === no) || (nn && x.name && (x.name === nn || (nn.length > 5 && (x.name.includes(nn) || nn.includes(x.name))))));
+    if (!hits.length) return;
+    const by = {}; hits.forEach(h => { const sc = (no && h.no === no ? 3 : 0) + (h.name === nn ? 2 : 1); if (!by[h.sup] || sc > by[h.sup].sc || (sc === by[h.sup].sc && h.date > by[h.sup].date)) by[h.sup] = {...h, sc}; });
+    const best = Object.values(by).sort((a, b) => b.sc - a.sc || b.date.localeCompare(a.date))[0];
+    const tie = Object.values(by).filter(x => x.sc === best.sc).length > 1;
+    out[it.id] = {...best, sure: best.sc >= 3 && !tie};
+  });
+  return out;
+}
+function supMatchModal(){
+  const all = getItems().filter(i => isNoSup(i.sup));
+  if (!all.length){ toast('Alle varer har leverandør.'); return; }
+  const sug = supSuggestions(all);
+  const pick = {}; all.forEach(i => { if (sug[i.id]) pick[i.id] = sug[i.id].sup; });
+  let q = '';
+  const draw = m => {
+    const set = SET(); const codes = realSupCodes(set);
+    const list = all.filter(i => !q || (i.name + ' ' + (i.no || '')).toLowerCase().includes(q));
+    const n = Object.values(pick).filter(Boolean).length;
+    m.querySelector('#smBody').innerHTML = `
+      <div class="small muted"><span>Disse varene ble importert uten leverandør. Velg leverandør for hver vare.</span> ${Object.keys(sug).length ? `<span>Restoq har foreslått leverandør for</span> ${Object.keys(sug).length} <span>varer ut fra fakturaene dere har registrert.</span>` : '<span>Registrer eller hent fakturaer, så kan Restoq foreslå leverandør automatisk.</span>'}</div>
+      ${codes.length ? '' : '<div class="note warn small"><div>Det finnes ingen leverandører ennå. Legg til en leverandør først.</div></div>'}
+      <div class="row" style="gap:8px"><input type="search" id="smQ" placeholder="Søk vare" value="${esc(q)}" style="flex:1;min-width:160px"><select id="smAllSup" style="width:auto"><option value="">Sett leverandør for viste varer …</option>${codes.map(c => `<option value="${esc(c)}" translate="no">${esc(set.suppliers[c].name)}</option>`).join('')}</select><button class="btn sm" id="smNew">+ Ny leverandør</button></div>
+      <div class="tblwrap" style="max-height:420px"><table><thead><tr><th>Vare</th><th>Forslag fra fakturaer</th><th>Leverandør</th></tr></thead><tbody>${list.map(i => { const sg = sug[i.id]; return `<tr><td><div class="iname">${esc(i.name)}</div><div class="isub">${esc(i.no || '')} · ${esc(i.unit || '')}</div></td><td class="small">${sg ? `<span translate="no">${esc(set.suppliers[sg.sup]?.name || sg.sup)}</span> <span class="pill ${sg.sure ? 'p-ok' : 'p-tell'}">${sg.sure ? 'samme varenr' : 'likt navn'}</span>${sg.itemNo ? `<div class="isub" translate="no">${esc(sg.itemNo)}</div>` : ''}` : '<span class="muted">–</span>'}</td><td><select data-smsup="${esc(i.id)}"><option value="">– velg –</option>${codes.map(c => `<option value="${esc(c)}" translate="no" ${pick[i.id] === c ? 'selected' : ''}>${esc(set.suppliers[c].name)}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table></div>
+      <div class="row between"><span class="small"><b>${n}</b> <span>av</span> ${all.length} <span>varer får leverandør</span></span><div class="row"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="smSave" ${n ? '' : 'disabled'}>Lagre koblinger</button></div></div>`;
+    m.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
+    const qi = m.querySelector('#smQ'); qi.oninput = () => { q = qi.value.trim().toLowerCase(); const pos = qi.selectionStart; draw(m); const n2 = m.querySelector('#smQ'); n2.focus(); n2.setSelectionRange(pos, pos); };
+    m.querySelectorAll('[data-smsup]').forEach(sel => sel.onchange = () => { pick[sel.dataset.smsup] = sel.value; draw(m); });
+    m.querySelector('#smAllSup').onchange = e => { const c = e.target.value; if (!c) return; list.forEach(i => { pick[i.id] = c; }); draw(m); };
+    m.querySelector('#smNew').onclick = () => { closeModal(); supplierEditModal(null, {}, () => supMatchModal()); };
+    m.querySelector('#smSave').onclick = async () => {
+      const b = m.querySelector('#smSave'); b.disabled = true;
+      try {
+        const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov: {}})); cfg.ov = cfg.ov || {}; let k = 0;
+        all.forEach(i => { const c = pick[i.id]; if (!c || !SET().suppliers[c]) return; const o = cfg.ov[i.id] || {...i}; const sg = sug[i.id] && sug[i.id].sup === c ? sug[i.id] : null;
+          cfg.ov[i.id] = {...o, sup: c, ...(sg && sg.itemNo && /^RE-/i.test(o.no || i.no || '') ? {no: String(sg.itemNo).trim()} : {}), ...(sg && sg.price && !(o.price ?? i.price) ? {price: Math.round(sg.price * 100) / 100} : {})}; k++; });
+        await saveItemCfg(cfg);
+        // Ingen varer igjen uten leverandør: fjern plassholderen
+        if (!getItems().some(i => isNoSup(i.sup)) && SET().suppliers[NO_SUP]){ const s2 = JSON.parse(JSON.stringify(SET())); delete s2.suppliers[NO_SUP]; await saveSettings(s2); }
+        closeModal(); toast(`${k} varer er koblet til leverandør.`); render();
+      } catch(e){ b.disabled = false; toast(e.message || 'Kunne ikke lagre.'); }
+    };
+  };
+  modal(`<h3>Koble varer til leverandør</h3><div id="smBody" class="grid" style="gap:12px"></div>`, m => draw(m));
+}
 /* ---- Import av lagerbeholdning fra Excel (.xlsx/.xlsm), OpenDocument (.ods) eller CSV ---- */
 const CI_FIELDS = [['', '– Ikke bruk –'], ['no', 'Varenummer'], ['name', 'Varenavn'], ['sup', 'Leverandør'], ['qty', 'Antall på lager (må velges)'], ['unit', 'Enhet'], ['exp', 'Utløpsdato']];
 /** Dato fra cellen: 2026-12-24, 24.12.2026 eller 24.12.26. */
@@ -653,9 +714,9 @@ function ciMatch(items, r){
 }
 function countImportModal(draft){
   const items = getItems();
-  if (!items.length){ toast('Dere har ingen varer ennå. Legg inn varer først (Varer eller Kom i gang).'); return; }
   const aiOn = !!S.features?.readInvoice;
-  const st = {sheet: null, idx: 0, headRow: 0, map: {}, overwrite: true, date: C.today, file: '', ai: null};
+  // create: rader uten treff blir nye varer (uten leverandør – kobles etterpå). Standard når kunden ikke har varer ennå.
+  const st = {sheet: null, idx: 0, headRow: 0, map: {}, overwrite: true, date: C.today, file: '', ai: null, create: !items.length};
   const byId = Object.fromEntries(items.map(i => [i.id, i]));
   const itemLabel = it => `${it.name} · ${it.sup} ${it.no || ''} · ${it.unit}`.trim();
   const rowsOf = () => { if (!st.sheet) return []; const m = st.map; const g = (r, k) => m[k] != null && m[k] !== '' ? String(r[m[k]] ?? '').trim() : '';
@@ -697,7 +758,10 @@ function countImportModal(draft){
     matched.forEach(x => { if (!x.it && AM[x.r.i]){ x.ai = AM[x.r.i]; if (x.ai.on) x.it = byId[x.ai.itemId] || null; } });
     const ok = matched.filter(x => x.it); const miss = matched.filter(x => !x.it && !x.ai); const aiRows = matched.filter(x => x.ai);
     const seen = new Map(); ok.forEach(x => seen.set(x.it.id, (seen.get(x.it.id) || 0) + 1));
-    const dup = [...seen.values()].filter(n => n > 1).length; const nItems = seen.size;
+    const dup = [...seen.values()].filter(n => n > 1).length;
+    const newKey = r => r.no ? 'no:' + normNo(r.no) : 'n:' + normName(r.name);
+    const newRows = st.create ? miss : []; const nNew = new Set(newRows.map(newKey)).size;
+    const nItems = seen.size + nNew;
     const L = draft ? (countWork?.lines || draft.lines || {}) : {};
     const already = ok.filter(x => L[x.it.id] && L[x.it.id].q != null && L[x.it.id].q !== '').length;
     const fieldOf = i => Object.keys(st.map).find(f => st.map[f] === i) || '';
@@ -715,13 +779,14 @@ function countImportModal(draft){
       <details ${mapOk() ? '' : 'open'}><summary class="small" style="cursor:pointer;font-weight:600">Kolonner i fila</summary><div class="tblwrap" style="max-height:220px;margin-top:6px"><table><thead><tr><th>Kolonne i fila</th><th>Eksempler</th><th>Hva er dette?</th></tr></thead><tbody>${head.map((hd, i) => `<tr class="${fieldOf(i) ? '' : 'off'}"><td><b translate="no">${esc(hd || 'Kolonne ' + (i + 1))}</b></td><td class="small muted" translate="no">${ex(i).map(esc).join(' · ') || '–'}</td><td><select data-cicol="${i}">${CI_FIELDS.map(([k, l]) => `<option value="${k}" ${fieldOf(i) === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div></details>
       ${!mapOk() ? `<div class="note warn small"><div>Velg hvilken kolonne som har <b>antall på lager</b>, og hvilken som har <b>varenummer</b> eller <b>varenavn</b>.${aiOn && !(st.ai && st.ai.busy) ? ' <button class="btn sm" id="ciAiCols2">✨ Finn kolonnene med AI</button>' : ''}</div></div>` : `
       <div class="grid g3" style="gap:8px"><div><b>${nItems}</b> <span class="small muted">varer funnet</span></div><div><b>${miss.length}</b> <span class="small muted">rader uten treff</span></div><div><b>${R.length - withQty.length}</b> <span class="small muted">rader uten antall (hoppes over)</span></div></div>
-      ${aiOn && miss.length && !(st.ai && st.ai.busy) ? `<div class="row"><button class="btn primary" id="ciAi">✨ Finn resten med AI (${miss.length} rader)</button><span class="small muted">AI kobler varer som er skrevet annerledes enn i Restoq (forkortelser, størrelser, varenummer). Du godkjenner hvert forslag.</span></div>` : ''}
+      ${miss.length ? `<label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" id="ciCreate" ${st.create ? 'checked' : ''} style="width:20px;height:20px"> <span><b>Opprett ${nNew || new Set(miss.map(newKey)).size} nye varer</b> <span>for radene uten treff, uten leverandør. Leverandør kobles etterpå – under Varer, eller automatisk når fakturaene leses i Kom i gang.</span></span></label>` : ''}
+      ${aiOn && miss.length && items.length && !(st.ai && st.ai.busy) ? `<div class="row"><button class="btn primary" id="ciAi">✨ Finn resten med AI (${miss.length} rader)</button><span class="small muted">AI kobler varer som er skrevet annerledes enn i Restoq (forkortelser, størrelser, varenummer). Du godkjenner hvert forslag.</span></div>` : ''}
       ${aiRows.length ? `<div class="card flush" style="margin:0"><div style="padding:10px 12px 4px"><b>Forslag fra AI</b> <span class="small muted">· ${aiRows.filter(x => x.ai.on).length} av ${aiRows.length} valgt. Sikre og trolige er krysset av; usikre må du velge selv.</span></div><div class="tblwrap" style="max-height:260px"><table><thead><tr><th></th><th>I fila</th><th>Vare i Restoq</th><th></th></tr></thead><tbody>${aiRows.map(x => { const it = byId[x.ai.itemId]; return `<tr class="${x.ai.on ? '' : 'off'}"><td><input type="checkbox" data-ciai="${x.r.i}" ${x.ai.on ? 'checked' : ''} style="width:20px;height:20px"></td><td class="small" translate="no">${esc([x.r.no, x.r.name].filter(Boolean).join(' · '))}<div class="isub">${esc(x.r.qtyRaw)}${x.r.unit ? ' ' + esc(x.r.unit) : ''}</div></td><td class="small"><span translate="no">${esc(it ? itemLabel(it) : '–')}</span><div class="isub">${esc(x.ai.reason || '')}</div>${x.ai.unitNote ? `<div class="isub" style="color:var(--red)">${esc(x.ai.unitNote)}</div>` : ''}${it && seen.get(it.id) > 1 && x.ai.on ? '<div class="isub" style="color:var(--red)">Varen er også koblet til en annen rad – antallene legges sammen</div>' : ''}</td><td>${pill(x.ai.confidence)}</td></tr>`; }).join('')}</tbody></table></div></div>` : ''}
       ${st.ai && st.ai.asked && !st.ai.busy && !aiRows.length && miss.length ? '<div class="small muted">AI fant ingen sikre treff for radene uten treff.</div>' : ''}
       ${dup ? `<div class="note warn small"><div>${dup} <span>varer står på flere rader. Antallene legges sammen.</span></div></div>` : ''}
       ${miss.length ? `<details class="small"><summary style="cursor:pointer">Vis rader uten treff (${miss.length})</summary><div class="muted" style="margin-top:6px">Disse finnes ikke blant varene i Restoq, eller passer med flere varer. Legg dem inn under Varer først, eller rett varenummer/navn i fila.</div><ul style="margin:6px 0 0;padding-left:18px">${miss.slice(0, 30).map(x => `<li translate="no">${esc([x.r.no, x.r.name, x.r.sup].filter(Boolean).join(' · '))} – ${esc(x.r.qtyRaw)}</li>`).join('')}${miss.length > 30 ? `<li>… ${miss.length - 30} til</li>` : ''}</ul></details>` : ''}
       ${draft ? `${already ? `<label class="row small" style="gap:8px"><input type="checkbox" id="ciOver" ${st.overwrite ? 'checked' : ''} style="width:20px;height:20px"> <span>Overskriv</span> ${already} <span>varer som allerede er talt i denne tellingen</span></label>` : ''}` : `<label class="f" style="max-width:220px">Tellingsdato<input type="date" id="ciDate" value="${st.date}"></label><div class="small muted">Det startes en ny telling med disse antallene. Du kan rette og telle resten før du fullfører og signerer.</div>`}`}
-      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="ciGo" ${ok.length && !(st.ai && st.ai.busy) ? '' : 'disabled'}>${draft ? `Fyll inn ${nItems} varer` : `Start telling med ${nItems} varer`}</button></div>`;
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="ciGo" ${(ok.length || nNew) && !(st.ai && st.ai.busy) ? '' : 'disabled'}>${draft ? `Fyll inn ${nItems} varer` : `Start telling med ${nItems} varer`}</button></div>`;
     body.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
     body.querySelector('#ciOther').onclick = () => { st.sheet = null; st.ai = null; draw(m); };
     const ix = body.querySelector('#ciIdx'); if (ix) ix.onchange = () => { st.idx = +ix.value; st.ai = null; guess(); draw(m); if (aiOn && !mapOk()) runAi(m, []); };
@@ -731,12 +796,31 @@ function countImportModal(draft){
     const ab = body.querySelector('#ciAi'); if (ab) ab.onclick = () => runAi(m, miss.map(x => x.r));
     body.querySelectorAll('[data-ciai]').forEach(cb => cb.onchange = () => { const x = st.ai.matches[+cb.dataset.ciai]; if (x) x.on = cb.checked; draw(m); });
     const ov = body.querySelector('#ciOver'); if (ov) ov.onchange = () => { st.overwrite = ov.checked; };
+    const cr = body.querySelector('#ciCreate'); if (cr) cr.onchange = () => { st.create = cr.checked; draw(m); };
     const dt = body.querySelector('#ciDate'); if (dt) dt.onchange = () => { st.date = dt.value || C.today; };
     const go = body.querySelector('#ciGo'); if (go) go.onclick = async () => {
       go.disabled = true;
-      const lines = {}; ok.forEach(({r, it}) => { const l = lines[it.id] || (lines[it.id] = {}); l.q = Math.round(((l.q || 0) + r.qty) * 1000) / 1000; if (r.exp && (!l.exp || r.exp < l.exp)) l.exp = r.exp; });
-      const n = Object.keys(lines).length; const nAi = ok.filter(x => x.ai).length;
+      const lines = {}; const addLine = (id, r) => { const l = lines[id] || (lines[id] = {}); l.q = Math.round(((l.q || 0) + r.qty) * 1000) / 1000; if (r.exp && (!l.exp || r.exp < l.exp)) l.exp = r.exp; };
+      ok.forEach(({r, it}) => addLine(it.id, r));
+      const nAi = ok.filter(x => x.ai).length;
       try {
+        // Nye varer uten leverandør for radene uten treff
+        if (newRows.length){
+          const set = JSON.parse(JSON.stringify(SET())); if (!set.suppliers[NO_SUP]){ ensureNoSup(set); await saveSettings(set); }
+          const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov: {}})); cfg.ov = cfg.ov || {}; const nextRe = reNoSeq(cfg); const made = {};
+          newRows.forEach(({r}) => {
+            const k = newKey(r); let id = made[k];
+            if (!id){
+              const no = itemNoFor(NO_SUP, r.no, r.name, cfg, nextRe); id = NO_SUP + '-' + no.replace(/[^A-Za-z0-9]/g, '');
+              const c = suggestCat(r.name) || {group: '', cat: ''}; const prev = cfg.ov[id] || {};
+              cfg.ov[id] = {...prev, id, custom: true, removed: false, sup: NO_SUP, no, name: r.name || r.no, unit: (r.unit || 'stk').toLowerCase(), price: prev.price || 0, stor: suggestStor(r.name, c, ''), group: c.group || '', cat: c.cat || '', area: prev.area || 'Kjøkken', pack: 1, shelf: null, manual: prev.manual ?? null, active: catStocked(c.group), h100: 0, b13: 0, b6: 0, ndel: 0, last: null, gtin: '', source: 'import', priceHist: []};
+              made[k] = id;
+            }
+            addLine(id, r);
+          });
+          await saveItemCfg(cfg);
+        }
+        const n = Object.keys(lines).length;
         if (draft){
           if (!countWork || countWork.id !== draft.id) countWork = JSON.parse(JSON.stringify(draft));
           const CL = countWork.lines || (countWork.lines = {}); let set = 0;
@@ -958,6 +1042,8 @@ function vVarer(){
   rows = [...rows].sort((a,b) => { const x = get(a), y = get(b); return (typeof x === 'string' ? x.localeCompare(y,'nb') : x - y) * dir; });
   const th = (k,l,n) => `<th class="sort ${n?'n':''}" data-sort="${k}">${l}${UI.vSort===k?(UI.vDir>0?' ▲':' ▼'):''}</th>`;
   let h = `<div class="row between"><div><h2>Varer og beholdning</h2><div class="muted">${rows.length} av ${C.items.length} varer · trykk på en vare for detaljer og innstillinger</div></div><div class="row"><a class="btn" href="/restoq-varemal.xlsx" download>Last ned Excel-mal</a><button class="btn primary" id="vNew" ${roM()}>+ Legg inn varer</button></div></div>`;
+  const nNoSupV = C.items.filter(r => isNoSup(r.sup)).length;
+  if (nNoSupV) h += `<div class="note warn"><div><b>${nNoSupV} <span>varer uten leverandør.</span></b> <span>Koble dem til riktig leverandør, så kommer de med i bestillingsforslag og fakturakontroll. Restoq foreslår leverandør ut fra fakturaene dere har registrert.</span></div>${S.canManage || !MODE_API ? '<button class="btn primary" data-supmatch>Koble til leverandør</button>' : ''}</div>`;
   h += `<div class="card grid" style="gap:10px"><input type="search" id="vSearch" placeholder="Søk navn, varenummer eller kategori" value="${esc(UI.vSearch)}">
     <div class="row"><div class="chips"><button class="chip ${!UI.vStatus?'on':''}" data-vs="">Alle</button>${['bestill','snart','ok','tell','behov'].map(s=>`<button class="chip ${UI.vStatus===s?'on':''}" data-vs="${s}">${STATUS[s][0]}</button>`).join('')}<button class="chip ${UI.vStatus==='svinn'?'on':''}" data-vs="svinn">Svinnrisiko</button>${C.items.some(noCat) ? `<button class="chip need ${UI.vStatus==='nocat'?'on':''}" data-vs="nocat">Mangler kategori/lager (${C.items.filter(noCat).length})</button>` : ''}</div>
     <select id="vSup" style="width:auto"><option value="">Alle leverandører</option>${Object.keys(SET().suppliers).map(c=>`<option value="${esc(c)}" translate="no" ${UI.vSup===c?'selected':''}>${c}</option>`).join('')}</select>
@@ -968,6 +1054,7 @@ function vVarer(){
   </tbody></table></div></div>`;
   $('#view').innerHTML = h;
   $('#vSearch').oninput = e => { UI.vSearch = e.target.value; render(); };
+  document.querySelectorAll('[data-supmatch]').forEach(b => b.onclick = () => supMatchModal());
   document.querySelectorAll('[data-vs]').forEach(b => b.onclick = () => { UI.vStatus = b.dataset.vs; render(); });
   $('#vSup').onchange = e => { UI.vSup = e.target.value; render(); };
   $('#vStore').onchange = e => { UI.vStore = e.target.value; render(); };
@@ -1311,7 +1398,7 @@ function wzSheetRows(){
   const g = (r, k) => m[k] != null && m[k] !== '' ? String(r[m[k]] ?? '').trim() : '';
   const weeks = WZ.weeks > 0 ? WZ.weeks : null;
   return rows.map(r => { const qty = num(g(r,'qty')), bought = num(g(r,'bought'));
-    return {src:'liste', sup: wzSupFor(g(r,'sup')) || WZ.defSup || '', no: g(r,'no'), name: g(r,'name'), unit: g(r,'unit') || 'stk', price: 0, bought, srcDate: /^\d{4}-\d{2}-\d{2}/.test(g(r,'date')) ? g(r,'date').slice(0,10) : null, ...(c => ({...c, stor: storStrict(g(r,'stor')) || suggestStor(g(r,'name') + ' ' + g(r,'cat'), c, g(r,'cat'))}))(wzCatFrom(g(r,'cat'), g(r,'name'), g(r,'stor'))), pack: num(g(r,'pack')) || 1, shelf: num(g(r,'shelf')), manual: num(g(r,'manual')) ?? (bought != null && weeks ? Math.round(bought / weeks * 10) / 10 : null), qty, exp: /^\d{4}-\d{2}-\d{2}$/.test(g(r,'exp')) ? g(r,'exp') : null}; }).filter(x => x.name && !/^EKSEMPEL\b/i.test(x.name) && !/^(sum|totalt?|grand total|totalsum)\b/i.test(x.name));
+    return {src:'liste', sup: wzSupFor(g(r,'sup')) || WZ.defSup || NO_SUP, no: g(r,'no'), name: g(r,'name'), unit: g(r,'unit') || 'stk', price: 0, bought, srcDate: /^\d{4}-\d{2}-\d{2}/.test(g(r,'date')) ? g(r,'date').slice(0,10) : null, ...(c => ({...c, stor: storStrict(g(r,'stor')) || suggestStor(g(r,'name') + ' ' + g(r,'cat'), c, g(r,'cat'))}))(wzCatFrom(g(r,'cat'), g(r,'name'), g(r,'stor'))), pack: num(g(r,'pack')) || 1, shelf: num(g(r,'shelf')), manual: num(g(r,'manual')) ?? (bought != null && weeks ? Math.round(bought / weeks * 10) / 10 : null), qty, exp: /^\d{4}-\d{2}-\d{2}$/.test(g(r,'exp')) ? g(r,'exp') : null}; }).filter(x => x.name && !/^EKSEMPEL\b/i.test(x.name) && !/^(sum|totalt?|grand total|totalsum)\b/i.test(x.name));
 }
 /** Slår sammen kandidater fra liste og fakturaer, og markerer varer som finnes. */
 function wzBuildRows(){
@@ -1325,11 +1412,14 @@ function wzBuildRows(){
     // Samme vare i lista (uten varenr.) og på fakturaen (med varenr.), eller omvendt: slå sammen på navn
     const nk = supCode + '|' + normName(x.name);
     if (!seen.has(key) && byName.has(nk)){ const o = byName.get(nk); if (!x.no || !o.no || normNo(x.no) === normNo(o.no)){ key = o._key; if (x.no && !o.no) o.no = x.no; } }
-    const ex = items.find(i => i.sup === supCode && ((x.no && normNo(i.no) === normNo(x.no)) || normName(i.name) === normName(x.name)));
+    let ex = items.find(i => i.sup === supCode && ((x.no && normNo(i.no) === normNo(x.no)) || normName(i.name) === normName(x.name)));
+    // Varen finnes uten leverandør (importert fra liste): fakturalinjen fra en ekte leverandør kobler den
+    let link = false;
+    if (!ex && supCode && !isNoSup(supCode)){ const ns = items.filter(i => isNoSup(i.sup) && ((x.no && normNo(i.no) === normNo(x.no)) || normName(i.name) === normName(x.name))); if (ns.length === 1){ ex = ns[0]; link = true; } }
     if (seen.has(key)){ const o = seen.get(key); if (x.qty != null) o.qty = (o.qty || 0) + x.qty; if (x.src !== o.src) o.src = 'begge'; if (x.price && x.srcDate >= (o.srcDate || '')) { o.price = x.price; o.srcDate = x.srcDate; o.srcName = x.srcName; } return; }
     const fee = FEE_RE.test(x.name || '') || (x.price || 0) < 0;
     // varer som finnes: vis lagertype og kategori slik de er lagret, så bare brukerens egne endringer lagres
-    const row = {...x, ...(ex ? {stor: ex.stor || '', group: catOf(ex).group, cat: catOf(ex).cat} : {}), id: out.length, ex: ex || null, on: !ex && !fee && !!supCode, fee, _key: key};
+    const row = {...x, ...(ex ? {stor: ex.stor || '', group: catOf(ex).group, cat: catOf(ex).cat} : {}), id: out.length, ex: ex || null, link, on: (link || !ex) && !fee && !!supCode, fee, _key: key};
     seen.set(key, row); if (!byName.has(nk)) byName.set(nk, row); out.push(row);
   };
   wzSheetRows().forEach(add);
@@ -1340,7 +1430,7 @@ function wzBuildRows(){
 /** Samme faktura: samme fil (navn + størrelse) eller samme fakturanummer hos samme leverandør. */
 const wzSameInv = (a, b) => (a.name === b.name && a.size && a.size === b.size) || (!!a.inv?.invoiceNo && a.inv?.invoiceNo === b.inv?.invoiceNo && (a.supCode === b.supCode || sameSupName(a.inv.supplierName, b.inv.supplierName)));
 function wzMarkDups(){ WZ.invoices.forEach((v, i) => { v.dup = !!v.inv && WZ.invoices.slice(0, i).some(o => o.inv && !o.dup && wzSameInv(o, v)); }); }
-const wzSupName = c => SET().suppliers[c]?.name || WZ.newSups.find(n => n.code === c)?.sup.name || c;
+const wzSupName = c => SET().suppliers[c]?.name || WZ.newSups.find(n => n.code === c)?.sup.name || (isNoSup(c) ? 'Uten leverandør' : c);
 /** Legg til en artikkel for hånd i lista i Kom i gang. Uten varenummer får den et RE-nummer når den lagres. */
 function wzAddItemModal(){
   const set = SET();
@@ -1472,10 +1562,11 @@ async function wzReadTtx(docs){
 }
 /* ---- Oppstart: sjekkliste over det som må være på plass, og lagring av påbegynt veiviser ---- */
 function setupTasks(){
-  const set = SET(); const sups = Object.values(set.suppliers || {}); const acc = (S.integrations || {}).accounting || {}; const pd = (S.integrations || {}).planday || {};
+  const set = SET(); const sups = realSupCodes(set).map(c => set.suppliers[c]); const nNoSup = getItems().filter(i => isNoSup(i.sup)).length; const acc = (S.integrations || {}).accounting || {}; const pd = (S.integrations || {}).planday || {};
   return [
     {k: 'sup', req: true, label: 'Leverandører', why: 'Hvem dere handler fra. Raskest: last opp en faktura, så leser Restoq leverandøren.', done: sups.length > 0, go: 'komigang', btn: 'Legg inn'},
     {k: 'items', req: true, label: 'Varer', why: 'Fra vareliste (Excel/CSV) eller fakturaer. Prisene hentes fra fakturaene.', done: getItems().length > 0, go: 'komigang', btn: 'Legg inn'},
+    {k: 'nosup', req: true, label: 'Koble varer til leverandør', why: `${nNoSup} varer ble importert uten leverandør. De må kobles til leverandør før Restoq kan foreslå bestillinger.`, done: false, go: 'varer', btn: 'Koble', hide: !nNoSup},
     {k: 'count', req: true, label: 'Første varetelling', why: 'Uten telling vet ikke Restoq hva som står på lager, og kan ikke foreslå bestillinger.', done: !!C.cur, go: 'telling', btn: 'Tell'},
     {k: 'days', req: true, label: 'Leveringsdager per leverandør', why: 'Brukes til å regne ut når dere må bestille og hvor mye som må holde til neste levering.', done: sups.length > 0 && sups.every(s => String(s.days || '').trim() || (s.wd && s.wd.length)), go: 'leverandorer', btn: 'Sett opp'},
     {k: 'sales', req: true, label: 'Forventet salg', why: 'Forbruket skaleres med salget. Legg inn salg per uke, eller koble Planday.', done: !!set.expectedSales || (set.weeks || []).length > 0 || !!pd.connected, go: 'oppsett', btn: 'Legg inn'},
@@ -1559,7 +1650,7 @@ function vKomigang(){
         ${head.map((hd, i) => { const f = fieldOf(i); return `<tr class="${f ? '' : 'off'}"><td><b translate="no">${esc(hd || 'Kolonne ' + (i + 1))}</b></td><td class="small muted" translate="no">${ex(i).map(esc).join(' · ') || '–'}</td><td><select data-wzcol="${i}">${WZ_FIELDS.map(([k, l]) => `<option value="${k}" ${f === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>${WZ_HELP[f] ? `<div class="isub">${WZ_HELP[f]}</div>` : !f && wzIsPriceHead(hd) ? '<div class="isub">Priser hentes fra fakturaene.</div>' : ''}</td></tr>`; }).join('')}
         </tbody></table></div>
         ${m.bought != null && m.manual == null ? `<label class="f" style="max-width:340px">Hvor mange uker gjelder lista?<input type="text" inputmode="numeric" id="wzWeeks" value="${WZ.weeks > 0 ? WZ.weeks : ''}" placeholder="f.eks. 13 for et kvartal"><span class="small" style="font-weight:400">${WZ.weeksGuessed ? 'Foreslått ut fra datoer eller arknavn – rett om det er feil.' : 'Kjøpt antall deles på antall uker.'}</span></label>` : ''}
-        ${m.sup == null ? `<label class="f" style="max-width:520px">Leverandør for alle varene i lista<select id="wzDefSup"><option value="">– velg –</option>${Object.keys(set.suppliers).map(c => `<option value="${esc(c)}" translate="no" ${WZ.defSup === c ? 'selected' : ''}>${esc(c)} – ${esc(set.suppliers[c].name)}</option>`).join('')}</select><span class="small" style="font-weight:400">Lista har ingen leverandørkolonne, så alle varene knyttes til leverandøren du velger. Mangler den, går du tilbake til steg 1.</span></label>` : ''}
+        ${m.sup == null ? `<label class="f" style="max-width:520px">Leverandør for alle varene i lista<select id="wzDefSup"><option value="">Uten leverandør – kobles senere</option>${realSupCodes(set).map(c => `<option value="${esc(c)}" translate="no" ${WZ.defSup === c ? 'selected' : ''}>${esc(c)} – ${esc(set.suppliers[c].name)}</option>`).join('')}</select><span class="small" style="font-weight:400">Lista har ingen leverandørkolonne. Velg leverandøren hvis alle varene kommer fra samme sted. Ellers legges varene inn uten leverandør, og du kobler dem til leverandør etterpå (under Varer, eller automatisk når fakturaene leses).</span></label>` : ''}
         ${warn.length ? `<div class="note warn small" style="margin:0"><div>${warn.join('<br>')}</div></div>` : ''}
         <div class="small"><b>${SR.length}</b> varer funnet${SR.some(r => r.qty != null) ? ` · ${SR.filter(r => r.qty != null).length} med antall på lager` : ''}${SR.some(r => r.manual != null) ? ` · ${SR.filter(r => r.manual != null).length} med forbruk per uke` : ''}</div>
       </div>`;
@@ -1579,7 +1670,7 @@ function vKomigang(){
       const sups = [...new Set(R.map(r => r.sup))].sort((a, b) => wzSupName(a).localeCompare(wzSupName(b), 'nb'));
       h += `<div class="card flush"><div class="row between" style="padding:14px 16px 6px"><div><h3>Velg varer som skal legges inn</h3><div class="small muted">${R.length} linjer · ${nOn} valgt · ${R.filter(r => r.ex).length} finnes allerede (ikke valgt). Gebyrer og frakt vises for seg under.${R.some(r => r.on && !r.ex && !r.price) ? ` <b>${R.filter(r => r.on && !r.ex && !r.price).length} valgte varer har ingen pris ennå</b> – prisen legges inn fra leverandørfakturaene (last dem opp over, eller under Faktura senere).` : ''}</div></div><div class="row"><button class="btn sm primary" data-wzadd>+ Legg til artikkel</button><button class="btn sm" id="wzAll">Velg alle nye</button><button class="btn sm" id="wzNone">Fjern alle</button></div></div>
         ${sups.length > 1 ? `<div class="chips" style="padding:4px 16px 10px"><button class="chip ${!WZ.supF ? 'on' : ''}" data-wzsf="">Alle leverandører (${R.length})</button>${sups.map(c => `<button class="chip ${WZ.supF === c ? 'on' : ''}" data-wzsf="${esc(c)}"><span translate="no">${esc(c ? wzSupName(c) : 'Uten leverandør')}</span> (${R.filter(r => r.sup === c).length}${R.some(r => r.sup === c && r.on) ? ` · ${R.filter(r => r.sup === c && r.on).length} valgt` : ''})</button>`).join('')}</div>` : ''}
-        <div class="tblwrap" style="max-height:480px"><table class="rvtbl"><thead><tr><th></th><th>Kilde</th><th>Lev.</th><th>Varenr</th><th>Navn</th><th>Enhet</th><th class="n">Pris</th><th>Lager</th><th>Kategori</th><th class="n">Antall</th></tr></thead><tbody>${RV.map(r => `<tr data-wzr="${r.id}" class="${r.on ? '' : 'off'}"><td><input type="checkbox" class="wz-on" ${r.on ? 'checked' : ''} ${r.sup ? '' : 'disabled'} style="width:20px;height:20px"></td><td class="small">${r.src === 'liste' ? 'Liste' : r.src === 'begge' ? 'Liste + faktura' : r.src === 'manuell' ? 'Lagt til' : 'Faktura'}</td><td class="small" translate="no">${esc(r.sup || '–')}${WZ.newSups.some(n => n.code === r.sup) ? ' <span class="pill p-tell">ny</span>' : ''}</td><td><input class="wz-no" value="${esc(r.no)}" placeholder="RE-…" title="Uten varenummer fra leverandøren får varen et eget Restoq-nummer (RE-000001 …)" style="width:86px"></td><td><input class="wz-name" value="${esc(r.name)}" style="min-width:190px">${r.ex ? `<div class="isub">Finnes: <span translate="no">${esc(r.ex.name)}</span>${r.price && Math.abs(r.price - r.ex.price) > Math.max(0.01, r.ex.price * 0.005) ? ` · pris ${kr(r.ex.price)} → <b>${kr(r.price)}</b>` : ''}</div>` : ''}</td><td><input class="wz-unit" value="${esc(r.unit)}" style="width:56px"></td><td class="n small">${r.price ? `<span title="Fra faktura ${esc(r.srcName || '')}">${kr2(r.price)}</span>` : '<span class="muted" title="Pris legges inn fra leverandørfakturaen">fra faktura</span>'}</td><td><select class="wz-stor sug">${storOptions(r.stor)}</select></td><td><select class="wz-cat sug">${catOptions(r.group, r.cat)}</select></td><td class="n">${r.qty != null ? q(r.qty) : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
+        <div class="tblwrap" style="max-height:480px"><table class="rvtbl"><thead><tr><th></th><th>Kilde</th><th>Lev.</th><th>Varenr</th><th>Navn</th><th>Enhet</th><th class="n">Pris</th><th>Lager</th><th>Kategori</th><th class="n">Antall</th></tr></thead><tbody>${RV.map(r => `<tr data-wzr="${r.id}" class="${r.on ? '' : 'off'}"><td><input type="checkbox" class="wz-on" ${r.on ? 'checked' : ''} ${r.sup ? '' : 'disabled'} style="width:20px;height:20px"></td><td class="small">${r.src === 'liste' ? 'Liste' : r.src === 'begge' ? 'Liste + faktura' : r.src === 'manuell' ? 'Lagt til' : 'Faktura'}</td><td class="small" translate="no">${esc(r.sup || '–')}${WZ.newSups.some(n => n.code === r.sup) ? ' <span class="pill p-tell">ny</span>' : ''}</td><td><input class="wz-no" value="${esc(r.no)}" placeholder="RE-…" title="Uten varenummer fra leverandøren får varen et eget Restoq-nummer (RE-000001 …)" style="width:86px"></td><td><input class="wz-name" value="${esc(r.name)}" style="min-width:190px">${r.ex ? `<div class="isub">${r.link ? '<span class="pill p-tell">kobles til leverandør</span> ' : ''}Finnes: <span translate="no">${esc(r.ex.name)}</span>${r.price && Math.abs(r.price - r.ex.price) > Math.max(0.01, r.ex.price * 0.005) ? ` · pris ${kr(r.ex.price)} → <b>${kr(r.price)}</b>` : ''}</div>` : ''}</td><td><input class="wz-unit" value="${esc(r.unit)}" style="width:56px"></td><td class="n small">${r.price ? `<span title="Fra faktura ${esc(r.srcName || '')}">${kr2(r.price)}</span>` : '<span class="muted" title="Pris legges inn fra leverandørfakturaen">fra faktura</span>'}</td><td><select class="wz-stor sug">${storOptions(r.stor)}</select></td><td><select class="wz-cat sug">${catOptions(r.group, r.cat)}</select></td><td class="n">${r.qty != null ? q(r.qty) : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
     }
     if ((WZ.charges || []).length){
       const CH = WZ.charges.filter(c => !WZ.supF || c.sup === WZ.supF);
@@ -1614,7 +1705,7 @@ function vKomigang(){
   }
   if (WZ.step === 4){
     const r = WZ.result || {};
-    h += `<div class="card grid" style="gap:10px"><h3>✓ Ferdig</h3><ul class="wtips">${[r.sups ? `${r.sups} nye leverandører` : '', r.items ? `${r.items} nye varer` : '', r.prices ? `${r.prices} varer fikk ny pris` : '', r.changedEx ? `${r.changedEx} varer fikk endret lagertype eller kategori` : '', r.charges ? `${r.charges} linjer med gebyrer og frakt er lagt på leverandørene` : '', r.counted ? `Første telling er lagt inn med ${r.counted} varer` : 'Beholdning er ikke lagt inn', r.invs ? `${r.invs} fakturaer registrert for kontroll` : ''].filter(Boolean).map(x => `<li>${x}</li>`).join('')}</ul>
+    h += `<div class="card grid" style="gap:10px"><h3>✓ Ferdig</h3><ul class="wtips">${[r.sups ? `${r.sups} nye leverandører` : '', r.items ? `${r.items} nye varer` : '', r.prices ? `${r.prices} varer fikk ny pris` : '', r.changedEx ? `${r.changedEx} varer fikk endret lagertype eller kategori` : '', r.linked ? `${r.linked} varer uten leverandør er koblet til leverandør fra fakturaene` : '', getItems().some(i => isNoSup(i.sup)) ? `${getItems().filter(i => isNoSup(i.sup)).length} varer er lagt inn uten leverandør – koble dem under Varer → «Koble til leverandør»` : '', r.charges ? `${r.charges} linjer med gebyrer og frakt er lagt på leverandørene` : '', r.counted ? `Første telling er lagt inn med ${r.counted} varer` : 'Beholdning er ikke lagt inn', r.invs ? `${r.invs} fakturaer registrert for kontroll` : ''].filter(Boolean).map(x => `<li>${x}</li>`).join('')}</ul>
       <div class="row"><button class="btn" data-go="oversikt">Til oversikten</button></div></div>${setupChecklistHtml({title: 'Dette gjenstår før Restoq kan foreslå bestillinger'})}`;
   }
   if (WZ.step === 1 && !fresh && setupTasks().some(t => t.req && !t.done)) h += setupChecklistHtml({title: 'Oppstart'});
@@ -1681,11 +1772,14 @@ async function wzRun(){
     const set = JSON.parse(JSON.stringify(SET())); let sups = 0;
     const used = new Set([...WZ.invoices.map(v => v.supCode), ...WZ.rows.filter(r => r.on).map(r => r.sup)]);
     WZ.newSups.forEach(n => { if (used.has(n.code) && !set.suppliers[n.code]){ set.suppliers[n.code] = n.sup; sups++; } });
-    if (sups) await saveSettings(set);
+    const needNoSup = WZ.rows.some(r => r.on && !r.ex && isNoSup(r.sup)) && !set.suppliers[NO_SUP];
+    if (needNoSup) ensureNoSup(set);
+    if (sups || needNoSup) await saveSettings(set);
     const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov:{}})); cfg.ov = cfg.ov || {};
-    let items = 0, prices = 0, changedEx = 0; const idFor = {}; const nextRe = reNoSeq(cfg);
+    let items = 0, prices = 0, changedEx = 0, linked = 0; const idFor = {}; const nextRe = reNoSeq(cfg);
     WZ.rows.forEach(r => {
       if (r.ex){ const ed = WZ_EDITS[r.key0 || wzKey(r)]; if (ed){ const o = cfg.ov[r.ex.id] || {}; const upd = {}; if (STORES.includes(ed.stor) && ed.stor !== r.ex.stor) upd.stor = ed.stor; if (ed.cat && (ed.cat !== catOf(r.ex).cat || ed.group !== catOf(r.ex).group)){ upd.group = ed.group; upd.cat = ed.cat; } if (Object.keys(upd).length){ cfg.ov[r.ex.id] = {...o, ...(o.id ? {} : {...r.ex}), ...upd}; changedEx++; } }
+        if (r.on && r.link && r.sup && !isNoSup(r.sup)){ const o = cfg.ov[r.ex.id] || {...r.ex}; cfg.ov[r.ex.id] = {...o, sup: r.sup, ...(r.no && /^RE-/i.test(o.no || r.ex.no || '') ? {no: r.no} : {}), ...(!(o.price ?? r.ex.price) && r.price ? {price: Math.round(r.price*100)/100} : {})}; linked++; }
         idFor[r.id] = r.ex.id; if (r.on && r.price && Math.abs(r.price - r.ex.price) > Math.max(0.01, r.ex.price * 0.005)){ const o = cfg.ov[r.ex.id] || {}; cfg.ov[r.ex.id] = {...o, price: Math.round(r.price*100)/100, priceHist: [...(o.priceHist || [{d:'', p:r.ex.price}]), {d: r.srcDate || C.today, p: Math.round(r.price*100)/100, inv: r.srcName || ''}].slice(-12)}; prices++; } return; }
       if (!r.on || !r.sup || !r.name) return;
       const no = itemNoFor(r.sup, r.no, r.name, cfg, nextRe);
@@ -1694,7 +1788,7 @@ async function wzRun(){
       cfg.ov[id] = {...prev, id, custom:true, removed:false, sup:r.sup, no, name:r.name, unit:r.unit || 'stk', price: Math.round((r.price || 0)*100)/100, stor:r.stor, group: r.group || '', cat:r.cat || '', area: prev.area || 'Kjøkken', pack: r.pack || 1, shelf: r.shelf ?? null, manual: r.manual ?? prev.manual ?? null, active: catStocked(r.group), h100:0, b13:0, b6:0, ndel:0, last: r.srcDate || null, gtin: r.gtin || '', source: r.src === 'liste' ? 'import' : 'faktura', priceHist: r.price ? [{d: r.srcDate || C.today, p: Math.round(r.price*100)/100, inv: r.srcName || ''}] : []};
       idFor[r.id] = id; items++;
     });
-    if (items || prices || changedEx) await saveItemCfg(cfg);
+    if (items || prices || changedEx || linked) await saveItemCfg(cfg);
     let counted = 0;
     if (WZ.countMode === 'sheet'){
       const lines = {}; WZ.rows.forEach(r => { const id = idFor[r.id]; if (id && r.qty != null && (r.on || r.ex)){ lines[id] = {q: r.qty, ...(r.exp ? {exp: r.exp} : {})}; counted++; } });
@@ -1711,7 +1805,7 @@ async function wzRun(){
     Object.keys(bySup).forEach(code => mergeCharges(s2.suppliers[code], bySup[code]));
     await saveSettings(s2);
     if (MODE_API) await apiLoad(true);
-    WZ.result = {sups, items, prices, counted, invs, charges, changedEx}; WZ.step = 4; WZ_EDITS = {}; render();
+    WZ.result = {sups, items, prices, counted, invs, charges, changedEx, linked}; WZ.step = 4; WZ_EDITS = {}; render();
   } catch(e){ b.disabled = false; b.textContent = 'Legg inn'; toast(e.message || 'Noe gikk galt.'); }
 }
 
@@ -1814,7 +1908,7 @@ function bindLines(m, getSup, getOrder){
   return () => [...m.querySelectorAll('#lnTbl tbody tr')].map(tr => ({itemNo: tr.querySelector('.ln-no').value.trim(), description: tr.querySelector('.ln-desc').value.trim(), qty: num(tr.querySelector('.ln-qty').value) ?? 0, unitPrice: num(tr.querySelector('.ln-price').value), ...(tr.dataset.vat != null ? {vat: +tr.dataset.vat} : {})})).filter(l => l.itemNo || l.description);
 }
 function invoiceModal(){
-  const sups = Object.keys(SET().suppliers);
+  const sups = realSupCodes(SET());
   if (!sups.length && !S.features?.readInvoice){ toast('Legg inn leverandører under Innstillinger først.'); return; }
   modal(`<h3>Registrer faktura</h3>
     <div class="grid g3"><label class="f">Leverandør<select id="ivSup">${sups.map(c => `<option translate="no" value="${esc(c)}">${esc(c)} – ${esc(SET().suppliers[c].name)}</option>`).join('')}</select></label><label class="f">Fakturanummer<input type="text" id="ivNo"></label><label class="f">KID (valgfritt)<input type="text" id="ivKid" inputmode="numeric"></label></div>
@@ -1861,7 +1955,7 @@ function invoiceModal(){
   });
 }
 function slipModal(){
-  const sups = Object.keys(SET().suppliers);
+  const sups = realSupCodes(SET());
   if (!sups.length){ toast('Legg inn leverandører under Innstillinger først.'); return; }
   modal(`<h3>Registrer pakkseddel</h3>
     <div class="grid g3"><label class="f">Leverandør<select id="psSup">${sups.map(c => `<option translate="no" value="${esc(c)}">${esc(c)} – ${esc(SET().suppliers[c].name)}</option>`).join('')}</select></label><label class="f">Pakkseddelnr<input type="text" id="psNo"></label><label class="f">Dato<input type="date" id="psDate" value="${C.today}"></label></div>
@@ -2517,7 +2611,7 @@ async function readInvoiceFile(fileId){
 }
 function supplierPicker(inv, id){
   const set = SET(); const found = matchSupplier(set, inv);
-  const opts = Object.keys(set.suppliers).map(c => `<option translate="no" value="${esc(c)}" ${c===found?'selected':''}>${esc(c)} – ${esc(set.suppliers[c].name)}</option>`).join('');
+  const opts = realSupCodes(set).map(c => `<option translate="no" value="${esc(c)}" ${c===found?'selected':''}>${esc(c)} – ${esc(set.suppliers[c].name)}</option>`).join('');
   return `<label class="f">Leverandør${inv.supplierName?` <span style="font-weight:400">(på fakturaen: <span translate="no">${esc(inv.supplierName)}</span>${inv.supplierOrgNo?' · '+esc(inv.supplierOrgNo):''})</span>`:''}<select id="${id}">${S.canManage && inv.supplierName ? `<option value="__new" ${found?'':'selected'}>+ Ny leverandør: ${esc(inv.supplierName)}</option>` : ''}${opts}</select></label>`;
 }
 async function resolveSupplier(value, inv){ return value === '__new' ? await createSupplierFrom(inv) : value; }
@@ -2600,7 +2694,7 @@ function itemsFromInvoiceModal(){
       st.textContent = file.name;
       m.querySelector('#ifRes').innerHTML = `<div class="note good">Fant ${inv.lines.length} linjer${inv.invoiceNo?' på faktura '+esc(inv.invoiceNo):''}${inv.invoiceDate?' datert '+fmtDL(inv.invoiceDate):''}${inv.amount!=null?' · '+kr(inv.amount)+' inkl. mva':''}.</div>
         ${inv.warnings?.length ? `<div class="note warn small">${inv.warnings.map(esc).join('<br>')}</div>` : ''}
-        <label class="f">Leverandør<select id="ifSup"><option value="">– velg –</option>${Object.keys(SET().suppliers).map(c => `<option translate="no" value="${esc(c)}" ${c===matchSupplier(SET(), inv)?'selected':''}>${esc(c)} – ${esc(SET().suppliers[c].name)}</option>`).join('')}</select></label>
+        <label class="f">Leverandør<select id="ifSup"><option value="">– velg –</option>${realSupCodes(SET()).map(c => `<option translate="no" value="${esc(c)}" ${c===matchSupplier(SET(), inv)?'selected':''}>${esc(c)} – ${esc(SET().suppliers[c].name)}</option>`).join('')}</select></label>
         <div class="supcheck">${supplierCheckHtml(inv, matchSupplier(SET(), inv))}</div>
         <label class="row small" style="gap:8px"><input type="checkbox" id="ifReg" checked style="width:20px;height:20px"> Registrer også fakturaen for kontroll mot bestilling og varemottak</label>`;
       applySup = bindSupplierCheck(m.querySelector('#ifRes .supcheck'), inv, c => { const sel = m.querySelector('#ifSup'); sel.insertAdjacentHTML('beforeend', `<option translate="no" value="${esc(c)}">${esc(c)} – ${esc(SET().suppliers[c].name)}</option>`); sel.value = c; }, () => m.querySelector('#ifSup').focus());

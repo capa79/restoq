@@ -133,6 +133,11 @@ Varetelling → «Importer beholdning fra Excel/CSV» (starter en ny telling) el
 
 **AI-hjelp** (krever `ANTHROPIC_API_KEY`, `POST /api/import/ai`, `lib/ai-stock-import.ts`, maks 40 per kunde per døgn): finner kolonnene automatisk når Restoq ikke kjenner igjen overskriftene, og «Finn resten med AI» kobler rader uten treff til varer (forkortelser, størrelser, varenummer med/uten nuller). Claude får kolonnenavn, de første radene, radene uten treff og varelista (id, leverandørkode, varenr, navn, enhet). Hvert forslag merkes sikker/trolig/usikker med begrunnelse og eventuell advarsel om ulik enhet; sikre og trolige er forhåndsvalgt, usikre må velges. Ukjente vare-id-er og kolonner forkastes på serveren. Modell: `RESTOQ_IMPORT_MODEL` (ellers samme som fakturalesing).
 
+## Varer uten leverandør (første registrering)
+- Kom i gang: en vareliste uten leverandørkolonne legges inn «Uten leverandør – kobles senere» (standard), med antallene som første telling. Varetelling → «Importer beholdning» kan også opprette nye varer for rader uten treff (standard når kunden ikke har varer).
+- Varene får plassholder-leverandøren `UTEN` (`NO_SUP` i `public/restoq-app.js`, opprettes ved behov i innstillingene). Den vises ikke i bestilling, leveringskalender eller fakturavalg, og sjekklisten viser «Koble varer til leverandør».
+- Kobling etterpå: Varer (og Bestill) → «Koble til leverandør» viser varene uten leverandør med forslag fra registrerte fakturaer (samme varenummer eller navn), valg per vare eller for alle viste. Leses fakturaer i Kom i gang, kobles fakturalinjer fra en ekte leverandør automatisk til varen uten leverandør (samme varenr eller navn, ett treff) – varenummer og pris fylles inn. Vare-id-en beholdes, så tellinger og historikk følger med. Når ingen varer er igjen, fjernes plassholderen.
+
 ## Slette kunder (arkiv)
 Admin → Kunder → kunden → «Slett kunden» arkiverer kunden (`orgs.archived_at`): brukerne logges ut og kan ikke logge inn (passord, Google og API-nøkler avvises), stedets side (/v/…) forsvinner, og automatisk henting fra Tripletex/Planday stopper. Alle data beholdes. Admin → Arkiv viser slettede kunder med «Gjenopprett» og «Slett permanent» (skriv kundens navn; sletter kunden, brukerne og alle data). Alt logges i hendelsesloggen.
 
