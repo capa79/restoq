@@ -12,10 +12,16 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: { serverActions: { bodySizeLimit: "6mb" } },
+  // Klikkbar prototype av den nye oppstarten (fiktive testdata, ingenting sendes): restoq.no/test
+  async rewrites() {
+    return [{ source: "/test", destination: "/test.html" }];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
       { source: "/v/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/test", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/test.html", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/login", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
     ];
   },
