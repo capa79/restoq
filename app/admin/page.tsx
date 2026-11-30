@@ -1,8 +1,8 @@
 import { LogoMark } from "../logo";
 import Link from "next/link";
 import {
-  addUserAction, createOrgAction, deleteOrgAction, deleteUserAction, developerAction, editUserAction, leadAction, loadPilotAction,
-  logoutUserAction, openOrgAction, resetPasswordAction, setPasswordAction, testMailAction, toggleAdminAction, toggleDeveloperAction, updateOrgAction,
+  addUserAction, archiveOrgAction, createOrgAction, deleteUserAction, developerAction, editUserAction, leadAction, loadPilotAction,
+  logoutUserAction, openOrgAction, purgeOrgAction, resetPasswordAction, restoreOrgAction, setPasswordAction, testMailAction, toggleAdminAction, toggleDeveloperAction, updateOrgAction,
 } from "./actions";
 import { logoutAction } from "../auth-actions";
 import { db } from "@/lib/db";
@@ -23,7 +23,7 @@ const d = (v: Date | string | null) => (v ? new Intl.DateTimeFormat("nb-NO", { d
 const dt = (v: Date | string | null) => (v ? new Intl.DateTimeFormat("nb-NO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Oslo" }).format(new Date(v)) : "–");
 const nf = new Intl.NumberFormat("nb-NO");
 type SP = { fane?: string; kunde?: string; q?: string; rolle?: string; ok?: string; feil?: string; vis?: string };
-const TABS = [["oversikt", "Oversikt"], ["kunder", "Kunder"], ["brukere", "Brukere"], ["henvendelser", "Henvendelser"], ["logg", "Hendelseslogg"], ["oppsett", "Oppsett"]] as const;
+const TABS = [["oversikt", "Oversikt"], ["kunder", "Kunder"], ["arkiv", "Arkiv"], ["brukere", "Brukere"], ["henvendelser", "Henvendelser"], ["logg", "Hendelseslogg"], ["oppsett", "Oppsett"]] as const;
 const ROLE: Record<string, string> = { admin: "Restoq-admin", owner: "Kunde-admin", staff: "Ansatt" };
 
 export default async function Admin({ searchParams }: { searchParams: Promise<SP> }) {
@@ -51,6 +51,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<SP
         {sp.ok ? <div className="note ok">{sp.ok}</div> : null}
         {sp.feil ? <div className="note bad">{sp.feil}</div> : null}
         {fane === "kunder" ? (sp.kunde ? <Customer id={Number(sp.kunde)} meId={me.id} /> : <Customers />)
+          : fane === "arkiv" ? <Archive />
           : fane === "brukere" ? <Users sp={sp} meId={me.id} />
           : fane === "henvendelser" ? <Leads vis={sp.vis} />
           : fane === "logg" ? <Log q={sp.q} />
@@ -64,7 +65,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<SP
 async function Overview({ badge }: { badge: { leads: number; fb: number; err: number } }) {
   const p = await db();
   const [k, fb, leads, active] = await Promise.all([
-    p.query(`SELECT (SELECT count(*)::int FROM orgs) AS orgs,
+    p.query(`SELECT (SELECT count(*)::int FROM orgs WHERE archived_at IS NULL) AS orgs,
                     (SELECT count(*)::int FROM users WHERE role <> 'admin') AS users,
                     (SELECT count(*)::int FROM users WHERE role <> 'admin' AND last_login_at > now() - interval '7 days') AS active,
                     (SELECT count(*)::int FROM docs WHERE col = 'orders' AND data->>'orderDate' >= to_char(now() - interval '30 days', 'YYYY-MM-DD')) AS orders30,
@@ -74,7 +75,7 @@ async function Overview({ badge }: { badge: { leads: number; fb: number; err: nu
     p.query("SELECT f.id, f.kind, f.message, f.created_at, o.name AS org FROM feedback f LEFT JOIN orgs o ON o.id = f.org_id WHERE f.status = 'ny' ORDER BY f.created_at DESC LIMIT 6"),
     p.query("SELECT id, name, company, created_at FROM leads WHERE NOT handled ORDER BY created_at DESC LIMIT 6"),
     p.query(`SELECT o.id, o.name, max(u.last_login_at) AS last, count(u.id)::int AS users
-               FROM orgs o LEFT JOIN users u ON u.org_id = o.id GROUP BY o.id ORDER BY max(u.last_login_at) DESC NULLS LAST LIMIT 6`),
+               FROM orgs o LEFT JOIN users u ON u.org_id = o.id WHERE o.archived_at IS NULL GROUP BY o.id ORDER BY max(u.last_login_at) DESC NULLS LAST LIMIT 6`),
   ]);
   const s = k.rows[0];
   return (
@@ -113,7 +114,7 @@ async function Customers() {
             (SELECT count(*)::int FROM docs x WHERE x.org_id = o.id AND x.col = 'orders') AS orders,
             (SELECT count(*)::int FROM docs x WHERE x.org_id = o.id AND x.col = 'invoices') AS invoices,
             (SELECT count(*)::int FROM docs x, jsonb_object_keys(CASE WHEN jsonb_typeof(x.data->'ov') = 'object' THEN x.data->'ov' ELSE '{}'::jsonb END) k WHERE x.org_id = o.id AND x.col = 'config' AND x.id = 'items') AS items
-       FROM orgs o LEFT JOIN users u ON u.org_id = o.id GROUP BY o.id ORDER BY o.name`
+       FROM orgs o LEFT JOIN users u ON u.org_id = o.id WHERE o.archived_at IS NULL GROUP BY o.id ORDER BY o.name`
   )).rows;
   return (
     <>
@@ -179,10 +180,45 @@ async function Customers() {
   );
 }
 
+async function Archive() {
+  const p = await db();
+  const orgs = (await p.query(
+    `SELECT o.id, o.name, o.slug, o.created_at, o.archived_at, o.archived_by, count(u.id)::int AS users,
+            (SELECT count(*)::int FROM docs x WHERE x.org_id = o.id) AS docs,
+            (SELECT count(*)::int FROM files f WHERE f.org_id = o.id) AS files
+       FROM orgs o LEFT JOIN users u ON u.org_id = o.id WHERE o.archived_at IS NOT NULL GROUP BY o.id ORDER BY o.archived_at DESC`
+  )).rows;
+  return (
+    <div className="card">
+      <h3 style={{ marginTop: 0 }}>Arkiv – slettede kunder ({orgs.length})</h3>
+      <p className="small muted" style={{ marginTop: 0 }}>Kunder som er slettet, ligger her med alle data. Brukerne kan ikke logge inn, og stedets side er borte. «Gjenopprett» gjør alt som før. «Slett permanent» fjerner kunden, alle brukerne og alle data for godt.</p>
+      {orgs.length ? <div style={{ overflowX: "auto" }}><table>
+        <thead><tr><th>Kunde</th><th>Slettet</th><th>Brukere</th><th>Data</th><th /></tr></thead>
+        <tbody>{orgs.map((o) => (
+          <tr key={o.id}>
+            <td><b>{o.name}</b><div className="small muted">Opprettet {d(o.created_at)}{o.slug ? <> · /v/{o.slug}</> : null}</div></td>
+            <td className="small">{dt(o.archived_at)}<div className="muted">{o.archived_by || "–"}</div></td>
+            <td className="small">{o.users}</td>
+            <td className="small">{nf.format(o.docs)} oppføringer · {nf.format(o.files)} filer</td>
+            <td>
+              <form action={restoreOrgAction} style={{ marginBottom: 8 }}><input type="hidden" name="org" value={o.id} /><input type="hidden" name="back" value="/admin?fane=arkiv" /><button className="btn sm">Gjenopprett</button></form>
+              <details><summary className="small" style={{ cursor: "pointer", color: "#D2372B", fontWeight: 600 }}>Slett permanent</summary>
+                <p className="small" style={{ maxWidth: 320 }}>Fjerner kunden, alle brukerne og alle data for godt. Kan ikke angres.</p>
+                <form action={purgeOrgAction} className="row"><input type="hidden" name="org" value={o.id} /><input type="hidden" name="back" value="/admin?fane=arkiv" /><input name="confirm" placeholder={`Skriv «${o.name}»`} style={{ maxWidth: 220 }} /><button className="btn red sm">Slett permanent</button></form>
+              </details>
+            </td>
+          </tr>
+        ))}</tbody>
+      </table></div> : <p className="small muted">Arkivet er tomt.</p>}
+    </div>
+  );
+}
+
 async function Customer({ id, meId }: { id: number; meId: number }) {
   const p = await db();
   const org = (await p.query("SELECT * FROM orgs WHERE id = $1", [id])).rows[0];
   if (!org) return <div className="card"><p>Fant ikke kunden. <Link href="/admin?fane=kunder">Tilbake</Link></p></div>;
+  if (org.archived_at) return <div className="card"><p><b>{org.name}</b> er slettet og ligger i arkivet (siden {d(org.archived_at)}). <Link href="/admin?fane=arkiv">Gå til arkivet</Link> for å gjenopprette eller slette permanent.</p></div>;
   const [users, stats, tt, keys] = await Promise.all([
     userRows("u.org_id = $1", [id]),
     p.query(`SELECT col, count(*)::int AS n FROM docs WHERE org_id = $1 GROUP BY col`, [id]),
@@ -191,7 +227,7 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
   ]);
   const n = (c: string) => stats.rows.find((r) => r.col === c)?.n ?? 0;
   const back = `/admin?fane=kunder&kunde=${id}`;
-  const orgs = (await p.query("SELECT id, name FROM orgs ORDER BY name")).rows;
+  const orgs = (await p.query("SELECT id, name FROM orgs WHERE archived_at IS NULL ORDER BY name")).rows;
   const brand = await getBrand(id);
   const hasHero = (await p.query("SELECT 1 FROM files WHERE org_id = $1 AND id = 'brand-hero'", [id])).rowCount! > 0;
   return (
@@ -226,8 +262,8 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
       </div>
       <details className="card">
         <summary style={{ cursor: "pointer", fontWeight: 700 }}>Slett kunden</summary>
-        <p className="small">Sletter kunden, alle brukerne og alle data (tellinger, bestillinger, svinn, fakturaer, filer). Kan ikke angres. Last gjerne ned en sikkerhetskopi i appen først.</p>
-        <form action={deleteOrgAction} className="row"><input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} /><input name="confirm" placeholder={`Skriv «${org.name}»`} style={{ maxWidth: 280 }} /><button className="btn red sm">Slett alt</button></form>
+        <p className="small">Kunden flyttes til arkivet: brukerne logges ut og kan ikke logge inn, stedets side forsvinner, og automatisk henting fra Tripletex og Planday stopper. Alle data tas vare på, og kunden kan gjenopprettes eller slettes permanent fra Arkiv.</p>
+        <form action={archiveOrgAction} className="row"><input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} /><input name="confirm" placeholder={`Skriv «${org.name}»`} style={{ maxWidth: 280 }} /><button className="btn red sm">Slett (arkiver)</button></form>
       </details>
     </>
   );
@@ -315,7 +351,7 @@ async function Users({ sp, meId }: { sp: SP; meId: number }) {
   if (q) where.push(`(u.email ILIKE $${args.push(`%${q}%`)} OR u.name ILIKE $${args.length} OR o.name ILIKE $${args.length})`);
   if (rolle === "utvikler") where.push("u.is_developer");
   else if (rolle) where.push(`u.role = $${args.push(rolle)}`);
-  const [users, orgs] = await Promise.all([userRows(where.join(" AND "), args), p.query("SELECT id, name FROM orgs ORDER BY name")]);
+  const [users, orgs] = await Promise.all([userRows(where.join(" AND "), args), p.query("SELECT id, name FROM orgs WHERE archived_at IS NULL ORDER BY name")]);
   const back = `/admin?fane=brukere${q ? `&q=${encodeURIComponent(q)}` : ""}${rolle ? `&rolle=${rolle}` : ""}`;
   return (
     <>

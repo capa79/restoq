@@ -128,6 +128,9 @@ Tabellene opprettes automatisk første gang appen kobler til databasen.
 4. Domene: Render → Settings → Custom Domains → `restoq.no` og `www.restoq.no`, og legg inn DNS-postene Render viser hos domeneleverandøren.
 5. Google Cloud: OAuth-klient med redirect over. Resend: bekreft restoq.no.
 
+## Slette kunder (arkiv)
+Admin → Kunder → kunden → «Slett kunden» arkiverer kunden (`orgs.archived_at`): brukerne logges ut og kan ikke logge inn (passord, Google og API-nøkler avvises), stedets side (/v/…) forsvinner, og automatisk henting fra Tripletex/Planday stopper. Alle data beholdes. Admin → Arkiv viser slettede kunder med «Gjenopprett» og «Slett permanent» (skriv kundens navn; sletter kunden, brukerne og alle data). Alt logges i hendelsesloggen.
+
 ## Nullstill kontoen
 Innstillinger → «Nullstill kontoen» (bare administrator). Sletter leverandører, varer, tellinger, bestillinger, avskrivninger, fakturaer, pakksedler, innstillinger og opplastede filer (`POST /api/reset`, i én transaksjon). Brukere, logo/farger og stedets side beholdes; Tripletex/Planday kobles fra bare hvis det krysses av. Krever avkrysning og passord (`requirePassword`, maks 5 feil per 15 min), og logges i hendelsesloggen.
 

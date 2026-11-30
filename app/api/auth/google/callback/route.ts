@@ -36,9 +36,9 @@ export async function GET(req: NextRequest) {
   const p = await db();
   // Først på Google-ID, ellers på bekreftet e-post (første gang)
   const { rows } = await p.query(
-    `SELECT id, email, role, google_sub, is_developer, org_id FROM users
-      WHERE google_sub = $1 OR (google_sub IS NULL AND lower(email) = $2)
-      ORDER BY (google_sub = $1) DESC NULLS LAST LIMIT 1`,
+    `SELECT u.id, u.email, u.role, u.google_sub, u.is_developer, u.org_id, (o.archived_at IS NOT NULL) AS archived FROM users u LEFT JOIN orgs o ON o.id = u.org_id
+      WHERE u.google_sub = $1 OR (u.google_sub IS NULL AND lower(u.email) = $2)
+      ORDER BY (u.google_sub = $1) DESC NULLS LAST LIMIT 1`,
     [id.sub, id.email]
   );
   const u = rows[0];
@@ -47,6 +47,7 @@ export async function GET(req: NextRequest) {
     await audit(null, "Google-innlogging uten konto", id.email);
     return to(req, "/login?google=ingen-konto");
   }
+  if (u.archived && u.role !== "admin") return to(req, "/login?feil=arkivert");
   if (!u.google_sub) await p.query("UPDATE users SET google_sub = $2, must_change_password = FALSE WHERE id = $1", [u.id, id.sub]);
   await createSession(Number(u.id));
   await audit(u.email, "logget inn med Google");

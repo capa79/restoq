@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET ?? "";
   if (secret.length < 16 || req.headers.get("authorization") !== `Bearer ${secret}`) return json({ error: "Ikke tilgang." }, 401);
   const p = await db();
-  const rows = (await p.query("SELECT org_id, provider, info FROM integrations WHERE provider IN ('tripletex','planday')")).rows as { org_id: number; provider: string; info: { inboxAuto?: boolean } }[];
+  const rows = (await p.query("SELECT i.org_id, i.provider, i.info FROM integrations i JOIN orgs o ON o.id = i.org_id WHERE i.provider IN ('tripletex','planday') AND o.archived_at IS NULL")).rows as { org_id: number; provider: string; info: { inboxAuto?: boolean } }[];
   const out: Record<string, unknown>[] = [];
   for (const r of rows) {
     try {

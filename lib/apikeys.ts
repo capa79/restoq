@@ -16,6 +16,6 @@ export async function orgFromApiKey(req: Request): Promise<{ orgId: number; labe
   const m = /^Bearer\s+(rq_[A-Za-z0-9_-]{20,})$/.exec(h.trim());
   if (!m) return null;
   const p = await db();
-  const r = (await p.query("UPDATE api_keys SET last_used_at = now() WHERE key_hash = $1 RETURNING org_id, name, prefix", [hash(m[1])])).rows[0];
+  const r = (await p.query("UPDATE api_keys k SET last_used_at = now() FROM orgs o WHERE k.key_hash = $1 AND o.id = k.org_id AND o.archived_at IS NULL RETURNING k.org_id, k.name, k.prefix", [hash(m[1])])).rows[0];
   return r ? { orgId: Number(r.org_id), label: `API: ${r.name} (${r.prefix}…)` } : null;
 }

@@ -12,6 +12,7 @@ const ERR: Record<string, string> = {
   mangler: "Fyll inn e-post og passord.",
   sperret: "For mange forsøk. Vent 15 minutter og prøv igjen.",
   utlopt: "Det midlertidige passordet har gått ut. Be lederen din om et nytt.",
+  arkivert: "Kontoen er avsluttet. Ta kontakt med Restoq hvis dette er feil.",
   "ingen-kunde": "Kontoen din er ikke knyttet til noen kunde. Kontakt Restoq.",
 };
 const GERR: Record<string, string> = {

@@ -190,6 +190,9 @@ ALTER TABLE orgs ADD COLUMN IF NOT EXISTS note TEXT NOT NULL DEFAULT '';
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS slug TEXT UNIQUE;
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS website TEXT NOT NULL DEFAULT '';
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS orgnr TEXT NOT NULL DEFAULT '';
+-- Arkiverte kunder: data beholdes, men ingen kan logge inn, og stedets side er borte. Gjenopprettes eller slettes permanent fra Admin → Arkiv.
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_by TEXT NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS audit (
   id BIGSERIAL PRIMARY KEY,
   actor TEXT,

@@ -138,20 +138,49 @@ export async function updateOrgAction(form: FormData) {
 export async function openOrgAction(form: FormData) {
   await requireAdmin();
   const token = await sessionToken();
+  const org = (await (await db()).query("SELECT archived_at FROM orgs WHERE id = $1", [num(form, "org")])).rows[0];
+  if (!org || org.archived_at) go(form, { feil: "Kunden finnes ikke eller er arkivert. Gjenopprett den først." });
   await (await db()).query("UPDATE sessions SET acting_org_id = $2 WHERE token_hash = $1", [hashToken(token!), num(form, "org")]);
   redirect("/app");
 }
 
-export async function deleteOrgAction(form: FormData) {
+/** «Slett» en kunde: kunden arkiveres. Data beholdes, brukerne logges ut og kan ikke logge inn, stedets side forsvinner. */
+export async function archiveOrgAction(form: FormData) {
   const me = await requireAdmin();
   const id = num(form, "org");
   const p = await db();
-  const org = (await p.query("SELECT name FROM orgs WHERE id = $1", [id])).rows[0];
-  if (!org || str(form, "confirm") !== org.name) go(form, { feil: "Skriv kundens navn nøyaktig for å slette." });
+  const org = (await p.query("SELECT name FROM orgs WHERE id = $1 AND archived_at IS NULL", [id])).rows[0];
+  if (!org || str(form, "confirm") !== org.name) go(form, { feil: "Skriv kundens navn nøyaktig for å slette kunden." });
+  await p.query("UPDATE orgs SET archived_at = now(), archived_by = $2 WHERE id = $1", [id, me.email]);
+  await p.query("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE org_id = $1)", [id]);
+  await p.query("UPDATE sessions SET acting_org_id = NULL WHERE acting_org_id = $1", [id]);
+  await audit(me.email, "arkiverte kunde", org.name, id);
+  redirect("/admin?fane=arkiv&ok=" + encodeURIComponent(`${org.name} er slettet og lagt i arkivet. Data er tatt vare på, og kunden kan gjenopprettes herfra.`));
+}
+
+/** Gjenopprett en arkivert kunde. Brukerne kan logge inn igjen og stedets side kommer tilbake. */
+export async function restoreOrgAction(form: FormData) {
+  const me = await requireAdmin();
+  const id = num(form, "org");
+  const p = await db();
+  const org = (await p.query("SELECT name FROM orgs WHERE id = $1 AND archived_at IS NOT NULL", [id])).rows[0];
+  if (!org) go(form, { feil: "Fant ikke kunden i arkivet." });
+  await p.query("UPDATE orgs SET archived_at = NULL, archived_by = '' WHERE id = $1", [id]);
+  await audit(me.email, "gjenopprettet kunde", org.name, id);
+  redirect(`/admin?fane=kunder&kunde=${id}&ok=` + encodeURIComponent(`${org.name} er gjenopprettet.`));
+}
+
+/** Slett en arkivert kunde permanent: kunden, alle brukerne og alle data. Kan ikke angres. */
+export async function purgeOrgAction(form: FormData) {
+  const me = await requireAdmin();
+  const id = num(form, "org");
+  const p = await db();
+  const org = (await p.query("SELECT name FROM orgs WHERE id = $1 AND archived_at IS NOT NULL", [id])).rows[0];
+  if (!org || str(form, "confirm") !== org.name) go(form, { feil: "Skriv kundens navn nøyaktig for å slette permanent." });
   await p.query("DELETE FROM users WHERE org_id = $1", [id]);
   await p.query("DELETE FROM orgs WHERE id = $1", [id]);
-  await audit(me.email, "slettet kunde", org.name, id);
-  redirect("/admin?fane=kunder&ok=" + encodeURIComponent(`${org.name} og alle dataene er slettet.`));
+  await audit(me.email, "slettet kunde permanent", org.name, null);
+  redirect("/admin?fane=arkiv&ok=" + encodeURIComponent(`${org.name} og alle dataene er slettet permanent.`));
 }
 
 /** Pilotdata: About Contrasts' varer, leverandører og ukesalg (data/about-contrasts.json). */

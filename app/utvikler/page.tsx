@@ -191,7 +191,7 @@ async function Status() {
   const p = await db();
   const t0 = Date.now();
   const [orgs, users, fb, inv, leads] = await Promise.all([
-    p.query("SELECT count(*)::int AS n FROM orgs"),
+    p.query("SELECT count(*)::int AS n FROM orgs WHERE archived_at IS NULL"),
     p.query("SELECT count(*)::int AS n, count(*) FILTER (WHERE last_login_at > now() - interval '7 days')::int AS active FROM users WHERE role <> 'admin'"),
     p.query("SELECT count(*) FILTER (WHERE status = 'ny')::int AS ny, count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS week FROM feedback"),
     p.query("SELECT count(*)::int AS n, count(*) FILTER (WHERE data->>'status' = 'avvik')::int AS avvik FROM docs WHERE col = 'invoices'"),

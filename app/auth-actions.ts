@@ -17,7 +17,7 @@ export async function loginAction(form: FormData) {
   if (!email || !pw) back("mangler");
   const p = await db();
   const { rows } = await p.query(
-    "SELECT id, password_hash, must_change_password, temp_password_expires_at, role, is_developer, org_id FROM users WHERE lower(email) = $1",
+    "SELECT u.id, u.password_hash, u.must_change_password, u.temp_password_expires_at, u.role, u.is_developer, u.org_id, (o.archived_at IS NOT NULL) AS archived FROM users u LEFT JOIN orgs o ON o.id = u.org_id WHERE lower(u.email) = $1",
     [email]
   );
   const u = rows[0];
@@ -27,6 +27,7 @@ export async function loginAction(form: FormData) {
     await audit(email, "mislykket innlogging");
     back("feil");
   }
+  if (u.archived && u.role !== "admin") back("arkivert");
   if (u.must_change_password && u.temp_password_expires_at && new Date(u.temp_password_expires_at) < new Date()) back("utlopt");
   clearFails(`e:${email}`);
   await createSession(Number(u.id));

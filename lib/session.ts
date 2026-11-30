@@ -63,7 +63,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
             o.name AS org_name
        FROM sessions s JOIN users u ON u.id = s.user_id
        LEFT JOIN orgs o ON o.id = (CASE WHEN u.role = 'admin' THEN s.acting_org_id ELSE u.org_id END)
-      WHERE s.token_hash = $1 AND s.expires_at > now()`,
+      WHERE s.token_hash = $1 AND s.expires_at > now()
+        AND (u.role = 'admin' OR o.archived_at IS NULL)`,
     [hashToken(token)]
   );
   if (rows.length === 0) return null;
