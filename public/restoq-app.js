@@ -835,24 +835,78 @@ function supSuggestions(items){
   });
   return out;
 }
+/** Grunnlag for AI-forslag: fakturalinjer (nyeste per leverandør og vare) og varer som allerede ligger hos hver leverandør. */
+function supMatchAiBasis(){
+  const set = SET(); const codes = realSupCodes(set);
+  const seen = new Map();
+  (S.invoices || []).forEach(inv => { const sup = inv.supplier; if (!sup || isNoSup(sup) || !set.suppliers[sup]) return; (inv.lines || []).forEach(l => {
+    const text = String(l.description || '').trim(); if (!text && !l.itemNo) return;
+    const k = sup + '|' + (normNo(l.itemNo) || normName(text)); const date = inv.invoiceDate || '';
+    const prev = seen.get(k); if (prev && prev.date >= date) return;
+    seen.set(k, {sup, no: String(l.itemNo || '').trim(), text, price: l.unitPrice ?? (l.qty ? (l.total ?? l.lineTotal ?? 0) / l.qty : null), unit: l.unit || '', date}); }); });
+  const lines = [...seen.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2500).map((l, i) => ({...l, i}));
+  const items = getItems();
+  const suppliers = codes.map(c => ({code: c, name: set.suppliers[c].name || c, known: items.filter(i => i.sup === c).slice(0, 40).map(i => i.name)}));
+  return {lines, suppliers};
+}
 function supMatchModal(){
   const all = getItems().filter(i => isNoSup(i.sup));
   if (!all.length){ toast('Alle varer har leverandør.'); return; }
   const sug = supSuggestions(all);
   const pick = {}; all.forEach(i => { if (sug[i.id]) pick[i.id] = sug[i.id].sup; });
-  let q = '';
+  const aiOn = !!S.features?.readInvoice;
+  const ai = {busy: false, done: 0, total: 0, err: '', ran: false, none: new Set()};
+  let q = '', onlyOpen = false;
+  const CONF = {'høy': ['p-ok', 'AI · sikker'], 'middels': ['p-tell', 'AI · trolig'], 'lav': ['', 'AI · usikker']};
+  /** Spør Claude om varene som ikke har et sikkert forslag fra fakturaene, 150 om gangen. */
+  const runAi = async m => {
+    const todo = all.filter(i => !(sug[i.id] && sug[i.id].sure));
+    if (!todo.length){ toast('Alle varene har allerede forslag med samme varenr.'); return; }
+    const {lines, suppliers} = supMatchAiBasis();
+    if (!suppliers.length){ toast('Legg til minst én leverandør først.'); return; }
+    Object.assign(ai, {busy: true, done: 0, total: todo.length, err: ''}); draw(m);
+    const byLine = new Map(lines.map(l => [l.i, l]));
+    try {
+      for (let k = 0; k < todo.length; k += 150){
+        const chunk = todo.slice(k, k + 150);
+        const r = await apiWithRecovery('POST', '/api/import/ai-suppliers', {items: chunk.map(i => ({id: i.id, no: /^RE-/i.test(i.no || '') ? '' : (i.no || ''), name: i.name, unit: i.unit || '', cat: [i.group, i.cat].filter(Boolean).join(' › ')})), suppliers, lines}, note => toast(note));
+        (r.matches || []).forEach(x => {
+          if (!x.sup){ ai.none.add(x.itemId); return; }
+          if (sug[x.itemId] && sug[x.itemId].sure) return;
+          const l = x.line != null ? byLine.get(x.line) : null;
+          sug[x.itemId] = {sup: x.sup, itemNo: l ? l.no : '', price: l ? l.price : null, lineText: l ? l.text : '', date: l ? l.date : '', ai: true, conf: x.confidence, reason: x.reason, unitNote: x.unitNote, sure: false};
+          if (!pick[x.itemId] && x.confidence !== 'lav') pick[x.itemId] = x.sup;
+        });
+        ai.done = Math.min(todo.length, k + chunk.length); draw(m);
+      }
+      ai.ran = true;
+    } catch(e){ ai.err = e.message || 'AI-hjelpen feilet.'; if (e.status === 402) setCreditRetry(() => supMatchModal()); }
+    finally { ai.busy = false; if (document.getElementById('smBody')) draw(m); }
+  };
   const draw = m => {
     const set = SET(); const codes = realSupCodes(set);
-    const list = all.filter(i => !q || (i.name + ' ' + (i.no || '')).toLowerCase().includes(q));
+    const list = all.filter(i => (!q || (i.name + ' ' + (i.no || '')).toLowerCase().includes(q)) && (!onlyOpen || !pick[i.id]));
     const n = Object.values(pick).filter(Boolean).length;
+    const nAi = Object.values(sug).filter(x => x.ai).length;
+    const sugCell = (i, sg) => {
+      if (!sg) return ai.none.has(i.id) ? '<span class="muted">AI: ingen forslag</span>' : '<span class="muted">–</span>';
+      const pill = sg.ai ? `<span class="pill ${CONF[sg.conf]?.[0] || ''}">${CONF[sg.conf]?.[1] || 'AI'}</span>` : `<span class="pill ${sg.sure ? 'p-ok' : 'p-tell'}">${sg.sure ? 'samme varenr' : 'likt navn'}</span>`;
+      return `<span translate="no">${esc(set.suppliers[sg.sup]?.name || sg.sup)}</span> ${pill}`
+        + (sg.lineText ? `<div class="isub" translate="no">${esc(sg.itemNo ? sg.itemNo + ' · ' : '')}${esc(sg.lineText)}${sg.price != null ? ' · ' + kr2(sg.price) : ''}</div>` : (sg.itemNo ? `<div class="isub" translate="no">${esc(sg.itemNo)}</div>` : ''))
+        + (sg.ai && sg.reason ? `<div class="isub">${esc(sg.reason)}</div>` : '')
+        + (sg.unitNote ? `<div class="isub" style="color:var(--red)">${esc(sg.unitNote)}</div>` : '');
+    };
     m.querySelector('#smBody').innerHTML = `
-      <div class="small muted"><span>Disse varene ble importert uten leverandør. Velg leverandør for hver vare.</span> ${Object.keys(sug).length ? `<span>Restoq har foreslått leverandør for</span> ${Object.keys(sug).length} <span>varer ut fra fakturaene dere har registrert.</span>` : '<span>Registrer eller hent fakturaer, så kan Restoq foreslå leverandør automatisk.</span>'}</div>
+      <div class="small muted"><span>Disse varene ble importert uten leverandør. Velg leverandør for hver vare.</span> ${Object.keys(sug).length ? `<span>Restoq har foreslått leverandør for</span> ${Object.keys(sug).length} <span>varer.</span>` : '<span>Registrer eller hent fakturaer, så kan Restoq foreslå leverandør automatisk.</span>'}</div>
       ${codes.length ? '' : '<div class="note warn small"><div>Det finnes ingen leverandører ennå. Legg til en leverandør først.</div></div>'}
-      <div class="row" style="gap:8px"><input type="search" id="smQ" placeholder="Søk vare" value="${esc(q)}" style="flex:1;min-width:160px"><select id="smAllSup" style="width:auto"><option value="">Sett leverandør for viste varer …</option>${codes.map(c => `<option value="${esc(c)}" translate="no">${esc(set.suppliers[c].name)}</option>`).join('')}</select><button class="btn sm" id="smNew">+ Ny leverandør</button></div>
-      <div class="tblwrap" style="max-height:420px"><table><thead><tr><th>Vare</th><th>Forslag fra fakturaer</th><th>Leverandør</th></tr></thead><tbody>${list.map(i => { const sg = sug[i.id]; return `<tr><td><div class="iname">${esc(i.name)}</div><div class="isub">${esc(i.no || '')} · ${esc(i.unit || '')}</div></td><td class="small">${sg ? `<span translate="no">${esc(set.suppliers[sg.sup]?.name || sg.sup)}</span> <span class="pill ${sg.sure ? 'p-ok' : 'p-tell'}">${sg.sure ? 'samme varenr' : 'likt navn'}</span>${sg.itemNo ? `<div class="isub" translate="no">${esc(sg.itemNo)}</div>` : ''}` : '<span class="muted">–</span>'}</td><td><select data-smsup="${esc(i.id)}"><option value="">– velg –</option>${codes.map(c => `<option value="${esc(c)}" translate="no" ${pick[i.id] === c ? 'selected' : ''}>${esc(set.suppliers[c].name)}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table></div>
-      <div class="row between"><span class="small"><b>${n}</b> <span>av</span> ${all.length} <span>varer får leverandør</span></span><div class="row"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="smSave" ${n ? '' : 'disabled'}>Lagre koblinger</button></div></div>`;
+      ${aiOn && codes.length ? `<div class="note small"><div><b>Foreslå med AI.</b> <span>Claude sammenligner varene med fakturalinjene dere har registrert og varene hver leverandør allerede har. Sikre og trolige forslag blir valgt – se over før du lagrer.</span>${(S.invoices || []).length ? '' : ' <span>Det er ingen fakturaer registrert ennå, så forslagene blir svakere. Hent fakturaer fra Tripletex eller last dem opp først.</span>'}${ai.err ? `<div style="color:var(--red)">${esc(ai.err)}</div>` : ''}${ai.ran && !ai.busy ? `<div>${nAi} <span>varer fikk forslag fra AI.</span></div>` : ''}</div><button class="btn sm primary" id="smAi" ${ai.busy ? 'disabled' : ''}>${ai.busy ? `<span class="spin"></span> ${ai.done} / ${ai.total}` : ai.ran ? 'Kjør AI på nytt' : 'Foreslå med AI'}</button></div>` : ''}
+      <div class="row" style="gap:8px"><input type="search" id="smQ" placeholder="Søk vare" value="${esc(q)}" style="flex:1;min-width:160px"><label class="row small" style="gap:6px;flex-wrap:nowrap"><input type="checkbox" id="smOpen" ${onlyOpen ? 'checked' : ''}> <span>Bare uten valgt leverandør</span></label><select id="smAllSup" style="width:auto"><option value="">Sett leverandør for viste varer …</option>${codes.map(c => `<option value="${esc(c)}" translate="no">${esc(set.suppliers[c].name)}</option>`).join('')}</select><button class="btn sm" id="smNew">+ Ny leverandør</button></div>
+      <div class="tblwrap" style="max-height:420px"><table><thead><tr><th>Vare</th><th>Forslag</th><th>Leverandør</th></tr></thead><tbody>${list.map(i => `<tr><td><div class="iname">${esc(i.name)}</div><div class="isub">${esc(/^RE-/i.test(i.no || '') ? '' : (i.no || ''))} · ${esc(i.unit || '')}</div></td><td class="small">${sugCell(i, sug[i.id])}</td><td><select data-smsup="${esc(i.id)}"><option value="">– velg –</option>${codes.map(c => `<option value="${esc(c)}" translate="no" ${pick[i.id] === c ? 'selected' : ''}>${esc(set.suppliers[c].name)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+      <div class="row between"><span class="small"><b>${n}</b> <span>av</span> ${all.length} <span>varer får leverandør</span></span><div class="row"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="smSave" ${n && !ai.busy ? '' : 'disabled'}>Lagre koblinger</button></div></div>`;
     m.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
     const qi = m.querySelector('#smQ'); qi.oninput = () => { q = qi.value.trim().toLowerCase(); const pos = qi.selectionStart; draw(m); const n2 = m.querySelector('#smQ'); n2.focus(); n2.setSelectionRange(pos, pos); };
+    m.querySelector('#smOpen').onchange = e => { onlyOpen = e.target.checked; draw(m); };
+    const ab = m.querySelector('#smAi'); if (ab) ab.onclick = () => runAi(m);
     m.querySelectorAll('[data-smsup]').forEach(sel => sel.onchange = () => { pick[sel.dataset.smsup] = sel.value; draw(m); });
     m.querySelector('#smAllSup').onchange = e => { const c = e.target.value; if (!c) return; list.forEach(i => { pick[i.id] = c; }); draw(m); };
     m.querySelector('#smNew').onclick = () => { closeModal(); supplierEditModal(null, {}, () => supMatchModal()); };
@@ -860,8 +914,8 @@ function supMatchModal(){
       const b = m.querySelector('#smSave'); b.disabled = true;
       try {
         const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov: {}})); cfg.ov = cfg.ov || {}; let k = 0;
-        all.forEach(i => { const c = pick[i.id]; if (!c || !SET().suppliers[c]) return; const o = cfg.ov[i.id] || {...i}; const sg = sug[i.id] && sug[i.id].sup === c ? sug[i.id] : null;
-          cfg.ov[i.id] = {...o, sup: c, ...(sg && sg.itemNo && /^RE-/i.test(o.no || i.no || '') ? {no: String(sg.itemNo).trim()} : {}), ...(sg && sg.price && !(o.price ?? i.price) ? {price: Math.round(sg.price * 100) / 100} : {})}; k++; });
+        all.forEach(i => { const c = pick[i.id]; if (!c || !SET().suppliers[c]) return; const o = cfg.ov[i.id] || {...i}; const sg = sug[i.id] && sug[i.id].sup === c && !sg_bad(sug[i.id]) ? sug[i.id] : null;
+          cfg.ov[i.id] = {...o, sup: c, ...(sg && sg.itemNo && (!(o.no || i.no) || /^RE-/i.test(o.no || i.no || '')) ? {no: String(sg.itemNo).trim()} : {}), ...(sg && sg.price && !(o.price ?? i.price) ? {price: Math.round(sg.price * 100) / 100} : {})}; k++; });
         await saveItemCfg(cfg);
         // Ingen varer igjen uten leverandør: fjern plassholderen
         if (!getItems().some(i => isNoSup(i.sup)) && SET().suppliers[NO_SUP]){ const s2 = JSON.parse(JSON.stringify(SET())); delete s2.suppliers[NO_SUP]; await saveSettings(s2); }
@@ -869,6 +923,8 @@ function supMatchModal(){
       } catch(e){ b.disabled = false; toast(e.message || 'Kunne ikke lagre.'); }
     };
   };
+  /** Varenr og pris fra AI-forslag brukes bare når fakturalinjen er samme vare (ikke ved avvik i størrelse/enhet). */
+  const sg_bad = sg => !!(sg.ai && (sg.unitNote || sg.conf === 'lav'));
   modal(`<h3>Koble varer til leverandør</h3><div id="smBody" class="grid" style="gap:12px"></div>`, m => draw(m));
 }
 /* ---- Import av lagerbeholdning fra Excel (.xlsx/.xlsm), OpenDocument (.ods) eller CSV ---- */
