@@ -405,7 +405,9 @@ const TABS = [
   ['svinn','Avskrivning','<path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/>'],
   ['varer','Varer','<path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/>'],
   ['faktura','Faktura','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.5L18.5 9zM8 13h8v2H8zm0 4h8v2H8z"/>'],
-].filter(t => t[0] !== 'faktura' || MODE_API);
+  // P/L-analyse: tilleggsmodul, bare for kundens administrator (koden lastes fra /app/pl-modul.js)
+  ['pl','P/L','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
+].filter(t => (t[0] !== 'faktura' || MODE_API) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)));
 let view = (location.hash || '#oversikt').slice(1);
 if (!TABS.find(t => t[0] === view) && !['oppsett', 'leverandorer', 'komigang'].includes(view)) view = 'oversikt';
 function go(v){ view = v; if (location.hash !== '#'+v) history.replaceState(null,'','#'+v); $('#main').scrollTop = 0; render(); }
@@ -432,7 +434,7 @@ function render(){
   const nB = C.items.filter(r => r.status === 'bestill').length;
   renderTabs(nB);
   const ae = document.activeElement; const keep = ae && ae.id ? {id:ae.id, s:ae.selectionStart, e:ae.selectionEnd} : null;
-  ({oversikt:vOversikt, bestill:vBestill, mottak:vMottak, telling:vTelling, svinn:vSvinn, varer:vVarer, faktura:vFaktura, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon}[view] || vOversikt)();
+  ({oversikt:vOversikt, bestill:vBestill, mottak:vMottak, telling:vTelling, svinn:vSvinn, varer:vVarer, faktura:vFaktura, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vOversikt)();
   if (keep){ const el = document.getElementById(keep.id); if (el && el !== document.activeElement){ el.focus(); try { if (keep.s != null) el.setSelectionRange(keep.s, keep.e); } catch(e){} } }
 }
 const nInv = () => S.invoices.filter(i => ['kontroll','avvik'].includes(i.status)).length;
