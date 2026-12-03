@@ -166,6 +166,8 @@ CREATE TABLE IF NOT EXISTS feedback_images (
 CREATE INDEX IF NOT EXISTS feedback_images_fb ON feedback_images(feedback_id);
 -- Oversettelser: rettelser gjort på utviklersiden, og tekster som manglet oversettelse da de ble vist
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ui_lang TEXT;
+-- Tilgang: all = hele appen etter rollen, pl = bare resultatregnskapet (P/L), lesetilgang
+ALTER TABLE users ADD COLUMN IF NOT EXISTS access TEXT NOT NULL DEFAULT 'all';
 CREATE TABLE IF NOT EXISTS i18n_overrides (
   lang TEXT NOT NULL,
   source TEXT NOT NULL,
@@ -195,21 +197,6 @@ ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_by TEXT NOT NULL DEFAULT '';
 -- Tilleggsmoduler per kunde, f.eks. {"pl": true} for P/L-analyse (slås på i /admin)
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS modules JSONB NOT NULL DEFAULT '{}';
--- P/L delt med ansatte via e-post: lenke med lesetilgang til resultatregnskapene (ingen innlogging, ingen tilgang til resten av appen)
-CREATE TABLE IF NOT EXISTS pl_shares (
-  id BIGSERIAL PRIMARY KEY,
-  org_id BIGINT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
-  email TEXT NOT NULL,
-  name TEXT NOT NULL DEFAULT '',
-  token_hash TEXT NOT NULL UNIQUE,
-  created_by TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  expires_at TIMESTAMPTZ NOT NULL,
-  revoked_at TIMESTAMPTZ,
-  last_view_at TIMESTAMPTZ,
-  views INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS pl_shares_org_idx ON pl_shares(org_id);
 CREATE TABLE IF NOT EXISTS audit (
   id BIGSERIAL PRIMARY KEY,
   actor TEXT,
