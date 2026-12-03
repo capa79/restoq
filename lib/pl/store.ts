@@ -25,6 +25,8 @@ export type PlDoc = {
   calc: Calc;
   explanation: Explanation | null;
   explainedAt: string | null;
+  /** Språket forklaringen er skrevet på (mangler = norsk) */
+  explanationLang?: string;
   /** Grupper er endret etter at forklaringen ble laget */
   stale: boolean;
   /** about: stien til kommentaren spørsmålet følger opp (f.eks. «items.varekost»), ellers et fritt spørsmål */

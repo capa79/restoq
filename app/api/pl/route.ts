@@ -69,7 +69,7 @@ export async function POST(req: Request) {
   if (invoiceReaderEnabled()) {
     try {
       doc.explanation = await withJob(u.org_id, `Forklaring av resultatregnskap (${statement.lines.length} linjer)`, null, async () => explainStatement(statement, calc, await restoqContext(u.org_id!, statement), lang));
-      doc.explainedAt = new Date().toISOString();
+      doc.explainedAt = new Date().toISOString(); doc.explanationLang = lang;
     } catch (e) {
       explainError = e instanceof AiCreditError ? e.message : e instanceof Error ? e.message : "Forklaringen feilet.";
     }
