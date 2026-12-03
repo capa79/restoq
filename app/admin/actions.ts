@@ -20,10 +20,10 @@ const str = (form: FormData, k: string, max = 200) => String(form.get(k) ?? "").
 const num = (form: FormData, k: string) => Number(form.get(k));
 
 // ---------- kunder ----------
-const ROLE_WORDS: Record<string, "owner" | "staff"> = { administrator: "owner", admin: "owner", leder: "owner", owner: "owner", sjef: "owner", ansatt: "staff", staff: "staff" };
-/** «e-post, navn, rolle» per linje (rolle: administrator/ansatt, standard ansatt). */
+const ROLE_WORDS: Record<string, "owner" | "staff" | "pl"> = { administrator: "owner", admin: "owner", leder: "owner", owner: "owner", sjef: "owner", ansatt: "staff", staff: "staff", pl: "pl", "p/l": "pl", "bare p/l": "pl", "kun p/l": "pl" };
+/** «e-post, navn, rolle» per linje (rolle: administrator/ansatt/P/L – P/L gir bare lesetilgang til resultatregnskapet; standard ansatt). */
 function parseUsers(text: string) {
-  const out: { email: string; name: string; role: "owner" | "staff" }[] = []; const bad: string[] = [];
+  const out: { email: string; name: string; role: "owner" | "staff" | "pl" }[] = []; const bad: string[] = [];
   for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 50)) {
     const parts = line.split(/[,;\t]/).map((x) => x.trim());
     const email = (parts.find((x) => EMAIL_RE.test(x)) ?? "").toLowerCase();
@@ -69,7 +69,7 @@ export async function createOrgAction(form: FormData) {
     go(form, { feil: e instanceof Error ? e.message : "Kunne ikke opprette kunden." });
   }
   for (const u of extra.users.filter((u) => u.email !== email)) {
-    try { const r = await inviteUser({ orgId: id, ...u, by: me.email, orgName: name }); lines.push(r.emailed ? `${u.email} har fått e-post.` : `${u.email}: ${r.tempPassword}`); }
+    try { const r = await inviteUser({ orgId: id, email: u.email, name: u.name, role: u.role === "pl" ? "staff" : u.role, access: u.role === "pl" ? "pl" : "all", by: me.email, orgName: name }); lines.push(r.emailed ? `${u.email} har fått e-post.` : `${u.email}: ${r.tempPassword}`); }
     catch (e) { lines.push(`${u.email}: ${e instanceof Error ? e.message : "feil"}`); }
   }
   const built = await buildBrand({ name, website, logo, useSiteImages: consent });
@@ -214,11 +214,12 @@ export async function addUserAction(form: FormData) {
   const email = str(form, "email").toLowerCase();
   const name = str(form, "name", 80);
   const role = form.get("role") === "owner" ? "owner" : "staff";
+  const access = form.get("role") === "pl" ? "pl" : "all";
   if (!EMAIL_RE.test(email)) go(form, { feil: "Skriv inn en gyldig e-postadresse." });
   const org = (await (await db()).query("SELECT name FROM orgs WHERE id = $1", [orgId])).rows[0];
   if (!org) go(form, { feil: "Velg en kunde." });
   try {
-    const r = await inviteUser({ orgId, email, name, role, by: me.email, orgName: org.name });
+    const r = await inviteUser({ orgId, email, name, role, access, by: me.email, orgName: org.name });
     go(form, { ok: r.emailed ? `${email} er lagt til og har fått e-post.` : `${email} er lagt til. Midlertidig passord: ${r.tempPassword} (gjelder i ${TEMP_PASSWORD_DAYS} dager).` });
   } catch (e) {
     if (e && typeof e === "object" && "digest" in e) throw e; // redirect
@@ -243,9 +244,11 @@ export async function editUserAction(form: FormData) {
   const taken = (await p.query("SELECT 1 FROM users WHERE lower(email) = $1 AND id <> $2", [email, u.id])).rowCount;
   if (taken) go(form, { feil: "E-postadressen er i bruk av en annen bruker." });
   let role = u.role;
+  let access = "all";
   let orgId = u.org_id;
   if (u.role !== "admin") {
     role = form.get("role") === "owner" ? "owner" : "staff";
+    access = form.get("role") === "pl" ? "pl" : "all";
     const o = String(form.get("org") ?? "");
     orgId = /^\d+$/.test(o) ? Number(o) : null;
     if (u.role === "owner" && role !== "owner" && u.org_id) {
@@ -253,7 +256,7 @@ export async function editUserAction(form: FormData) {
       if (n === 0) go(form, { feil: "Kunden må ha minst én administrator. Gjør en annen bruker til administrator først." });
     }
   }
-  await p.query("UPDATE users SET name = $2, email = $3, role = $4, org_id = $5, google_sub = CASE WHEN lower(email) = $3 THEN google_sub ELSE NULL END WHERE id = $1", [u.id, name, email, role, orgId]);
+  await p.query("UPDATE users SET name = $2, email = $3, role = $4, access = $6, org_id = $5, google_sub = CASE WHEN lower(email) = $3 THEN google_sub ELSE NULL END WHERE id = $1", [u.id, name, email, role, orgId, access]);
   await audit(me.email, "endret bruker", email, orgId);
   go(form, { ok: `${email} er lagret.` });
 }

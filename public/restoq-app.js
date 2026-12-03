@@ -1,6 +1,8 @@
 "use strict";
 const BOOT = (() => { try { const el = document.getElementById('boot'); return el ? JSON.parse(el.textContent) : null; } catch(e){ return null; } })();
 const MODE_API = !!BOOT; // restoq.no: data via egen server. Ellers prototype (Claude-artifact eller lokalt).
+/** Bruker med bare lesetilgang til resultatregnskapet (P/L): ser bare P/L-fanen */
+const PL_ONLY = !!(BOOT && BOOT.plOnly);
 const SEED = (() => { try { const el = document.getElementById('seed'); return el ? JSON.parse(el.textContent) : null; } catch(e){ return null; } })() || {items:[], weeks:[], suppliers:[]};
 const BASE_ITEMS = SEED.items;
 /* Anbefalt bestillingsfrekvens per lagertype (dager mellom hver gang varetypen fylles opp) */
@@ -212,6 +214,8 @@ async function apiLoad(first){
   if (!busy) render(); else renderTabs(C ? C.items.filter(r => r.status === 'bestill').length : 0);
 }
 async function connect(){
+  // Bare P/L-tilgang: ingen lagerdata hentes (serveren ville avvist det) – bare P/L-modulen vises
+  if (PL_ONLY){ S.me = {name: BOOT.name, email: BOOT.email, org: BOOT.org}; S.canManage = false; S.features = {}; S.mode = 'shared'; S.ready = true; render(); return; }
   if (MODE_API){
     await apiLoad(true);
     setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - lastLocalWrite > 3000) apiLoad(false); }, 20000);
@@ -407,13 +411,13 @@ const TABS = [
   ['faktura','Faktura','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.5L18.5 9zM8 13h8v2H8zm0 4h8v2H8z"/>'],
   // P/L-analyse: tilleggsmodul, bare for kundens administrator (koden lastes fra /app/pl-modul.js)
   ['pl','P/L','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
-].filter(t => (t[0] !== 'faktura' || MODE_API) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)));
-let view = (location.hash || '#oversikt').slice(1);
+].filter(t => (t[0] !== 'faktura' || MODE_API) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl'));
+let view = PL_ONLY ? 'pl' : (location.hash || '#oversikt').slice(1);
 if (!TABS.find(t => t[0] === view) && !['oppsett', 'leverandorer', 'komigang'].includes(view)) view = 'oversikt';
-function go(v){ view = v; if (location.hash !== '#'+v) history.replaceState(null,'','#'+v); $('#main').scrollTop = 0; render(); }
+function go(v){ if (PL_ONLY) v = 'pl'; view = v; if (location.hash !== '#'+v) history.replaceState(null,'','#'+v); $('#main').scrollTop = 0; render(); }
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('#hHome'); if (!a) return; e.preventDefault(); try { if (typeof closeModal === 'function') closeModal(); if (typeof closeDrawer === 'function') closeDrawer(); } catch(_){} go('oversikt'); });
-window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v && v !== view){ view = v; render(); } });
-$('#btnSettings').onclick = () => go('oppsett');
+window.addEventListener('hashchange', () => { const v = PL_ONLY ? 'pl' : location.hash.slice(1); if (v && v !== view){ view = v; render(); } });
+if ($('#btnSettings')) $('#btnSettings').onclick = () => go('oppsett');
 
 /* ---------- UI-tilstand (ikke lagret delt) ---------- */
 const UI = { sup:'SG', delivery:null, draft:{}, showAll:false, ordSearch:'',
@@ -430,6 +434,7 @@ function render(){
   sync.className = 'sync ' + m[0]; sync.lastElementChild.textContent = m[1] + (S.canWrite ? '' : ' · kun lesing');
   applyBrand();
   if (!S.ready){ $('#view').innerHTML = '<div class="empty">Laster lagerdata …</div>'; renderTabs(0); return; }
+  if (PL_ONLY && !(BOOT && BOOT.pl)){ renderTabs(0); $('#view').innerHTML = '<div class="card"><div class="empty">Resultatregnskapet (P/L) er ikke tilgjengelig for denne kunden akkurat nå. Ta kontakt med administratoren.</div></div>'; return; }
   C = compute();
   const nB = C.items.filter(r => r.status === 'bestill').length;
   renderTabs(nB);
@@ -2139,11 +2144,11 @@ async function loadUsers(){
   try {
     const j = await api('GET', '/api/users');
     box.className = '';
-    box.innerHTML = `<table><thead><tr><th>Navn</th><th>E-post</th><th>Rolle</th><th>Sist innlogget</th><th></th></tr></thead><tbody>${j.users.map(u => `<tr><td><span translate="no">${esc(u.name||'–')}</span>${u.me?' <span class="small muted">(deg)</span>':''}</td><td translate="no">${esc(u.email)}</td><td>${u.me ? (u.role==='owner'?'Administrator':'Ansatt') : `<select data-urole-set="${u.id}" style="width:auto;min-height:36px;padding:4px 8px"><option value="owner" ${u.role==='owner'?'selected':''}>Administrator</option><option value="staff" ${u.role!=='owner'?'selected':''}>Ansatt</option></select>`}${u.must_change_password?' <span class="pill p-tell">invitert</span>':''}</td><td>${u.last_login_at?fmtDL(String(u.last_login_at).slice(0,10)):'–'}</td><td class="n">${u.me?'':`<button class="btn sm" data-upw="${u.id}" data-uemail="${esc(u.email)}">Sett passord</button> <button class="btn sm" data-ureset="${esc(u.email)}" data-uname="${esc(u.name)}" data-urole="${u.role}">Send midlertidig</button> <button class="btn sm danger" data-udel="${u.id}">Fjern</button>`}</td></tr>`).join('')}</tbody></table>`;
+    box.innerHTML = `<table><thead><tr><th>Navn</th><th>E-post</th><th>Rolle</th><th>Sist innlogget</th><th></th></tr></thead><tbody>${j.users.map(u => `<tr><td><span translate="no">${esc(u.name||'–')}</span>${u.me?' <span class="small muted">(deg)</span>':''}</td><td translate="no">${esc(u.email)}</td><td>${u.me ? (u.role==='owner'?'Administrator':'Ansatt') : (r => `<select data-urole-set="${u.id}" style="width:auto;min-height:36px;padding:4px 8px"><option value="owner" ${r==='owner'?'selected':''}>Administrator</option><option value="staff" ${r==='staff'?'selected':''}>Ansatt</option>${BOOT && BOOT.pl || r==='pl' ? `<option value="pl" ${r==='pl'?'selected':''}>Bare P/L</option>` : ''}</select>`)(u.role === 'owner' ? 'owner' : u.access === 'pl' ? 'pl' : 'staff')}${u.must_change_password?' <span class="pill p-tell">invitert</span>':''}</td><td>${u.last_login_at?fmtDL(String(u.last_login_at).slice(0,10)):'–'}</td><td class="n">${u.me?'':`<button class="btn sm" data-upw="${u.id}" data-uemail="${esc(u.email)}">Sett passord</button> <button class="btn sm" data-ureset="${esc(u.email)}" data-uname="${esc(u.name)}" data-urole="${u.role === 'staff' && u.access === 'pl' ? 'pl' : u.role}">Send midlertidig</button> <button class="btn sm danger" data-udel="${u.id}">Fjern</button>`}</td></tr>`).join('')}</tbody></table>`;
     box.querySelectorAll('[data-udel]').forEach(b => b.onclick = () => confirmBox('Fjerne brukeren?', 'Brukeren mister tilgangen med en gang.', 'Fjern', async () => { try { await api('DELETE', '/api/users/' + b.dataset.udel); } catch(e){ toast(e.message || 'Kunne ikke fjerne.'); } loadUsers(); }));
     box.querySelectorAll('[data-ureset]').forEach(b => b.onclick = () => inviteUser({email:b.dataset.ureset, name:b.dataset.uname, role:b.dataset.urole}));
     box.querySelectorAll('[data-upw]').forEach(b => b.onclick = () => setPasswordModal(b.dataset.upw, b.dataset.uemail));
-    box.querySelectorAll('[data-urole-set]').forEach(s => s.onchange = async () => { try { await api('PATCH', '/api/users/' + s.dataset.uroleSet, {role: s.value}); toast(s.value === 'owner' ? 'Brukeren er nå administrator.' : 'Brukeren er nå ansatt.'); } catch(e){ toast(e.message || 'Kunne ikke endre rollen.'); } loadUsers(); });
+    box.querySelectorAll('[data-urole-set]').forEach(s => s.onchange = async () => { try { await api('PATCH', '/api/users/' + s.dataset.uroleSet, {role: s.value}); toast(s.value === 'owner' ? 'Brukeren er nå administrator.' : s.value === 'pl' ? 'Brukeren har nå bare tilgang til P/L.' : 'Brukeren er nå ansatt.'); } catch(e){ toast(e.message || 'Kunne ikke endre rollen.'); } loadUsers(); });
   } catch(e){ box.textContent = 'Kunne ikke hente brukerne.'; }
   const add = $('#uAdd'); if (add) add.onclick = () => inviteUser(null);
 }
@@ -2171,7 +2176,7 @@ function setPasswordModal(id, email){
 function inviteUser(pre){
   modal(`<h3>${pre ? 'Nytt passord' : 'Legg til ansatt'}</h3>
     <div class="grid g2"><label class="f">Navn<input type="text" id="iuName" value="${esc(pre?.name||'')}"></label><label class="f">E-post<input type="text" id="iuEmail" inputmode="email" value="${esc(pre?.email||'')}" ${pre?'readonly':''}></label></div>
-    <label class="f">Rolle<select id="iuRole"><option value="staff" ${pre?.role!=='owner'?'selected':''}>Ansatt – teller, bestiller, varemottak og avskrivning</option><option value="owner" ${pre?.role==='owner'?'selected':''}>Administrator – kan også legge til og fjerne brukere og endre alt i systemet</option></select></label>
+    <label class="f">Rolle<select id="iuRole"><option value="staff" ${pre?.role!=='owner'&&pre?.role!=='pl'?'selected':''}>Ansatt – teller, bestiller, varemottak og avskrivning</option>${BOOT && BOOT.pl ? `<option value="pl" ${pre?.role==='pl'?'selected':''}>Bare P/L – lesetilgang til resultatregnskapet, ingen tilgang til bestilling eller lager</option>` : ''}<option value="owner" ${pre?.role==='owner'?'selected':''}>Administrator – kan også legge til og fjerne brukere og endre alt i systemet</option></select></label>
     <div class="small muted">Brukeren får et midlertidig passord på e-post og velger eget ved første innlogging. Har de Google-konto på samme adresse, kan de også logge inn med Google.</div><div id="iuRes"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Lukk</button><button class="btn primary" id="iuOk">${pre ? 'Lag nytt passord' : 'Legg til'}</button></div>`, m => {
     m.querySelector('#iuOk').onclick = async () => {
