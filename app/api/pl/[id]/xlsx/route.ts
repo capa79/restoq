@@ -22,7 +22,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const doc = await getPl(u.org_id!, id);
   if (!doc) return json({ error: "Fant ikke regnskapet." }, 404);
   const k = new URL(req.url).searchParams.get("k") === "1000" ? 1000 : 1;
-  const st = doc.statement; const calc = computeStatement(st); const rep = buildReport(st, calc);
+  const st = doc.statement; const calc = computeStatement(st); const rep = buildReport(st, calc, doc.stock);
   const brand = await getBrand(u.org_id!);
   const HEAD = hex(brand.head, "141A18"), ACC = hex(brand.accent, "D2372B"), HEADINK = ink(HEAD), ACCINK = ink(ACC);
   const SEC = tint(ACC, 0.18), YTD = tint(ACC, 0.1), TOT = tint(HEAD, 0.1), SUB = "F2F2F0";
@@ -60,7 +60,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const write = (row: ReportRow, opts: { outline?: boolean } = {}) => {
     const x = ws.getRow(r);
     x.getCell(1).value = row.kind === "account" ? `${row.account ? row.account + "  " : ""}${row.label}` : row.label;
-    row.values.forEach((v, i) => { const c = x.getCell(i + 2); c.value = v == null ? null : row.pct ? v / 100 : v; c.numFmt = row.pct ? pctFmt : amtFmt; });
+    row.values.forEach((v, i) => { const c = x.getCell(i + 2); c.value = v == null ? null : row.unit === "days" ? v : row.pct ? v / 100 : v; c.numFmt = row.unit === "days" ? '0.0 "d"' : row.pct ? pctFmt : amtFmt; });
     const style: Record<string, { bg?: string; color?: string; bold?: boolean; italic?: boolean; size?: number; indent?: number }> = {
       section: { bg: SEC, bold: true, size: 10 }, account: { color: "555555", indent: 2 }, subtotal: { bg: SUB, bold: true }, total: { bg: TOT, bold: true },
       result: { bg: HEAD, color: HEADINK, bold: true, size: 11 }, final: { bg: HEAD, color: HEADINK, bold: true, size: 13 }, pct: { color: "666666", italic: true, size: 9, indent: 2 }, share: { color: "666666", italic: true, size: 9, indent: 2 },
@@ -91,7 +91,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   kh.height = 30;
   for (let i = 1; i <= n + 1; i++) { const c = kh.getCell(i); const ytd = i > 1 && rep.cols[i - 2].kind === "ytd"; c.fill = fill(ytd ? ACC : HEAD); c.font = { bold: true, size: 10, color: { argb: "FF" + (ytd ? ACCINK : HEADINK) } }; c.alignment = { horizontal: i === 1 ? "left" : "right", vertical: "middle", wrapText: true }; if (i > 1) c.value = rep.cols[i - 2].label.replace(/ (\d{4})$/, "\n$1"); }
   r++;
-  for (const row of rep.kpis) write({ ...row, kind: row.pct ? "share" : "subtotal" });
+  for (const row of rep.kpis) write({ ...row, kind: row.pct || row.unit ? "share" : "subtotal" });
 
   // Merknader og kontroll
   const notes = [...calc.warnings, ...calc.checks.filter((c) => !c.ok).map((c) => `${c.label} · ${c.period}: i dokumentet ${Math.round(c.printed).toLocaleString("nb-NO")}, sum av linjene ${Math.round(c.computed).toLocaleString("nb-NO")}.`), ...st.notes];

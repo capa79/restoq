@@ -22,7 +22,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const doc = await getPl(u.org_id!, id);
   if (!doc) return new Response("Not found", { status: 404 });
   const sp = new URL(req.url).searchParams;
-  const st = doc.statement; const rep = buildReport(st, computeStatement(st));
+  const st = doc.statement; const rep = buildReport(st, computeStatement(st), doc.stock);
   const k = sp.get("k") === "1" ? 1 : sp.get("k") === "1000" ? 1000 : rep.cols.length > 6 ? 1000 : 1;
   const opt = { kontoer: sp.get("kontoer") === "1", kommentarer: sp.get("kommentarer") !== "0", oppfolging: sp.get("oppfolging") !== "0", skriv: sp.get("skriv") === "1" };
   const brand = await getBrand(u.org_id!);
@@ -31,6 +31,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const company = st.company || u.org_name || "";
   const per = periodText(st);
   const fa = (v: number | null) => { if (v == null) return ""; const x = Math.round(v / k); return x === 0 ? "–" : x < 0 ? `(${nf0.format(-x)})` : nf0.format(x); };
+  const fd = (v: number | null) => (v == null ? "" : `${nf1.format(v)} d`);
   const fp = (v: number | null) => (v == null ? "" : `${v < 0 ? "−" : ""}${nf1.format(Math.abs(v))} %`);
   const cols = rep.cols;
   const small = cols.length > 8;
@@ -40,10 +41,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     if (r.kind === "section") return `<tr class="sec"><td colspan="${cols.length + 1}">${esc(r.label)}</td></tr>`;
     const cls = { account: "acc", subtotal: "sub", total: "tot", result: "res", final: "fin", pct: "pct", share: "pct" }[r.kind];
     const label = r.kind === "account" ? `<span class="ano">${esc(r.account ?? "")}</span> ${esc(r.label)}` : esc(r.label);
-    return `<tr class="${cls}"><td class="l">${label}</td>${r.values.map((v, i) => `<td class="${cols[i].kind === "ytd" ? "ytd" : ""}">${r.pct ? fp(v) : fa(v)}</td>`).join("")}</tr>`;
+    return `<tr class="${cls}"><td class="l">${label}</td>${r.values.map((v, i) => `<td class="${cols[i].kind === "ytd" ? "ytd" : ""}">${r.unit === "days" ? fd(v) : r.pct ? fp(v) : fa(v)}</td>`).join("")}</tr>`;
   };
   const stmt = rep.rows.filter((r) => opt.kontoer || r.kind !== "account").map(row).join("");
-  const kpi = rep.kpis.map((r) => row({ ...r, kind: r.pct ? "share" : "subtotal" })).join("");
+  const kpi = rep.kpis.map((r) => row({ ...r, kind: r.pct || r.unit ? "share" : "subtotal" })).join("");
   const bad = computeStatement(st).checks.filter((c) => !c.ok);
 
   let comments = "";

@@ -5,7 +5,7 @@ import { AiCreditError, invoiceReaderEnabled } from "@/lib/invoice-reader";
 import { withJob } from "@/lib/runtime";
 import { explainStatement } from "@/lib/pl/explain";
 import { correctionsForClaude, keepOnRegenerate } from "@/lib/pl/edits";
-import { getPl, plUser, putPl, restoqContext, withReport } from "@/lib/pl/store";
+import { aiContext, getPl, plUser, putPl, withReport } from "@/lib/pl/store";
 
 export const maxDuration = 600;
 const DAILY_LIMIT = 15;
@@ -25,7 +25,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (used >= DAILY_LIMIT) return json({ error: `Grensen på ${DAILY_LIMIT} nye forklaringer per døgn er nådd.` }, 429);
   const lang = await getUiLang();
   try {
-    doc.explanation = await withJob(u.org_id, `Forklaring av resultatregnskap (${doc.statement.lines.length} linjer)`, null, async () => explainStatement(doc.statement, doc.calc, await restoqContext(u.org_id!, doc.statement), lang, correctionsForClaude(doc.explanation, doc.edits)));
+    doc.explanation = await withJob(u.org_id, `Forklaring av resultatregnskap (${doc.statement.lines.length} linjer)`, null, async () => explainStatement(doc.statement, doc.calc, await aiContext(u.org_id!, doc), lang, correctionsForClaude(doc.explanation, doc.edits)));
   } catch (e) {
     if (e instanceof AiCreditError) return json({ error: e.message, credit: true }, 402);
     return json({ error: e instanceof Error ? e.message : "Forklaringen feilet." }, 502);

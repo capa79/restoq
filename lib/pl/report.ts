@@ -6,6 +6,7 @@
 // Alt regnes ut fra linjene i regnskapet (compute.ts) – ingen AI.
 import { computeStatement, type Line, type PeriodCalc, type Statement } from "./compute";
 import { GROUPS, type GroupId } from "./groups";
+import { stockByPeriod, stockForRange, type Stock, type StockCol } from "./stock";
 
 export type ReportCol = { key: string; label: string; kind: "actual" | "budget" | "total" | "ytd"; pi: number | null };
 export type RowKind = "section" | "account" | "subtotal" | "total" | "result" | "final" | "pct" | "share";
@@ -21,8 +22,10 @@ export type ReportRow = {
   values: (number | null)[];
   /** Verdiene er prosent (0–100), ikke kroner */
   pct?: boolean;
+  /** Verdiene er dager (lagerdager), ikke kroner */
+  unit?: "days";
 };
-export type Report = { cols: ReportCol[]; rows: ReportRow[]; kpis: ReportRow[]; hasYtd: boolean; dineInSplit: boolean };
+export type Report = { cols: ReportCol[]; rows: ReportRow[]; kpis: ReportRow[]; hasYtd: boolean; dineInSplit: boolean; hasStock: boolean };
 
 /** Grupper som utgjør «Andre driftskostnader» i malen: alt i klasse 6–7 unntatt lokaler og av- og nedskrivninger */
 export const OTHER_OPEX: GroupId[] = GROUPS.filter((g) => g.section === "annen_drift" && g.id !== "lokaler").map((g) => g.id);
@@ -40,7 +43,7 @@ function vatClass(name: string): "dine" | "take" | null {
   return null;
 }
 
-export function buildReport(st: Statement, calc = computeStatement(st)): Report {
+export function buildReport(st: Statement, calc = computeStatement(st), stock?: Stock | null): Report {
   // Kolonner: alle perioder med tall, og sum hittil (YTD) når det er flere regnskapsperioder og dokumentet ikke har egen sumkolonne
   const cols: ReportCol[] = st.periods.map((p, i) => ({ key: p.key, label: p.label, kind: p.kind === "prior" ? "actual" : p.kind, pi: i } as ReportCol)).filter((c) => !calc.periods[c.pi!].empty);
   const actual = cols.filter((c) => c.kind === "actual");
@@ -55,6 +58,10 @@ export function buildReport(st: Statement, calc = computeStatement(st)): Report 
     data.push({ c: computeStatement(ytdSt).periods[0], amt: sumLine });
   }
   const v = (f: (d: ColData) => number | null) => data.map(f);
+  // Varelager per kolonne (stock.ts)
+  const sc = stockByPeriod(st, stock);
+  const stockCols: StockCol[] = cols.map((c) => (c.pi != null ? sc[c.pi] : stockForRange(sc, actual.map((a) => a.pi!), st)));
+  const hasStock = !!stock && (!!stock.opening || Object.keys(stock.periods ?? {}).length > 0);
   const g = (id: GroupId) => v((d) => d.c.groups[id]);
   const salg = g("salg");
   const otherOpex = v((d) => OTHER_OPEX.reduce((s, id) => s + d.c.groups[id], 0));
@@ -87,6 +94,18 @@ export function buildReport(st: Statement, calc = computeStatement(st)): Report 
   rows.push(...accounts(["varekost"], "varekost"));
   rows.push({ kind: "subtotal", label: "Sum varekostnad", key: "varekost", values: g("varekost") });
   rows.push(pctRow("Varekostnad i % av salg", "varekost_pst", g("varekost")));
+  if (hasStock) {
+    // Varelager: varekostnaden korrigert for endringen i varelageret (start − slutt)
+    rows.push({ kind: "section", label: "Varelager", section: "lager", values: [] });
+    rows.push({ kind: "subtotal", label: "Varelager ved periodeslutt", values: stockCols.map((s) => s.closing) });
+    rows.push({ kind: "account", label: "Varelager ved periodestart", account: null, values: stockCols.map((s) => s.opening) });
+    rows.push({ kind: "account", label: "Innkjøp (varekostnad uten bokført beholdningsendring)", account: null, values: stockCols.map((s) => s.purchases) });
+    rows.push({ kind: "account", label: "Endring i varelager (start − slutt)", account: null, values: stockCols.map((s) => s.change) });
+    if (stockCols.some((s) => s.booked)) rows.push({ kind: "account", label: "Bokført beholdningsendring i regnskapet", account: null, values: stockCols.map((s) => s.booked) });
+    rows.push({ kind: "subtotal", label: "Varekostnad korrigert for varelager", values: stockCols.map((s) => s.adjusted) });
+    rows.push({ kind: "pct", label: "Korrigert varekostnad i % av salg", values: stockCols.map((s, i) => pctOf(s.adjusted, salg[i])), pct: true });
+    rows.push({ kind: "pct", label: "Lagerdager (varelager ÷ varekostnad per dag)", values: stockCols.map((s) => s.days), unit: "days" });
+  }
   const brutto = v((d) => d.c.totals.bruttofortjeneste);
   rows.push({ kind: "result", label: "Bruttofortjeneste", key: "bruttofortjeneste", values: brutto });
   rows.push(pctRow("Bruttomargin", "bruttofortjeneste", brutto));
@@ -154,8 +173,14 @@ export function buildReport(st: Statement, calc = computeStatement(st)): Report 
     { kind: "subtotal", label: "Driftsresultat, EBIT (kr)", key: "driftsresultat", values: ebit },
     pctRow("EBIT-margin", "drift_pst", ebit),
     { kind: "subtotal", label: "Resultat før skatt (kr)", key: "resultat_for_skatt", values: ebt },
+    // Varelager legges til slutt, så rekkefølgen over er den samme med og uten varelager
+    ...(hasStock ? [
+      { kind: "pct", label: "Varekostnad korrigert for varelager", values: stockCols.map((s, i) => pctOf(s.adjusted, salg[i])), pct: true },
+      { kind: "pct", label: "Lagerdager", values: stockCols.map((s) => s.days), unit: "days" },
+      { kind: "subtotal", label: "Varelager ved periodeslutt (kr)", values: stockCols.map((s) => s.closing) },
+    ] as ReportRow[] : []),
   ];
-  return { cols, rows, kpis, hasYtd, dineInSplit };
+  return { cols, rows, kpis, hasYtd, dineInSplit, hasStock };
 }
 
 const MONTH = /^(januar|februar|mars|april|mai|juni|juli|august|september|oktober|november|desember|january|february|march|may|june|july|october|december)\s+(\d{4})$/i;

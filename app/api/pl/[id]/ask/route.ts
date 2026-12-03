@@ -5,7 +5,7 @@ import { AiCreditError, invoiceReaderEnabled } from "@/lib/invoice-reader";
 import { askStatement } from "@/lib/pl/explain";
 import { applyEdits, commentText, correctionsForClaude, parsePath } from "@/lib/pl/edits";
 import { GROUP_BY_ID, KPIS, TOTALS, type GroupId } from "@/lib/pl/groups";
-import { getPl, plUser, putPl, restoqContext, withReport } from "@/lib/pl/store";
+import { aiContext, getPl, plUser, putPl, withReport } from "@/lib/pl/store";
 
 export const maxDuration = 300;
 const DAILY_LIMIT = 40;
@@ -42,7 +42,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const history = (doc.qa ?? []).filter((x) => (x.about ?? null) === aboutPath);
   let a: string;
   try {
-    a = await askStatement(doc.statement, doc.calc, await restoqContext(u.org_id!, doc.statement), q, history, await getUiLang(), { about, corrections: correctionsForClaude(doc.explanation, doc.edits) });
+    a = await askStatement(doc.statement, doc.calc, await aiContext(u.org_id!, doc), q, history, await getUiLang(), { about, corrections: correctionsForClaude(doc.explanation, doc.edits) });
   } catch (e) {
     if (e instanceof AiCreditError) return json({ error: e.message, credit: true }, 402);
     return json({ error: e instanceof Error ? e.message : "Fikk ikke svar." }, 502);

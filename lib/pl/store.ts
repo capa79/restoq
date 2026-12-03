@@ -11,6 +11,7 @@ import { computeStatement, type Calc, type Statement } from "./compute";
 import type { Explanation } from "./explain";
 import { buildReport } from "./report";
 import { applyEdits, type Edits } from "./edits";
+import { stockByPeriod, type Stock } from "./stock";
 
 export const PL_COL = "pl";
 export const PL_FILE_PREFIX = "pl-";
@@ -30,6 +31,8 @@ export type PlDoc = {
   qa: { q: string; a: string; at: string; by: string; about?: string }[];
   /** Administratorens rettelser av kommentarene (edits.ts) */
   edits?: Edits;
+  /** Varelager per periode (stock.ts) */
+  stock?: Stock;
 };
 
 export async function plEnabled(orgId: number): Promise<boolean> {
@@ -94,7 +97,15 @@ export async function restoqContext(orgId: number, st: Statement) {
 /** Svar til appen: regnskapet med summer regnet ut på nytt (samme kode som nå) og oppstillingen (report.ts). */
 export function withReport(id: string, doc: PlDoc) {
   const calc = computeStatement(doc.statement);
-  return { id, ...doc, calc, report: buildReport(doc.statement, calc), view: applyEdits(doc.explanation, doc.edits) };
+  return { id, ...doc, calc, report: buildReport(doc.statement, calc, doc.stock), view: applyEdits(doc.explanation, doc.edits) };
+}
+
+/** Kontekst til Claude: Restoq-fakturaer og varelageret (start, slutt, korrigert varekostnad og lagerdager per periode) */
+export async function aiContext(orgId: number, doc: Pick<PlDoc, "statement" | "stock">) {
+  const restoq = await restoqContext(orgId, doc.statement);
+  if (!doc.stock) return restoq;
+  const sc = stockByPeriod(doc.statement, doc.stock);
+  return { ...restoq, varelager: { note: "Varelagerets verdi ved periodeslutt (fra lagerliste, varetelling i Restoq eller skrevet inn). Korrigert varekostnad = innkjøp + varelager ved start − varelager ved slutt.", perPeriod: doc.statement.periods.map((p, i) => ({ period: p.label, ...sc[i], source: doc.stock!.periods[p.key]?.source ?? null, date: doc.stock!.periods[p.key]?.date ?? null })), opening: doc.stock.opening ? { value: doc.stock.opening.value, date: doc.stock.opening.date } : null } };
 }
 
 export function recalc(doc: PlDoc): PlDoc {

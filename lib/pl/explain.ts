@@ -59,6 +59,7 @@ const RULES = [
   "- Ikke oppgi bransjesnitt, «normale nivåer» eller markedstall som fakta – du har ikke tilgang til slik statistikk. Sammenlign heller periodene med hverandre og med budsjett hvis det finnes.",
   "- Når regelverk nevnes (arbeidsgiveravgift, feriepenger, merverdiavgift, avskrivninger), hold deg til det du er sikker på og som gjelder i Norge, og anbefal å sjekke med regnskapsfører når noe avhenger av forhold du ikke kjenner.",
   "- Varekostnad per måned er bare riktig når varebeholdningen er telt og ført (beholdningsendring, ofte konto 4990). Mangler den, si at varekostnaden kan være misvisende.",
+  "- Hvis restoq.varelager finnes, er varelageret ved start og slutt av periodene lagt inn (fra lagerliste, varetelling i Restoq eller skrevet inn). Bruk den korrigerte varekostnaden (innkjøp + start − slutt) og lagerdagene derfra, og si fra hvis bokført beholdningsendring avviker mye fra endringen i varelageret.",
   "- Restoq-data (registrerte leverandørfakturaer) kan sammenlignes med varekostnaden, men fakturaer i Restoq er ikke nødvendigvis alle innkjøp og ikke periodisert.",
   "- adminCorrections er rettelser restaurantens administrator har gjort i kommentarene. De bygger på kunnskap om driften du ikke har – legg dem til grunn og ikke motsi dem uten å vise til konkrete tall.",
   "- Kontrollsummer som ikke stemmer, betyr at linjene kan være lest feil. Si fra i dataQuality og vær forsiktig med konklusjoner.",
