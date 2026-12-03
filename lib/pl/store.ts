@@ -9,6 +9,9 @@ import { db } from "../db";
 import type { CurrentUser } from "../session";
 import { computeStatement, type Calc, type Statement } from "./compute";
 import type { Explanation } from "./explain";
+import { buildReport } from "./report";
+import { applyEdits, type Edits } from "./edits";
+import { stockByPeriod, type Stock } from "./stock";
 
 export const PL_COL = "pl";
 export const PL_FILE_PREFIX = "pl-";
@@ -24,7 +27,12 @@ export type PlDoc = {
   explainedAt: string | null;
   /** Grupper er endret etter at forklaringen ble laget */
   stale: boolean;
-  qa: { q: string; a: string; at: string; by: string }[];
+  /** about: stien til kommentaren spørsmålet følger opp (f.eks. «items.varekost»), ellers et fritt spørsmål */
+  qa: { q: string; a: string; at: string; by: string; about?: string }[];
+  /** Administratorens rettelser av kommentarene (edits.ts) */
+  edits?: Edits;
+  /** Varelager per periode (stock.ts) */
+  stock?: Stock;
 };
 
 export async function plEnabled(orgId: number): Promise<boolean> {
@@ -69,7 +77,7 @@ export async function putPl(orgId: number, id: string, doc: PlDoc, userId: numbe
 
 export async function listPl(orgId: number) {
   const { rows } = await (await db()).query("SELECT id, data FROM docs WHERE org_id = $1 AND col = $2 ORDER BY updated_at DESC", [orgId, PL_COL]);
-  return rows.map((r) => ({ id: r.id as string, ...(r.data as PlDoc) }));
+  return rows.map((r) => withReport(r.id as string, r.data as PlDoc));
 }
 
 /** Restoq-tall for samme perioder, så varekostnaden kan sammenlignes med registrerte leverandørfakturaer. */
@@ -84,6 +92,20 @@ export async function restoqContext(orgId: number, st: Statement) {
     return { period: p.label, invoices: inP.length, invoicesExVat: Math.round(withEx.reduce((s, i) => s + (i.amountExVat ?? 0), 0)), invoicesWithoutExVatAmount: inP.length - withEx.length };
   });
   return { note: "Leverandørfakturaer registrert i Restoq (alle leverandører, beløp eks. mva, etter fakturadato).", perPeriod };
+}
+
+/** Svar til appen: regnskapet med summer regnet ut på nytt (samme kode som nå) og oppstillingen (report.ts). */
+export function withReport(id: string, doc: PlDoc) {
+  const calc = computeStatement(doc.statement);
+  return { id, ...doc, calc, report: buildReport(doc.statement, calc, doc.stock), view: applyEdits(doc.explanation, doc.edits) };
+}
+
+/** Kontekst til Claude: Restoq-fakturaer og varelageret (start, slutt, korrigert varekostnad og lagerdager per periode) */
+export async function aiContext(orgId: number, doc: Pick<PlDoc, "statement" | "stock">) {
+  const restoq = await restoqContext(orgId, doc.statement);
+  if (!doc.stock) return restoq;
+  const sc = stockByPeriod(doc.statement, doc.stock);
+  return { ...restoq, varelager: { note: "Varelagerets verdi ved periodeslutt (fra lagerliste, varetelling i Restoq eller skrevet inn). Korrigert varekostnad = innkjøp + varelager ved start − varelager ved slutt.", perPeriod: doc.statement.periods.map((p, i) => ({ period: p.label, ...sc[i], source: doc.stock!.periods[p.key]?.source ?? null, date: doc.stock!.periods[p.key]?.date ?? null })), opening: doc.stock.opening ? { value: doc.stock.opening.value, date: doc.stock.opening.date } : null } };
 }
 
 export function recalc(doc: PlDoc): PlDoc {

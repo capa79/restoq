@@ -88,7 +88,7 @@ export function groupForAccount(account: string | null | undefined): GroupId | n
 /** Summer og nøkkeltall i oppstillingen. Forklaringen viser formelen, så det er tydelig hva som ligger bak tallet. */
 export const TOTALS = {
   driftsinntekter: { name: "Sum driftsinntekter", formula: "Salgsinntekter + andre driftsinntekter" },
-  bruttofortjeneste: { name: "Bruttofortjeneste", formula: "Sum driftsinntekter − varekostnad" },
+  bruttofortjeneste: { name: "Bruttofortjeneste", formula: "Salgsinntekter − varekostnad (andre driftsinntekter holdes utenfor)" },
   annen_drift: { name: "Sum andre driftskostnader", formula: "Kontogruppe 61–79 (alt i klasse 6 og 7 unntatt av- og nedskrivninger)" },
   driftskostnader: { name: "Sum driftskostnader", formula: "Varekostnad + lønnskostnader + andre driftskostnader + av- og nedskrivninger" },
   ebitda: { name: "Resultat før avskrivninger (EBITDA)", formula: "Driftsresultat + av- og nedskrivninger" },

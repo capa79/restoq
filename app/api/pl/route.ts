@@ -8,7 +8,7 @@ import { computeStatement, type Statement } from "@/lib/pl/compute";
 import { GROUPS, KPIS, TOTALS } from "@/lib/pl/groups";
 import { explainStatement } from "@/lib/pl/explain";
 import { extractStatement, PL_MAX_FILE, PL_MIME, plFileKind, type PlFileKind } from "@/lib/pl/extract";
-import { listPl, newPlId, plUser, putPl, restoqContext, savePlFile, type PlDoc } from "@/lib/pl/store";
+import { listPl, newPlId, plUser, putPl, restoqContext, savePlFile, withReport, type PlDoc } from "@/lib/pl/store";
 import { statementFromTripletex } from "@/lib/pl/tripletex";
 
 export const maxDuration = 600;
@@ -77,5 +77,5 @@ export async function POST(req: Request) {
   const id = newPlId();
   await putPl(u.org_id!, id, doc, u.id);
   await audit(u.email, ACTION, `${name} · ${statement.periods.length} perioder · ${statement.lines.length} linjer`, u.org_id);
-  return json({ id, ...doc, explainError });
+  return json({ ...withReport(id, doc), explainError });
 }
