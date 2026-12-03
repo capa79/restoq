@@ -52,7 +52,7 @@ export function computeStatement(st: Statement): Calc {
     const resultat_for_skatt = driftsresultat + netto_finans;
     const totals: Record<TotalId, number> = {
       driftsinntekter: r2(driftsinntekter),
-      bruttofortjeneste: r2(driftsinntekter - groups.varekost),
+      bruttofortjeneste: r2(groups.salg - groups.varekost),
       annen_drift: r2(annen_drift),
       driftskostnader: r2(driftskostnader),
       ebitda: r2(driftsresultat + groups.avskrivning),

@@ -4,7 +4,7 @@ import { getUiLang } from "@/lib/i18n";
 import { AiCreditError, invoiceReaderEnabled } from "@/lib/invoice-reader";
 import { withJob } from "@/lib/runtime";
 import { explainStatement } from "@/lib/pl/explain";
-import { getPl, plUser, putPl, restoqContext } from "@/lib/pl/store";
+import { getPl, plUser, putPl, restoqContext, withReport } from "@/lib/pl/store";
 
 export const maxDuration = 600;
 const DAILY_LIMIT = 15;
@@ -32,5 +32,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   doc.explainedAt = new Date().toISOString(); doc.stale = false;
   await putPl(u.org_id!, id, doc, u.id);
   await audit(u.email, ACTION, doc.name, u.org_id);
-  return json({ id, ...doc });
+  return json(withReport(id, doc));
 }

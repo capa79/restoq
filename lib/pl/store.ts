@@ -9,6 +9,7 @@ import { db } from "../db";
 import type { CurrentUser } from "../session";
 import { computeStatement, type Calc, type Statement } from "./compute";
 import type { Explanation } from "./explain";
+import { buildReport } from "./report";
 
 export const PL_COL = "pl";
 export const PL_FILE_PREFIX = "pl-";
@@ -69,7 +70,7 @@ export async function putPl(orgId: number, id: string, doc: PlDoc, userId: numbe
 
 export async function listPl(orgId: number) {
   const { rows } = await (await db()).query("SELECT id, data FROM docs WHERE org_id = $1 AND col = $2 ORDER BY updated_at DESC", [orgId, PL_COL]);
-  return rows.map((r) => ({ id: r.id as string, ...(r.data as PlDoc) }));
+  return rows.map((r) => withReport(r.id as string, r.data as PlDoc));
 }
 
 /** Restoq-tall for samme perioder, så varekostnaden kan sammenlignes med registrerte leverandørfakturaer. */
@@ -84,6 +85,12 @@ export async function restoqContext(orgId: number, st: Statement) {
     return { period: p.label, invoices: inP.length, invoicesExVat: Math.round(withEx.reduce((s, i) => s + (i.amountExVat ?? 0), 0)), invoicesWithoutExVatAmount: inP.length - withEx.length };
   });
   return { note: "Leverandørfakturaer registrert i Restoq (alle leverandører, beløp eks. mva, etter fakturadato).", perPeriod };
+}
+
+/** Svar til appen: regnskapet med summer regnet ut på nytt (samme kode som nå) og oppstillingen (report.ts). */
+export function withReport(id: string, doc: PlDoc) {
+  const calc = computeStatement(doc.statement);
+  return { id, ...doc, calc, report: buildReport(doc.statement, calc) };
 }
 
 export function recalc(doc: PlDoc): PlDoc {

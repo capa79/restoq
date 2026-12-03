@@ -3,7 +3,7 @@ import { audit, db } from "@/lib/db";
 import { getUiLang } from "@/lib/i18n";
 import { AiCreditError, invoiceReaderEnabled } from "@/lib/invoice-reader";
 import { askStatement } from "@/lib/pl/explain";
-import { getPl, plUser, putPl, restoqContext } from "@/lib/pl/store";
+import { getPl, plUser, putPl, restoqContext, withReport } from "@/lib/pl/store";
 
 export const maxDuration = 300;
 const DAILY_LIMIT = 40;
@@ -34,5 +34,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   doc.qa = [...(doc.qa ?? []), { q, a, at: new Date().toISOString(), by: u.email }].slice(-20);
   await putPl(u.org_id!, id, doc, u.id);
   await audit(u.email, ACTION, q.slice(0, 120), u.org_id);
-  return json({ id, ...doc });
+  return json(withReport(id, doc));
 }
