@@ -32,7 +32,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   }
   // Rettelser av faste nøkler og egne tillegg følger med; rettelser av nummererte AI-punkter gjelder ikke den nye teksten
   doc.edits = keepOnRegenerate(doc.edits);
-  doc.explainedAt = new Date().toISOString(); doc.stale = false;
+  doc.explainedAt = new Date().toISOString(); doc.stale = false; doc.explanationLang = lang;
   await putPl(u.org_id!, id, doc, u.id);
   await audit(u.email, ACTION, doc.name, u.org_id);
   return json(withReport(id, doc));
