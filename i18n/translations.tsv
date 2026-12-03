@@ -2064,3 +2064,10 @@ Lagerdager (varelager ÷ varekostnad per dag)	Days of inventory (inventory ÷ CO
 Lagerdager	Days of inventory	Lagerreichweite (Tage)	Dni zapasu	Días de inventario
 Varelager ved periodeslutt (kr)	Inventory at end of period (NOK)	Bestand am Periodenende (NOK)	Zapasy na koniec okresu (NOK)	Inventario al final del periodo (NOK)
 Tallene er endret etter at forklaringen ble laget (kontoer flyttet eller varelager lagt inn). Tallene er oppdatert, men teksten kan være utdatert.	The figures have changed since the explanation was created (accounts moved or inventory entered). The figures are updated, but the text may be out of date.	Die Zahlen haben sich seit der Erklärung geändert (Konten verschoben oder Bestand erfasst). Die Zahlen sind aktualisiert, der Text kann veraltet sein.	Liczby zmieniły się od utworzenia wyjaśnienia (przeniesiono konta lub wprowadzono zapasy). Liczby są aktualne, ale tekst może być nieaktualny.	Las cifras han cambiado desde que se creó la explicación (cuentas movidas o inventario introducido). Están actualizadas, pero el texto puede estar desfasado.
+{0} funn	{0} findings	{0} Befunde	{0} ustaleń	{0} hallazgos
+lav	low	niedrig	niski	bajo
+middels	medium	mittel	średni	medio
+høy	high	hoch	wysoki	alto
+Oversetter revisjonen …	Translating the audit …	Prüfung wird übersetzt …	Tłumaczenie audytu …	Traduciendo la auditoría …
+Revisjonen vises på originalspråket.	The audit is shown in its original language.	Die Prüfung wird in der Originalsprache angezeigt.	Audyt jest wyświetlany w języku oryginalnym.	La auditoría se muestra en su idioma original.
+Prøv igjen	Try again	Erneut versuchen	Spróbuj ponownie	Intentar de nuevo

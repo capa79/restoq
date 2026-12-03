@@ -778,6 +778,18 @@ function auditCardHtml(where){
     <div class="row"><button class="btn primary" data-audit-run ${rd.ok && S.features?.readInvoice && !AUDIT_BUSY ? '' : 'disabled'}>${AUDIT_BUSY ? '<span class="spin"></span> Revisjonen kjører …' : last ? 'Kjør ny revisjon' : 'Kjør revisjon'}</button>${last ? '<button class="btn" data-go="revisjon">Se siste revisjon</button>' : ''}</div></div>`;
 }
 var AUDIT_BUSY = false;
+/** Språket i grensesnittet (satt på <html lang>). */
+const UI_LANG = () => (document.documentElement.getAttribute('lang') || 'nb').slice(0, 2).replace('no', 'nb');
+/** Oversettelser av revisjoner som pågår eller feilet, per revisjon + språk. */
+var AUDIT_TR = {};
+async function translateAudit(a, lang){
+  const k = a.id + lang; AUDIT_TR[k] = {busy: true};
+  try {
+    const r = await api('POST', '/api/audit/translate', {id: a.id, lang});
+    a.tr = {...(a.tr || {}), [lang]: r.report}; delete AUDIT_TR[k];
+  } catch(e){ AUDIT_TR[k] = {busy: false, err: e.message || 'Oversettelsen feilet.'}; }
+  render();
+}
 async function runAudit(){
   if (AUDIT_BUSY) return;
   const rd = auditReady(); if (!rd.ok){ toast('Revisjonen trenger mer data: ' + rd.miss.join(', ') + '.'); return; }
@@ -799,24 +811,30 @@ function vRevisjon(){
   let h = `<div class="row between"><div><h2>Revisjon av leverandører og priser</h2><div class="muted">Forslag fra Claude basert på deres egne tall. Besparelser er anslag – sjekk med leverandøren før dere endrer avtaler.</div></div>
     <div class="row">${S.canManage ? `<button class="btn primary" data-audit-run ${AUDIT_BUSY || !auditReady().ok ? 'disabled' : ''}>${AUDIT_BUSY ? '<span class="spin"></span> Kjører …' : 'Kjør ny revisjon'}</button>` : ''}<button class="btn" data-go="leverandorer">Leverandører</button></div></div>`;
   if (!a){ h += `<div class="card"><div class="empty">Ingen revisjon er kjørt ennå.</div></div>` + auditCardHtml('revisjon'); $('#view').innerHTML = h; return; }
-  const R = a.report || {}; const done = a.done || {};
+  // Revisjonen er skrevet på språket den ble kjørt på; på et annet språk vises en oversettelse (lages én gang og lagres)
+  const L = UI_LANG(); const srcLang = a.lang || 'nb'; const trd = L !== srcLang ? a.tr?.[L] : null;
+  if (L !== srcLang && !trd && !AUDIT_TR[a.id + L]) translateAudit(a, L);
+  const trState = L !== srcLang && !trd ? AUDIT_TR[a.id + L] : null;
+  const R = trd || a.report || {}; const done = a.done || {};
   const F = (R.findings || []);
   if (list.length > 1) h += `<label class="f" style="max-width:320px">Revisjon<select id="audSel">${list.map(x => `<option value="${esc(x.id)}" ${x.id === a.id ? 'selected' : ''}>${fmtDL(String(x.at).slice(0, 10))} · ${(x.report?.findings || []).length} funn</option>`).join('')}</select></label>`;
-  h += `<div class="grid g3"><div class="card"><div class="small muted">Anslått besparelse per måned</div><div style="font-size:26px;font-weight:700">${R.savings ? `${kr(R.savings.monthlyLow)} – ${kr(R.savings.monthlyHigh)}` : '–'}</div><div class="small muted">${esc(R.savings?.basis || '')}</div></div>
+  h += `<div class="grid g3"><div class="card"><div class="small muted">Anslått besparelse per måned</div><div style="font-size:26px;font-weight:700">${R.savings ? `${kr(R.savings.monthlyLow)} – ${kr(R.savings.monthlyHigh)}` : '–'}</div><div class="small muted" translate="no">${esc(R.savings?.basis || '')}</div></div>
     <div class="card"><div class="small muted">Tiltak gjort</div><div style="font-size:26px;font-weight:700">${Object.keys(done).filter(k => F.some(f => f.id === k)).length} / ${F.length}</div></div>
     <div class="card"><div class="small muted">Grunnlag</div><div class="small">${a.period ? `${fmtDL(a.period.from)} – ${fmtDL(a.period.to)}` : ''}<br>${a.counts?.suppliers ?? '–'} <span>leverandører</span>, ${a.counts?.items ?? '–'} <span>varer</span><br><span class="muted">${esc(a.by || '')} · ${fmtDL(String(a.at).slice(0, 10))}</span></div></div></div>`;
-  h += `<div class="card"><h3>Oppsummering</h3><p style="margin:0">${esc(R.summary || '')}</p></div>`;
+  if (trState) h += `<div class="note small">${trState.busy ? '<span class="spin"></span> <span>Oversetter revisjonen …</span>' : `<div><span>Revisjonen vises på originalspråket.</span> <span style="color:var(--red)">${esc(trState.err || '')}</span></div><button class="btn sm" id="audTr">Prøv igjen</button>`}</div>`;
+  h += `<div class="card"><h3>Oppsummering</h3><p style="margin:0" translate="no">${esc(R.summary || '')}</p></div>`;
   h += `<div class="card grid" style="gap:10px"><h3>Tiltak</h3>${F.map(f => `<div class="wzinv ${done[f.id] ? 'off' : ''}" style="display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start">
       <input type="checkbox" data-auddone="${esc(f.id)}" ${done[f.id] ? 'checked' : ''} ${S.canManage ? '' : 'disabled'} style="width:20px;height:20px;margin-top:3px" aria-label="Gjort">
-      <div><div class="row between" style="align-items:flex-start"><b>${esc(f.title)}</b><span class="row" style="gap:6px;flex-wrap:wrap"><span class="pill">${esc(AREA_LABEL[f.area] || f.area)}</span>${f.savingMonthly ? `<span class="pill p-ok">${kr(f.savingMonthly)} <span>per mnd</span></span>` : ''}</span></div>
-      <div class="small"><span translate="no">${esc(supName(f.supplier))}</span> · <span>innsats</span> ${esc(f.effort)} · <span>sikkerhet</span> ${esc(f.confidence)}</div>
-      <div style="margin-top:4px">${esc(f.detail)}</div><div style="margin-top:4px"><b>Gjør:</b> ${esc(f.action)}</div><div class="small muted" style="margin-top:4px">${esc(f.evidence || '')}</div>${done[f.id] ? `<div class="small muted"><span>Gjort</span> ${fmtDL(String(done[f.id]).slice(0, 10))}</div>` : ''}</div></div>`).join('') || '<div class="empty">Ingen funn.</div>'}</div>`;
-  if ((R.schedule || []).length) h += `<div class="card flush"><div style="padding:14px 16px 0"><h3>Leveringsrytme</h3><div class="small muted">Endre under Leverandører hvis dere vil følge forslaget.</div></div><div class="tblwrap"><table><thead><tr><th>Leverandør</th><th>Nå</th><th>Forslag</th><th>Hvorfor</th></tr></thead><tbody>${R.schedule.map(x => `<tr><td translate="no"><b>${esc(supName(x.supplier))}</b></td><td class="small">${esc(x.current)}</td><td class="small"><b>${esc(x.suggested)}</b></td><td class="small">${esc(x.reason)}</td></tr>`).join('')}</tbody></table></div></div>`;
-  if ((R.priceChecks || []).length) h += `<div class="card flush"><div style="padding:14px 16px 0"><h3>Samme vare billigere et annet sted</h3></div><div class="tblwrap"><table><thead><tr><th>Vare</th><th class="n">Pris nå</th><th>Alternativ</th><th class="n">Pris</th><th class="n">Per mnd</th></tr></thead><tbody>${R.priceChecks.map(x => `<tr><td><div class="iname" translate="no">${esc(x.item)}</div><div class="isub" translate="no">${esc(supName(x.supplier))}</div>${x.comparable ? '' : '<div class="isub" style="color:var(--red)">Ikke helt sammenlignbar – sjekk størrelse</div>'}${x.note ? `<div class="isub">${esc(x.note)}</div>` : ''}</td><td class="n">${kr2(x.price)}</td><td><div class="small" translate="no">${esc(x.altItem)}</div><div class="isub" translate="no">${esc(supName(x.altSupplier))}</div></td><td class="n">${kr2(x.altPrice)}</td><td class="n">${x.savingMonthly ? kr(x.savingMonthly) : '–'}</td></tr>`).join('')}</tbody></table></div></div>`;
-  if ((R.dataGaps || []).length) h += `<div class="card"><h3>Data som ville gjort revisjonen bedre</h3><ul class="wtips">${R.dataGaps.map(g => `<li>${esc(g)}</li>`).join('')}</ul></div>`;
+      <div><div class="row between" style="align-items:flex-start"><b translate="no">${esc(f.title)}</b><span class="row" style="gap:6px;flex-wrap:wrap"><span class="pill">${esc(AREA_LABEL[f.area] || f.area)}</span>${f.savingMonthly ? `<span class="pill p-ok">${kr(f.savingMonthly)} <span>per mnd</span></span>` : ''}</span></div>
+      <div class="small"><span translate="no">${esc(supName(f.supplier))}</span> · <span>innsats</span> <span>${esc(f.effort)}</span> · <span>sikkerhet</span> <span>${esc(f.confidence)}</span></div>
+      <div style="margin-top:4px" translate="no">${esc(f.detail)}</div><div style="margin-top:4px"><b>Gjør:</b> <span translate="no">${esc(f.action)}</span></div><div class="small muted" style="margin-top:4px" translate="no">${esc(f.evidence || '')}</div>${done[f.id] ? `<div class="small muted"><span>Gjort</span> ${fmtDL(String(done[f.id]).slice(0, 10))}</div>` : ''}</div></div>`).join('') || '<div class="empty">Ingen funn.</div>'}</div>`;
+  if ((R.schedule || []).length) h += `<div class="card flush"><div style="padding:14px 16px 0"><h3>Leveringsrytme</h3><div class="small muted">Endre under Leverandører hvis dere vil følge forslaget.</div></div><div class="tblwrap"><table><thead><tr><th>Leverandør</th><th>Nå</th><th>Forslag</th><th>Hvorfor</th></tr></thead><tbody>${R.schedule.map(x => `<tr><td translate="no"><b>${esc(supName(x.supplier))}</b></td><td class="small" translate="no">${esc(x.current)}</td><td class="small" translate="no"><b>${esc(x.suggested)}</b></td><td class="small" translate="no">${esc(x.reason)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  if ((R.priceChecks || []).length) h += `<div class="card flush"><div style="padding:14px 16px 0"><h3>Samme vare billigere et annet sted</h3></div><div class="tblwrap"><table><thead><tr><th>Vare</th><th class="n">Pris nå</th><th>Alternativ</th><th class="n">Pris</th><th class="n">Per mnd</th></tr></thead><tbody>${R.priceChecks.map(x => `<tr><td><div class="iname" translate="no">${esc(x.item)}</div><div class="isub" translate="no">${esc(supName(x.supplier))}</div>${x.comparable ? '' : '<div class="isub" style="color:var(--red)">Ikke helt sammenlignbar – sjekk størrelse</div>'}${x.note ? `<div class="isub" translate="no">${esc(x.note)}</div>` : ''}</td><td class="n">${kr2(x.price)}</td><td><div class="small" translate="no">${esc(x.altItem)}</div><div class="isub" translate="no">${esc(supName(x.altSupplier))}</div></td><td class="n">${kr2(x.altPrice)}</td><td class="n">${x.savingMonthly ? kr(x.savingMonthly) : '–'}</td></tr>`).join('')}</tbody></table></div></div>`;
+  if ((R.dataGaps || []).length) h += `<div class="card"><h3>Data som ville gjort revisjonen bedre</h3><ul class="wtips">${R.dataGaps.map(g => `<li translate="no">${esc(g)}</li>`).join('')}</ul></div>`;
   if (S.canManage) h += `<div class="row" style="justify-content:flex-end"><button class="btn sm danger" id="audDel">Slett denne revisjonen</button></div>`;
   $('#view').innerHTML = h;
   const sel = $('#audSel'); if (sel) sel.onchange = () => { UI.auditId = sel.value; render(); };
+  const trb = $('#audTr'); if (trb) trb.onclick = () => { delete AUDIT_TR[a.id + L]; render(); };
   document.querySelectorAll('[data-auddone]').forEach(cb => cb.onchange = async () => { const d = {...(a.done || {})}; if (cb.checked) d[cb.dataset.auddone] = new Date().toISOString(); else delete d[cb.dataset.auddone]; const {id, ...doc} = a; try { await store.put('audits', id, {...doc, done: d}); } catch(e){} });
   const del = $('#audDel'); if (del) del.onclick = () => confirmBox('Slette revisjonen?', 'Rapporten og avkryssingene slettes.', 'Slett', async () => { await store.del('audits', a.id); UI.auditId = null; render(); });
 }

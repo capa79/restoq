@@ -1,6 +1,7 @@
 import { apiUser, canManage, json } from "@/lib/api-auth";
 import { audit, db } from "@/lib/db";
 import { aiSupplierAudit } from "@/lib/ai-supplier-audit";
+import { getUiLang } from "@/lib/i18n";
 import { AiCreditError, invoiceReaderEnabled } from "@/lib/invoice-reader";
 import { withJob } from "@/lib/runtime";
 
@@ -22,9 +23,10 @@ export async function POST(req: Request) {
   const used = Number((await p.query("SELECT count(*)::int AS n FROM audit WHERE org_id = $1 AND action = 'kjørte leverandørrevisjon' AND created_at > now() - interval '24 hours'", [u.org_id])).rows[0].n);
   if (used >= DAILY_LIMIT) return json({ error: `Grensen på ${DAILY_LIMIT} revisjoner per døgn er nådd.` }, 429);
   try {
-    const report = await withJob(u.org_id, `Leverandørrevisjon (${data.suppliers.length} leverandører, ${data.items.length} varer)`, raw.length, () => aiSupplierAudit(data));
+    const lang = await getUiLang(); // rapporten skrives på språket brukeren har valgt
+    const report = await withJob(u.org_id, `Leverandørrevisjon (${data.suppliers.length} leverandører, ${data.items.length} varer)`, raw.length, () => aiSupplierAudit(data, lang));
     const id = "a" + Date.now().toString(36);
-    const doc = { at: new Date().toISOString(), by: u.email, period: data.period ?? null, counts: { suppliers: data.suppliers.length, items: data.items.length }, report, done: {} };
+    const doc = { at: new Date().toISOString(), by: u.email, lang, period: data.period ?? null, counts: { suppliers: data.suppliers.length, items: data.items.length }, report, done: {} };
     await p.query("INSERT INTO docs (org_id, col, id, data, updated_by) VALUES ($1, 'audits', $2, $3, $4)", [u.org_id, id, JSON.stringify(doc), u.id]);
     await audit(u.email, "kjørte leverandørrevisjon", `${report.findings.length} funn`, u.org_id);
     return json({ id, ...doc });
