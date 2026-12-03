@@ -751,14 +751,10 @@ Alt	All	Alle	Wszystko	Todo
 Ingen avskrivninger i perioden.	No write-offs in the period.	Keine Abschreibungen im Zeitraum.	Brak odpisów w tym okresie.	No hay bajas en el periodo.
 Ingen avskrivninger registrert ennå.	No write-offs logged yet.	Noch keine Abschreibungen erfasst.	Nie zarejestrowano jeszcze odpisów.	Aún no hay bajas registradas.
 Brekkasje	Breakage	Bruch	Stłuczka	Rotura
-Utgått på dato	Past expiry date	Abgelaufen	Po terminie	Caducado
 Bedervet / feil oppbevaring	Spoiled / wrong storage	Verdorben / falsche Lagerung	Zepsute / złe przechowywanie	Estropeado / mal almacenado
-Feil i produksjon	Production error	Fehler in der Produktion	Błąd w produkcji	Error de producción
 Overproduksjon	Overproduction	Überproduktion	Nadprodukcja	Sobreproducción
 Returnert av gjest	Returned by guest	Vom Gast zurückgegeben	Zwrócone przez gościa	Devuelto por el cliente
-Personalmat	Staff meals	Personalessen	Posiłki dla personelu	Comida del personal
 Representasjon	Hospitality	Bewirtung	Reprezentacja	Representación
-Annet	Other	Sonstiges	Inne	Otro
 uttak	withdrawal	Entnahme	pobranie	retirada
 Utvikling per uke	Trend per week	Entwicklung pro Woche	Trend tygodniowy	Evolución por semana
 Utvikling per måned	Trend per month	Entwicklung pro Monat	Trend miesięczny	Evolución por mes
@@ -786,10 +782,7 @@ Kassert etter kategori	Discarded by category	Entsorgt nach Kategorie	Wyrzucone w
 Ingenting kassert.	Nothing discarded.	Nichts entsorgt.	Nic nie wyrzucono.	Nada desechado.
 Ingenting kassert i perioden.	Nothing discarded in the period.	Im Zeitraum nichts entsorgt.	W tym okresie nic nie wyrzucono.	Nada desechado en el periodo.
 bare uttak i perioden	only withdrawals in the period	nur Entnahmen im Zeitraum	tylko pobrania w tym okresie	solo retiradas en el periodo
-Leverandører	Suppliers	Lieferanten	Dostawcy	Proveedores
 + Ny leverandør	+ New supplier	+ Neuer Lieferant	+ Nowy dostawca	+ Nuevo proveedor
-Ny leverandør	New supplier	Neuer Lieferant	Nowy dostawca	Nuevo proveedor
-Opprett leverandør	Create supplier	Lieferant anlegen	Utwórz dostawcę	Crear proveedor
 Ja, opprett leverandør	Yes, create supplier	Ja, Lieferant anlegen	Tak, utwórz dostawcę	Sí, crear proveedor
 Nei, velg en eksisterende	No, choose an existing one	Nein, bestehenden wählen	Nie, wybierz istniejącego	No, elegir uno existente
 Kontaktinfo, kontonr. og adresser	Contact info, account no. and addresses	Kontakt, Kontonr. und Adressen	Kontakt, nr konta i adresy	Contacto, n.º de cuenta y direcciones
@@ -799,18 +792,14 @@ Kontonummer	Account number	Kontonummer	Numer konta	Número de cuenta
 Adresse	Address	Adresse	Adres	Dirección
 Postnr.	Postcode	PLZ	Kod pocztowy	Código postal
 Sted	City	Ort	Miejscowość	Ciudad
-Telefon	Phone	Telefon	Telefon	Teléfono
-Nettside	Website	Webseite	Strona internetowa	Sitio web
 Vårt kundenummer	Our customer number	Unsere Kundennummer	Nasz numer klienta	Nuestro número de cliente
 E-post (bestilling)	Email (orders)	E-Mail (Bestellung)	E-mail (zamówienia)	Correo (pedidos)
 Levering og bestilling	Delivery and ordering	Lieferung und Bestellung	Dostawa i zamówienia	Entrega y pedidos
 Samme vare hos andre leverandører	Same item from other suppliers	Gleicher Artikel bei anderen Lieferanten	Ten sam towar u innych dostawców	Mismo artículo en otros proveedores
 Ikke samme vare	Not the same item	Nicht derselbe Artikel	To nie ten sam towar	No es el mismo artículo
 Administrator	Administrator	Administrator	Administrator	Administrador
-Ansatt	Employee	Mitarbeiter	Pracownik	Empleado
 Rediger	Edit	Bearbeiten	Edytuj	Editar
 Vis	View	Anzeigen	Pokaż	Ver
-Tilbake	Back	Zurück	Wstecz	Volver
 Administrator – kan også legge til og fjerne brukere og endre alt i systemet	Administrator – can also add and remove users and change everything in the system	Administrator – kann auch Benutzer hinzufügen und entfernen und alles im System ändern	Administrator – może też dodawać i usuwać użytkowników oraz zmieniać wszystko w systemie	Administrador – también puede añadir y eliminar usuarios y cambiar todo en el sistema
 Ansatt – teller, bestiller, varemottak og avskrivning	Employee – counts, orders, receives goods and logs write-offs	Mitarbeiter – zählt, bestellt, nimmt Ware an und erfasst Abschreibungen	Pracownik – liczy, zamawia, przyjmuje towar i rejestruje odpisy	Empleado – cuenta, pide, recibe mercancía y registra bajas
 Ansatte kan telle, bestille, ta imot varer og føre avskrivning. Administratorer kan i tillegg legge til og fjerne brukere, endre roller og endre innstillinger, varer, leverandører, logo og fakturaer. Det må alltid være minst én administrator.	Employees can count, order, receive goods and log write-offs. Administrators can also add and remove users, change roles and change settings, items, suppliers, logo and invoices. There must always be at least one administrator.	Mitarbeiter können zählen, bestellen, Ware annehmen und Abschreibungen erfassen. Administratoren können zusätzlich Benutzer hinzufügen und entfernen, Rollen ändern sowie Einstellungen, Artikel, Lieferanten, Logo und Rechnungen ändern. Es muss immer mindestens einen Administrator geben.	Pracownicy mogą liczyć, zamawiać, przyjmować towar i rejestrować odpisy. Administratorzy mogą dodatkowo dodawać i usuwać użytkowników, zmieniać role oraz ustawienia, towary, dostawców, logo i faktury. Zawsze musi być co najmniej jeden administrator.	Los empleados pueden contar, pedir, recibir mercancía y registrar bajas. Los administradores además pueden añadir y eliminar usuarios, cambiar roles y modificar ajustes, artículos, proveedores, logo y facturas. Siempre debe haber al menos un administrador.
@@ -1020,7 +1009,6 @@ duplikat	duplicate	Duplikat	duplikat	duplicado
 Fjern fakturaen fra veiviseren	Remove the invoice from the wizard	Rechnung aus dem Assistenten entfernen	Usuń fakturę z kreatora	Quitar la factura del asistente
 Uten leverandør	No supplier	Ohne Lieferant	Bez dostawcy	Sin proveedor
 På fakturaen:	On the invoice:	Auf der Rechnung:	Na fakturze:	En la factura:
-Alle leverandører	All suppliers	Alle Lieferanten	Wszyscy dostawcy	Todos los proveedores
 Fil	File	Datei	Plik	Archivo
 Varenavnene står slik de er registrert, ofte på norsk som på fakturaen (f.eks. «EPLE» eller «MELK»). Prøv et annet ord eller varenummeret.	Item names are shown as registered, often in Norwegian as on the invoice (e.g. “EPLE” or “MELK”). Try another word or the item number.	Artikelnamen stehen so, wie sie erfasst wurden, oft auf Norwegisch wie auf der Rechnung (z. B. „EPLE“ oder „MELK“). Versuchen Sie ein anderes Wort oder die Artikelnummer.	Nazwy towarów są takie, jak zostały zarejestrowane, często po norwesku jak na fakturze (np. „EPLE” lub „MELK”). Spróbuj innego słowa lub numeru towaru.	Los nombres de los artículos aparecen tal como se registraron, a menudo en noruego como en la factura (p. ej., «EPLE» o «MELK»). Prueba otra palabra o el número de artículo.
 Fant ingen vare som passer «	No item matches “	Kein Artikel passt zu „	Brak towaru pasującego do „	Ningún artículo coincide con «
@@ -1113,7 +1101,6 @@ valgte varer har ingen pris ennå	selected items have no price yet	ausgewählte 
 – prisen legges inn fra leverandørfakturaene (last dem opp over, eller under Faktura senere).	– the price is added from the supplier invoices (upload them above, or under Invoices later).	– der Preis wird aus den Lieferantenrechnungen übernommen (oben hochladen oder später unter Rechnungen).	– cena zostanie dodana z faktur dostawców (prześlij je powyżej lub później w Fakturach).	: el precio se añade desde las facturas de los proveedores (súbelas arriba o más tarde en Facturas).
 Fra faktura {0}	From invoice {0}	Aus Rechnung {0}	Z faktury {0}	De la factura {0}
 (påkrevd), Varenr, Enhet, Lager (kjøl/frys/tørr/romtemp), Kategori, Pakning, Holdbarhet, Forbruk per uke. Varer uten varenummer fra leverandøren får et eget Restoq-nummer (RE-000001, RE-000002 …). Finnes varen fra før (samme leverandør og varenr, eller samme navn), oppdateres den. Priser hentes fra leverandørfakturaene, ikke fra lista.	(required), Item no., Unit, Storage (chilled/frozen/dry/room temp.), Category, Pack size, Shelf life, Usage per week. Items without an item number from the supplier get their own Restoq number (RE-000001, RE-000002 …). If the item already exists (same supplier and item no., or same name), it is updated. Prices come from the supplier invoices, not from the list.	(erforderlich), Artikelnr., Einheit, Lager (Kühl/Tiefkühl/Trocken/Raumtemp.), Kategorie, Packung, Haltbarkeit, Verbrauch pro Woche. Artikel ohne Artikelnummer des Lieferanten erhalten eine eigene Restoq-Nummer (RE-000001, RE-000002 …). Existiert der Artikel bereits (gleicher Lieferant und Artikelnr. oder gleicher Name), wird er aktualisiert. Preise kommen aus den Lieferantenrechnungen, nicht aus der Liste.	(wymagane), Nr towaru, Jednostka, Magazyn (chłodnia/mroźnia/suchy/temp. pokojowa), Kategoria, Opakowanie, Trwałość, Zużycie tygodniowe. Towary bez numeru od dostawcy otrzymują własny numer Restoq (RE-000001, RE-000002 …). Jeśli towar już istnieje (ten sam dostawca i nr towaru lub ta sama nazwa), zostanie zaktualizowany. Ceny pochodzą z faktur dostawców, nie z listy.	(obligatorio), N.º artículo, Unidad, Almacén (refrigerado/congelado/seco/ambiente), Categoría, Envase, Caducidad, Consumo semanal. Los artículos sin número del proveedor reciben su propio número Restoq (RE-000001, RE-000002 …). Si el artículo ya existe (mismo proveedor y n.º de artículo, o mismo nombre), se actualiza. Los precios vienen de las facturas de los proveedores, no de la lista.
-Til oversikten	To the overview	Zur Übersicht	Do przeglądu	Al resumen
 + Legg til artikkel	+ Add item	+ Artikel hinzufügen	+ Dodaj towar	+ Añadir artículo
 Legg til artikkel	Add item	Artikel hinzufügen	Dodaj towar	Añadir artículo
 Lagt til	Added	Hinzugefügt	Dodano	Añadido
@@ -2071,3 +2058,5 @@ høy	high	hoch	wysoki	alto
 Oversetter revisjonen …	Translating the audit …	Prüfung wird übersetzt …	Tłumaczenie audytu …	Traduciendo la auditoría …
 Revisjonen vises på originalspråket.	The audit is shown in its original language.	Die Prüfung wird in der Originalsprache angezeigt.	Audyt jest wyświetlany w języku oryginalnym.	La auditoría se muestra en su idioma original.
 Prøv igjen	Try again	Erneut versuchen	Spróbuj ponownie	Intentar de nuevo
+uten leverandør	without supplier	ohne Lieferanten	bez dostawcy	sin proveedor
+valgt, ikke bekreftet	selected, not confirmed	ausgewählt, nicht bestätigt	wybrano, niepotwierdzone	seleccionados, sin confirmar
