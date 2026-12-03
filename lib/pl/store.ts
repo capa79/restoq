@@ -1,4 +1,4 @@
-// Tilgang og lagring for P/L-modulen (tilleggsmodul, slås på per kunde i /admin).
+// Tilgang og lagring for P/L-modulen (tilleggsmodul, på som standard, kan slås av per kunde i /admin).
 // Bare kundens administrator (rolle owner) har tilgang – ikke ansatte, og ikke Restoq-admin som har åpnet kunden.
 // Analysene lagres i docs (col «pl») og originalfilene i files (id «pl-…»). Begge er holdt utenfor /api/data og /api/files,
 // så de aldri sendes til andre brukere hos kunden.
@@ -29,7 +29,8 @@ export type PlDoc = {
 
 export async function plEnabled(orgId: number): Promise<boolean> {
   const r = (await (await db()).query("SELECT modules FROM orgs WHERE id = $1", [orgId])).rows[0];
-  return r?.modules?.pl === true;
+  // På som standard; Restoq-admin kan slå modulen av per kunde (modules.pl = false)
+  return !!r && r.modules?.pl !== false;
 }
 
 /** Brukeren har tilgang til P/L-modulen: administrator hos kunden, og modulen er slått på for kunden. */
