@@ -10,6 +10,7 @@ import type { CurrentUser } from "../session";
 import { computeStatement, type Calc, type Statement } from "./compute";
 import type { Explanation } from "./explain";
 import { buildReport } from "./report";
+import { applyEdits, type Edits } from "./edits";
 
 export const PL_COL = "pl";
 export const PL_FILE_PREFIX = "pl-";
@@ -25,7 +26,10 @@ export type PlDoc = {
   explainedAt: string | null;
   /** Grupper er endret etter at forklaringen ble laget */
   stale: boolean;
-  qa: { q: string; a: string; at: string; by: string }[];
+  /** about: stien til kommentaren spørsmålet følger opp (f.eks. «items.varekost»), ellers et fritt spørsmål */
+  qa: { q: string; a: string; at: string; by: string; about?: string }[];
+  /** Administratorens rettelser av kommentarene (edits.ts) */
+  edits?: Edits;
 };
 
 export async function plEnabled(orgId: number): Promise<boolean> {
@@ -90,7 +94,7 @@ export async function restoqContext(orgId: number, st: Statement) {
 /** Svar til appen: regnskapet med summer regnet ut på nytt (samme kode som nå) og oppstillingen (report.ts). */
 export function withReport(id: string, doc: PlDoc) {
   const calc = computeStatement(doc.statement);
-  return { id, ...doc, calc, report: buildReport(doc.statement, calc) };
+  return { id, ...doc, calc, report: buildReport(doc.statement, calc), view: applyEdits(doc.explanation, doc.edits) };
 }
 
 export function recalc(doc: PlDoc): PlDoc {

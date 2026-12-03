@@ -60,10 +60,11 @@ const RULES = [
   "- Når regelverk nevnes (arbeidsgiveravgift, feriepenger, merverdiavgift, avskrivninger), hold deg til det du er sikker på og som gjelder i Norge, og anbefal å sjekke med regnskapsfører når noe avhenger av forhold du ikke kjenner.",
   "- Varekostnad per måned er bare riktig når varebeholdningen er telt og ført (beholdningsendring, ofte konto 4990). Mangler den, si at varekostnaden kan være misvisende.",
   "- Restoq-data (registrerte leverandørfakturaer) kan sammenlignes med varekostnaden, men fakturaer i Restoq er ikke nødvendigvis alle innkjøp og ikke periodisert.",
+  "- adminCorrections er rettelser restaurantens administrator har gjort i kommentarene. De bygger på kunnskap om driften du ikke har – legg dem til grunn og ikke motsi dem uten å vise til konkrete tall.",
   "- Kontrollsummer som ikke stemmer, betyr at linjene kan være lest feil. Si fra i dataQuality og vær forsiktig med konklusjoner.",
 ];
 
-function dataset(st: Statement, calc: Calc, ctx: unknown) {
+function dataset(st: Statement, calc: Calc, ctx: unknown, corrections: unknown[] = []) {
   const per = st.periods.map((p, i) => ({ period: p.label, kind: p.kind, from: p.from, to: p.to, empty: calc.periods[i].empty, groups: calc.periods[i].groups, totals: calc.periods[i].totals, kpisPercent: calc.periods[i].kpis, foodDrinkSplit: calc.periods[i].split }));
   return {
     company: st.company, currency: st.currency, periods: per,
@@ -73,13 +74,14 @@ function dataset(st: Statement, calc: Calc, ctx: unknown) {
     kpiFormulas: Object.fromEntries(Object.entries(KPIS).map(([k, v]) => [k, `${v.name} = ${v.formula}`])),
     controlChecks: calc.checks, warnings: calc.warnings, notesFromReading: st.notes,
     restoq: ctx,
+    ...(corrections.length ? { adminCorrections: corrections } : {}),
   };
 }
 
-export async function explainStatement(st: Statement, calc: Calc, ctx: unknown, lang: string): Promise<Explanation> {
+export async function explainStatement(st: Statement, calc: Calc, ctx: unknown, lang: string, corrections: unknown[] = []): Promise<Explanation> {
   const out = await callTool<Explanation>({
     system: [...RULES, langLine(lang), "Lever svaret med verktøyet save_explanation."].join("\n"),
-    content: [{ type: "text", text: "Resultatregnskapet (JSON, beløp i kroner, inntekter og kostnader som positive tall):\n" + JSON.stringify(dataset(st, calc, ctx)) + "\n\nForklar regnskapet og lever svaret med verktøyet save_explanation." }],
+    content: [{ type: "text", text: "Resultatregnskapet (JSON, beløp i kroner, inntekter og kostnader som positive tall):\n" + JSON.stringify(dataset(st, calc, ctx, corrections)) + "\n\nForklar regnskapet og lever svaret med verktøyet save_explanation." }],
     tool: "save_explanation", schema: SCHEMA, maxTokens: 24000, timeoutMs: 240_000, what: "Forklaringen",
   });
   const ids = new Set(st.lines.map((l) => l.id));
@@ -95,10 +97,12 @@ export async function explainStatement(st: Statement, calc: Calc, ctx: unknown, 
 }
 
 /** Fritt spørsmål om regnskapet. */
-export async function askStatement(st: Statement, calc: Calc, ctx: unknown, question: string, history: { q: string; a: string }[], lang: string): Promise<string> {
+export async function askStatement(st: Statement, calc: Calc, ctx: unknown, question: string, history: { q: string; a: string }[], lang: string, opts: { about?: { path: string; label: string; text: string } | null; corrections?: unknown[] } = {}): Promise<string> {
+  const about = opts.about;
   return callText({
-    system: [...RULES, langLine(lang), "Svar kort og konkret (maks ca. 200 ord) på spørsmålet ut fra regnskapet. Henvis til kontoer og perioder. Hvis dataene ikke kan svare på spørsmålet, si det og hva som trengs. Ikke bruk overskrifter; enkle punktlister er greit."].join("\n"),
-    content: [{ type: "text", text: "Resultatregnskapet (JSON):\n" + JSON.stringify(dataset(st, calc, ctx)) + (history.length ? "\n\nTidligere spørsmål og svar:\n" + history.slice(-4).map((h) => `Spørsmål: ${h.q}\nSvar: ${h.a}`).join("\n\n") : "") + "\n\nSpørsmål: " + question }],
+    system: [...RULES, langLine(lang), "Svar kort og konkret (maks ca. 200 ord) på spørsmålet ut fra regnskapet. Henvis til kontoer og perioder. Hvis dataene ikke kan svare på spørsmålet, si det og hva som trengs. Ikke bruk overskrifter; enkle punktlister er greit.",
+      ...(about ? ["Spørsmålet er et oppfølgingsspørsmål til en bestemt kommentar i forklaringen (gjengitt under). Hvis kommentaren viser seg å være feil eller upresis, si det tydelig og skriv til slutt en rettet kommentar på én linje som begynner med «Rettet kommentar:»."] : [])].join("\n"),
+    content: [{ type: "text", text: "Resultatregnskapet (JSON):\n" + JSON.stringify(dataset(st, calc, ctx, opts.corrections ?? [])) + (history.length ? "\n\nTidligere spørsmål og svar:\n" + history.slice(-4).map((h) => `Spørsmål: ${h.q}\nSvar: ${h.a}`).join("\n\n") : "") + (about ? `\n\nKommentaren det spørres om (${about.label}):\n«${about.text}»` : "") + "\n\nSpørsmål: " + question }],
     maxTokens: 2000, timeoutMs: 120_000, what: "Svaret",
   });
 }

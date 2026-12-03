@@ -1973,3 +1973,44 @@ Prosent av salgsinntektene (netto). Beløp i 1 000 kr.	Percent of net sales. Amo
 Prosent av salgsinntektene (netto). Beløp i kr.	Percent of net sales. Amounts in NOK.	Prozent der Nettoumsatzerlöse. Beträge in NOK.	Procent sprzedaży netto. Kwoty w NOK.	Porcentaje de las ventas netas. Importes en NOK.
 av salget	of sales	vom Umsatz	sprzedaży	de las ventas
 Resultatmargin	Profit margin	Ergebnismarge	Marża wyniku	Margen de resultado
+Rett kommentaren	Correct the comment	Kommentar korrigieren	Popraw komentarz	Corregir el comentario
+Ny kommentar	New comment	Neuer Kommentar	Nowy komentarz	Nuevo comentario
+Still oppfølgingsspørsmål	Ask a follow-up question	Folgefrage stellen	Zadaj pytanie uzupełniające	Hacer una pregunta de seguimiento
+Oppfølgingsspørsmål	Follow-up question	Folgefrage	Pytanie uzupełniające	Pregunta de seguimiento
+Bruk svaret som kommentar	Use the answer as the comment	Antwort als Kommentar verwenden	Użyj odpowiedzi jako komentarza	Usar la respuesta como comentario
+Vis original	Show original	Original anzeigen	Pokaż oryginał	Ver original
+Rettet	Corrected	Korrigiert	Poprawione	Corregido
+av	by	von	przez	por
++ Legg til funn	+ Add finding	+ Erkenntnis hinzufügen	+ Dodaj wniosek	+ Añadir hallazgo
++ Legg til tiltak	+ Add action	+ Maßnahme hinzufügen	+ Dodaj działanie	+ Añadir acción
++ Legg til spørsmål	+ Add question	+ Frage hinzufügen	+ Dodaj pytanie	+ Añadir pregunta
++ Legg til merknad	+ Add note	+ Hinweis hinzufügen	+ Dodaj uwagę	+ Añadir nota
++ Skriv kommentar til denne posten	+ Write a comment on this item	+ Kommentar zu diesem Posten schreiben	+ Napisz komentarz do tej pozycji	+ Escribir un comentario sobre esta partida
++ Kommentar	+ Comment	+ Kommentar	+ Komentarz	+ Comentario
+Skriv ut / PDF	Print / PDF	Drucken / PDF	Drukuj / PDF	Imprimir / PDF
+Kommentaren er lagret.	The comment has been saved.	Der Kommentar wurde gespeichert.	Komentarz został zapisany.	Se ha guardado el comentario.
+Kommentaren er slettet.	The comment has been deleted.	Der Kommentar wurde gelöscht.	Komentarz został usunięty.	Se ha eliminado el comentario.
+Kommentaren er oppdatert.	The comment has been updated.	Der Kommentar wurde aktualisiert.	Komentarz został zaktualizowany.	Se ha actualizado el comentario.
+Erstatte kommentaren med svaret?	Replace the comment with the answer?	Kommentar durch die Antwort ersetzen?	Zastąpić komentarz odpowiedzią?	¿Sustituir el comentario por la respuesta?
+Erstatt	Replace	Ersetzen	Zastąp	Sustituir
+Tilbakestille til teksten fra Claude?	Reset to Claude's text?	Auf den Text von Claude zurücksetzen?	Przywrócić tekst od Claude?	¿Restablecer el texto de Claude?
+Rettelsen din fjernes.	Your correction will be removed.	Ihre Korrektur wird entfernt.	Twoja poprawka zostanie usunięta.	Se eliminará tu corrección.
+Slette kommentaren?	Delete the comment?	Kommentar löschen?	Usunąć komentarz?	¿Eliminar el comentario?
+Kommentaren du la til, fjernes.	The comment you added will be removed.	Der von Ihnen hinzugefügte Kommentar wird entfernt.	Dodany przez Ciebie komentarz zostanie usunięty.	Se eliminará el comentario que añadiste.
+Originaltekst fra Claude	Original text from Claude	Originaltext von Claude	Oryginalny tekst od Claude	Texto original de Claude
+Ingen tiltak.	No actions.	Keine Maßnahmen.	Brak działań.	Sin acciones.
+Ingen spørsmål.	No questions.	Keine Fragen.	Brak pytań.	Sin preguntas.
+Forklaringene er laget av Claude ut fra tallene i regnskapet og kan inneholde feil. Du kan rette dem (✎) eller stille oppfølgingsspørsmål (💬). Sjekk viktige beslutninger med regnskapsføreren.	The explanations are written by Claude from the figures and may contain errors. You can correct them (✎) or ask follow-up questions (💬). Check important decisions with your accountant.	Die Erklärungen erstellt Claude anhand der Zahlen; sie können Fehler enthalten. Sie können sie korrigieren (✎) oder Folgefragen stellen (💬). Prüfen Sie wichtige Entscheidungen mit Ihrem Buchhalter.	Wyjaśnienia tworzy Claude na podstawie liczb i mogą zawierać błędy. Możesz je poprawić (✎) lub zadać pytanie uzupełniające (💬). Ważne decyzje skonsultuj z księgowym.	Las explicaciones las redacta Claude a partir de las cifras y pueden contener errores. Puedes corregirlas (✎) o hacer preguntas de seguimiento (💬). Consulta las decisiones importantes con tu contable.
+Rettelsen vises med ditt navn. Originalteksten fra Claude kan vises og tilbakestilles. Claude tar hensyn til rettelsene i nye svar.	The correction is shown with your name. Claude's original text can be shown and restored. Claude takes your corrections into account in new answers.	Die Korrektur wird mit Ihrem Namen angezeigt. Der Originaltext von Claude kann angezeigt und wiederhergestellt werden. Claude berücksichtigt Korrekturen in neuen Antworten.	Poprawka jest pokazywana z Twoim imieniem. Oryginalny tekst od Claude można wyświetlić i przywrócić. Claude uwzględnia poprawki w nowych odpowiedziach.	La corrección se muestra con tu nombre. El texto original de Claude se puede ver y restablecer. Claude tiene en cuenta las correcciones en nuevas respuestas.
+Overskrift	Heading	Überschrift	Nagłówek	Título
+Tekst	Text	Text	Tekst	Texto
+Forklaring	Explanation	Erklärung	Wyjaśnienie	Explicación
+Følg med (valgfritt)	Keep an eye on (optional)	Im Blick behalten (optional)	Obserwuj (opcjonalnie)	Vigilar (opcional)
+Kommentar til kontoen	Comment on the account	Kommentar zum Konto	Komentarz do konta	Comentario sobre la cuenta
+Effekt (valgfritt)	Effect (optional)	Wirkung (optional)	Efekt (opcjonalnie)	Efecto (opcional)
+Merknad	Note	Hinweis	Uwaga	Nota
+Positivt	Positive	Positiv	Pozytywne	Positivo
+Negativt	Negative	Negativ	Negatywne	Negativo
+Nøytralt	Neutral	Neutral	Neutralne	Neutral
+F.eks. Hvilke kontoer er det som driver dette? Stemmer det når vi vet at …?	E.g. Which accounts drive this? Is it right given that we know …?	Z. B. Welche Konten treiben das? Stimmt das, wenn wir wissen, dass …?	Np. Które konta za tym stoją? Czy to się zgadza, skoro wiemy, że …?	P. ej., ¿qué cuentas lo impulsan? ¿Es correcto si sabemos que …?
+Skriv oppsummering	Write summary	Zusammenfassung schreiben	Napisz podsumowanie	Escribir resumen

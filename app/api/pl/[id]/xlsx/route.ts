@@ -4,6 +4,7 @@ import { getBrand } from "@/lib/brand";
 import { buildReport, periodText, type ReportRow } from "@/lib/pl/report";
 import { computeStatement } from "@/lib/pl/compute";
 import { getPl, plUser } from "@/lib/pl/store";
+import { commentSections, flagText } from "@/lib/pl/comments";
 
 // Resultatregnskapet som Excel i samme oppstilling som i appen (P/L-malens linjer, disposisjon som About Contrasts sin P/L)
 // og i kundens farger. Kontolinjene ligger i grupper som kan foldes sammen i Excel. Tallene er verdier, ikke formler.
@@ -106,6 +107,37 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
   ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
   ws.pageSetup.printTitlesRow = "5:5";
+
+  // Kommentarer: forklaringen fra Claude med administratorens rettelser og oppfølgingsspørsmål
+  const secs = commentSections(doc);
+  if (secs.length) {
+    const cs = wb.addWorksheet("Kommentarer", { views: [{ showGridLines: false }] });
+    cs.getColumn(1).width = 34; cs.getColumn(2).width = 100; cs.getColumn(3).width = 26;
+    cs.mergeCells(1, 1, 1, 3); const ct = cs.getCell(1, 1); ct.value = `KOMMENTARER  —  ${periodText(st).toUpperCase()}`; ct.font = { bold: true, size: 14, color: { argb: "FF" + HEADINK } }; ct.fill = fill(HEAD); cs.getRow(1).height = 24; ct.alignment = { vertical: "middle", indent: 1 };
+    cs.mergeCells(2, 1, 2, 3); const c2 = cs.getCell(2, 1); c2.value = `${company} · Forklaringer laget av Claude ut fra tallene i regnskapet${doc.edits && Object.keys(doc.edits).length ? ", med rettelser fra administrator" : ""}. Sjekk viktige beslutninger med regnskapsføreren.`; c2.font = { size: 9, italic: true, color: { argb: "FF555555" } };
+    let cr = 4;
+    for (const sec of secs) {
+      cs.mergeCells(cr, 1, cr, 3); const h = cs.getCell(cr, 1); h.value = sec.title.toUpperCase(); h.font = { bold: true, size: 10 }; h.fill = fill(SEC); cr++;
+      for (const e of sec.entries) {
+        const row = cs.getRow(cr);
+        row.getCell(1).value = e.label ?? ""; row.getCell(1).font = { bold: true, size: 10 };
+        row.getCell(2).value = [e.text, e.sub].filter(Boolean).join("\n"); row.getCell(2).font = { size: 10 };
+        row.getCell(3).value = flagText(e.flag); row.getCell(3).font = { size: 9, italic: true, color: { argb: "FF" + ACC } };
+        [1, 2, 3].forEach((c) => { row.getCell(c).alignment = { wrapText: true, vertical: "top" }; row.getCell(c).border = { bottom: { style: "hair", color: { argb: "FFDDDDDD" } } }; });
+        row.height = Math.min(400, 15 * Math.max(1, Math.ceil(String(row.getCell(2).value).length / 95) + (e.sub ? 1 : 0)));
+        cr++;
+        for (const f of e.followUps) {
+          const fr = cs.getRow(cr);
+          fr.getCell(1).value = "Oppfølging"; fr.getCell(1).font = { size: 9, color: { argb: "FF777777" } }; fr.getCell(1).alignment = { indent: 2, vertical: "top" };
+          fr.getCell(2).value = `Spørsmål (${f.by}): ${f.q}\nSvar: ${f.a}`; fr.getCell(2).font = { size: 9, color: { argb: "FF444444" } }; fr.getCell(2).alignment = { wrapText: true, vertical: "top" };
+          fr.height = Math.min(400, 13 * (Math.ceil((f.q.length + f.a.length) / 100) + 2));
+          cr++;
+        }
+      }
+      cr++;
+    }
+    cs.pageSetup = { orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+  }
 
   const buf = await wb.xlsx.writeBuffer();
   const fname = `Resultatregnskap ${company} ${periodText(st)}`.replace(/[^\p{L}\p{N} ._-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 100) + ".xlsx";
