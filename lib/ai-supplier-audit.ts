@@ -1,3 +1,4 @@
+import { UI_LANGS, type UiLang } from "./i18n";
 // Revisjon av leverandører og priser med Claude. Appen sender et sammendrag av kundens egne data
 // (leverandører, leveringsdager, bestillinger, fakturaer med frakt/gebyrer, varer med forbruk, prishistorikk og
 // samme vare hos andre leverandører). Claude foreslår tiltak: leveringsfrekvens, samordning, pris, gebyrer, avtaler.
@@ -16,10 +17,10 @@ export type AuditReport = {
 };
 
 const num = { type: "number" };
-const SCHEMA = {
+export const AUDIT_SCHEMA = {
   type: "object",
   properties: {
-    summary: { type: "string", description: "3–5 setninger på norsk: det viktigste revisjonen fant og hva som bør gjøres først." },
+    summary: { type: "string", description: "3–5 setninger: det viktigste revisjonen fant og hva som bør gjøres først." },
     savings: {
       type: "object",
       properties: { monthlyLow: num, monthlyHigh: num, basis: { type: "string", description: "Kort forklaring på hva anslaget bygger på." } },
@@ -83,19 +84,23 @@ const SYSTEM = [
   "- Gebyrer og frakt: småordregebyr, frakt, pant og andre tillegg, og om minstebeløp for fri frakt kan nås ved å samle bestillinger.",
   "- Avtale og betingelser: når volumet hos en leverandør er stort nok til å forhandle rabatt, fri frakt eller bedre betalingsbetingelser.",
   "Regler: Bruk bare tallene i dataene – du har ikke tilgang til markedspriser, så ikke påstå at noe er dyrt «i markedet». Besparelser er anslag: regn dem ut fra dataene (prisforskjell × ukentlig forbruk × 4,33, eller gebyr × færre leveranser per måned) og vær forsiktig. Sett savingMonthly til null når det ikke kan regnes ut. Ikke foreslå bytte når varene ikke er sammenlignbare. Si fra i dataGaps om viktige data mangler.",
-  "Bruk leverandørkodene fra dataene i feltet supplier. Skriv på norsk bokmål, kort og konkret. Bruk alltid verktøyet save_audit.",
+  "Bruk leverandørkodene fra dataene i feltet supplier. Skriv kort og konkret. Ikke bruk tekniske feltnavn fra JSON-dataene (som usagePerWeek, savingMonthly, priceHistory) i teksten – skriv med vanlige ord (f.eks. «forbruk per uke»). Bruk alltid verktøyet save_audit.",
 ].join("\n");
 
-export async function aiSupplierAudit(data: unknown): Promise<AuditReport> {
+const mtOf = (l: UiLang) => UI_LANGS.find((x) => x.id === l)?.mt ?? "Norwegian Bokmål";
+/** Språket teksten skrives på (feltene area, effort og confidence er alltid de norske kodene i skjemaet). */
+const langLine = (mt: string) => `Skriv all tekst (summary, basis, title, detail, action, evidence, current, suggested, reason, note og dataGaps) på ${mt}. Feltene area, effort og confidence skal alltid bruke de norske verdiene i skjemaet.`;
+
+export async function aiSupplierAudit(data: unknown, lang: UiLang = "nb"): Promise<AuditReport> {
   const res = await fetch(`${process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"}/v1/messages`, {
     method: "POST",
     headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: process.env.RESTOQ_AUDIT_MODEL || process.env.RESTOQ_INVOICE_MODEL || "claude-sonnet-5-5",
       max_tokens: 16000,
-      system: SYSTEM,
+      system: SYSTEM + "\n" + langLine(mtOf(lang)),
       messages: [{ role: "user", content: "Dataene for restauranten (JSON):\n" + JSON.stringify(data) + "\n\nGjør revisjonen og lever svaret med verktøyet save_audit." }],
-      tools: [{ name: "save_audit", description: "Lagre revisjonen. Kalles nøyaktig én gang.", input_schema: SCHEMA, strict: true }],
+      tools: [{ name: "save_audit", description: "Lagre revisjonen. Kalles nøyaktig én gang.", input_schema: AUDIT_SCHEMA, strict: true }],
       tool_choice: { type: "auto" },
     }),
     signal: AbortSignal.timeout(240_000),
@@ -114,5 +119,45 @@ export async function aiSupplierAudit(data: unknown): Promise<AuditReport> {
   out.schedule = (out.schedule ?? []).slice(0, 30);
   out.priceChecks = (out.priceChecks ?? []).slice(0, 40);
   out.dataGaps = (out.dataGaps ?? []).slice(0, 10);
+  return out;
+}
+
+/** Oversetter en lagret revisjon til et annet språk. Tall, koder, id-er og varenavn beholdes. */
+export async function translateAuditReport(report: AuditReport, lang: UiLang): Promise<AuditReport> {
+  const res = await fetch(`${process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"}/v1/messages`, {
+    method: "POST",
+    headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.RESTOQ_TRANSLATE_MODEL || process.env.RESTOQ_AUDIT_MODEL || process.env.RESTOQ_INVOICE_MODEL || "claude-sonnet-5-5",
+      max_tokens: 16000,
+      system:
+        `Du oversetter en innkjøpsrevisjon for en restaurant fra lagersystemet Restoq til ${mtOf(lang)}. ` +
+        "Oversett alle tekstfelt (summary, basis, title, detail, action, evidence, current, suggested, reason, note og dataGaps) naturlig og kort. " +
+        "Behold alt annet nøyaktig som det er: tall, beløp, id, area, effort, confidence, supplier, altSupplier, itemId, comparable, og varenavnene i item og altItem. " +
+        "Varenavn, leverandørnavn og leverandørkoder som står inne i teksten, oversettes ikke. Tekniske feltnavn (som usagePerWeek) skrives om med vanlige ord. Bruk alltid verktøyet save_audit.",
+      messages: [{ role: "user", content: "Revisjonen (JSON):\n" + JSON.stringify(report) }],
+      tools: [{ name: "save_audit", description: "Lagre den oversatte revisjonen. Kalles nøyaktig én gang.", input_schema: AUDIT_SCHEMA, strict: true }],
+      tool_choice: { type: "auto" },
+    }),
+    signal: AbortSignal.timeout(240_000),
+  }).catch((e) => { throw new Error(e?.name === "TimeoutError" ? "Oversettelsen tok for lang tid. Prøv igjen." : "Fikk ikke kontakt med Claude. Prøv igjen om litt."); });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    if (/credit balance is too low|purchase credits/i.test(t)) throw new AiCreditError();
+    if (res.status === 429 || res.status === 529) throw new Error("Claude er opptatt akkurat nå. Prøv igjen om litt.");
+    throw new Error(`Oversettelsen feilet (HTTP ${res.status}).`);
+  }
+  const j = await res.json();
+  if (j?.stop_reason === "max_tokens") throw new Error("Revisjonen er for lang til å oversettes.");
+  const out = j?.content?.find((c: { type: string }) => c.type === "tool_use")?.input as AuditReport | undefined;
+  if (!out) throw new Error("Fikk ikke noe svar fra Claude. Prøv igjen.");
+  // Tall, koder og id-er fra originalen (i tilfelle modellen endret noe)
+  const F = report.findings ?? [];
+  out.findings = (out.findings ?? []).slice(0, F.length).map((f, i) => ({ ...f, id: F[i].id, area: F[i].area, supplier: F[i].supplier, savingMonthly: F[i].savingMonthly, effort: F[i].effort, confidence: F[i].confidence }));
+  out.savings = { ...out.savings, monthlyLow: report.savings?.monthlyLow, monthlyHigh: report.savings?.monthlyHigh } as AuditReport["savings"];
+  const P = report.priceChecks ?? [];
+  out.priceChecks = (out.priceChecks ?? []).slice(0, P.length).map((x, i) => ({ ...x, itemId: P[i].itemId, item: P[i].item, supplier: P[i].supplier, price: P[i].price, altSupplier: P[i].altSupplier, altItem: P[i].altItem, altPrice: P[i].altPrice, comparable: P[i].comparable, savingMonthly: P[i].savingMonthly }));
+  const S = report.schedule ?? [];
+  out.schedule = (out.schedule ?? []).slice(0, S.length).map((x, i) => ({ ...x, supplier: S[i].supplier }));
   return out;
 }

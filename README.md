@@ -153,6 +153,7 @@ Innstillinger → «Nullstill kontoen» (bare administrator). Sletter leverandø
 
 ## Revisjon av leverandører og priser (AI)
 - Oversikt (når det finnes leverandører, minst 10 varer og minst 3 fakturaer/bestillinger) og Leverandører har kortet «Revisjon av leverandører og priser». «Kjør revisjon» (bare leder, maks 5 per døgn) sender et sammendrag av kundens egne tall til `POST /api/audit` (`lib/ai-supplier-audit.ts`).
+- Revisjonen skrives på språket brukeren har valgt (lagres som `lang`). Åpnes den på et annet språk, oversettes den med Claude (`POST /api/audit/translate`, maks 20 per kunde per døgn) og lagres i `tr[språk]`, så det skjer bare én gang. Teksten fra Claude er merket `translate="no"`.
 - Sammendraget (`auditDataset()` i appen, siste 120 dager): leverandører med leveringsdager, intervall, ledetid, avtalte gebyrer, antall bestillinger/fakturaer/leveringsdager, innkjøp, frakt/gebyrer fra fakturalinjer; de 180 viktigste varene med pris, pris per liter/kilo, forbruk, lagertype, holdbarhet, prishistorikk og samme vare hos andre leverandører; avskrivninger per leverandør.
 - Claude svarer med oppsummering, anslått besparelse per måned, tiltak (leveringsfrekvens, samordning, pris, gebyrer og frakt, avtale, svinn), forslag til leveringsrytme, prissammenligninger og datahull. Ingen markedspriser – bare kundens egne tall; besparelser er anslag.
 - Rapporten lagres i `docs` (col `audits`) og vises under `#revisjon` med historikk, avkryssing av tiltak («Gjort») og sletting (bare leder).
