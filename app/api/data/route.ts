@@ -9,7 +9,8 @@ export async function GET(req: Request) {
   const u = await apiUser(req);
   if (u instanceof Response) return u;
   const p = await db();
-  const { rows } = await p.query("SELECT col, id, data, extract(epoch from updated_at)*1000 AS ts FROM docs WHERE org_id = $1", [u.org_id]);
+  // P/L-analyser (col «pl») er bare for kundens administrator og hentes via /api/pl – aldri her, der alle ansatte får dataene
+  const { rows } = await p.query("SELECT col, id, data, extract(epoch from updated_at)*1000 AS ts FROM docs WHERE org_id = $1 AND col <> 'pl'", [u.org_id]);
   const out: Record<string, unknown[]> = { waste: [], orders: [], counts: [], config: [], invoices: [], slips: [], adjust: [], audits: [] };
   for (const r of rows) (out[r.col] ??= []).push({ ...r.data, id: r.id });
   // Status for koblinger til andre systemer (grønt lys i appen). Ingen hemmeligheter sendes.

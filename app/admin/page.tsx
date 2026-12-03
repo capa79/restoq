@@ -2,7 +2,7 @@ import { LogoMark } from "../logo";
 import Link from "next/link";
 import {
   addUserAction, archiveOrgAction, createOrgAction, deleteUserAction, developerAction, editUserAction, leadAction, loadPilotAction,
-  logoutUserAction, openOrgAction, purgeOrgAction, resetPasswordAction, restoreOrgAction, setPasswordAction, testMailAction, toggleAdminAction, toggleDeveloperAction, updateOrgAction,
+  logoutUserAction, openOrgAction, setModuleAction, purgeOrgAction, resetPasswordAction, restoreOrgAction, setPasswordAction, testMailAction, toggleAdminAction, toggleDeveloperAction, updateOrgAction,
 } from "./actions";
 import { logoutAction } from "../auth-actions";
 import { db } from "@/lib/db";
@@ -246,6 +246,18 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
           <label className="f">Org.nr.<input name="orgnr" defaultValue={org.orgnr} inputMode="numeric" /></label>
           <label className="f wide">Internt notat (avtale, kontaktperson, pris)<textarea name="note" rows={2} defaultValue={org.note} /></label>
           <div className="row"><button className="btn dark sm">Lagre</button></div>
+        </form>
+      </div>
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Tilleggsmoduler</h3>
+        <form action={setModuleAction} className="row" style={{ alignItems: "center", gap: 12 }}>
+          <input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="module" value="pl" />
+          <input type="hidden" name="on" value={org.modules?.pl === true ? "0" : "1"} />
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <b>P/L-analyse</b> {org.modules?.pl === true ? <span className="pill g">På</span> : <span className="pill a">Av</span>}
+            <div className="small muted">Leser inn tidligere resultatregnskap (PDF, Excel, CSV eller fra Tripletex), regner ut nøkkeltall og forklarer hver post med Claude. Bare kundens administratorer ser modulen – ikke ansatte, og ikke Restoq-admin når appen åpnes som kunden. Den nevnes ikke på restoq.no.</div>
+          </div>
+          <button className={org.modules?.pl === true ? "btn line sm" : "btn dark sm"}>{org.modules?.pl === true ? "Slå av" : "Slå på"}</button>
         </form>
       </div>
       <BrandEditor orgId={id} orgName={org.name} back={back} brand={brand} slug={org.slug ?? ""} website={org.website} hasHero={hasHero} />

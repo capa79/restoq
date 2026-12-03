@@ -6,6 +6,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (u instanceof Response) return u;
   const { id } = await ctx.params;
   if (!ID_RE.test(id)) return json({ error: "Ugyldig." }, 400);
+  // Originalfiler fra P/L-modulen hentes bare via /api/pl/<id>/file (kundens administrator)
+  if (id.startsWith("pl-")) return json({ error: "Fant ikke filen." }, 404);
   const f = await readFile(u.org_id!, id);
   if (!f) return json({ error: "Fant ikke filen." }, 404);
   return new Response(new Uint8Array(f.data), {

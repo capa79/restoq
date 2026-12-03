@@ -1803,3 +1803,129 @@ Sikker? Lagre {0} koblinger	Sure? Save {0} links	Sicher? {0} Verknüpfungen spei
 Velg en artikkel fra lista, eller la feltet stå tomt.	Pick an article from the list, or leave the field empty.	Wählen Sie einen Artikel aus der Liste oder lassen Sie das Feld leer.	Wybierz artykuł z listy lub zostaw pole puste.	Elige un artículo de la lista o deja el campo vacío.
 Koblet.	Linked.	Verknüpft.	Połączono.	Vinculado.
 Alle varer er koblet til leverandør ({0}).	All items are linked to a supplier ({0}).	Alle Artikel sind mit einem Lieferanten verknüpft ({0}).	Wszystkie towary są połączone z dostawcą ({0}).	Todos los artículos están vinculados a un proveedor ({0}).
+Resultatregnskap (P/L)	Profit and loss (P/L)	Gewinn- und Verlustrechnung (GuV)	Rachunek zysków i strat (P/L)	Cuenta de resultados (P/L)
+Les inn tidligere resultatregnskap og få forklart hva som ligger bak hvert tall. Bare administratorer hos	Import previous P/L statements and get an explanation of what lies behind every figure. Only administrators at	Frühere GuV einlesen und erklären lassen, was hinter jeder Zahl steckt. Nur Administratoren bei	Wczytaj wcześniejsze rachunki zysków i strat i dowiedz się, co kryje się za każdą liczbą. Tylko administratorzy w	Importa cuentas de resultados anteriores y descubre qué hay detrás de cada cifra. Solo los administradores de
+ser denne siden.	can see this page.	sehen diese Seite.	widzą tę stronę.	pueden ver esta página.
++ Les inn P/L	+ Import P/L	+ GuV einlesen	+ Wczytaj P/L	+ Importar P/L
+Henter resultatregnskap …	Loading P/L …	GuV wird geladen …	Pobieranie rachunku zysków i strat …	Cargando la cuenta de resultados …
+Laster P/L …	Loading P/L …	GuV wird geladen …	Ładowanie P/L …	Cargando P/L …
+Last opp et resultatregnskap fra regnskapsføreren eller regnskapssystemet – gjerne med flere perioder (måneder eller år) så utviklingen kan sammenlignes.	Upload a P/L statement from your accountant or accounting system – ideally with several periods (months or years) so the development can be compared.	Laden Sie eine GuV von Ihrem Buchhalter oder Buchhaltungssystem hoch – am besten mit mehreren Perioden (Monate oder Jahre), damit die Entwicklung verglichen werden kann.	Prześlij rachunek zysków i strat od księgowego lub z systemu księgowego – najlepiej z kilkoma okresami (miesiące lub lata), aby porównać zmiany.	Sube una cuenta de resultados de tu contable o del sistema contable, idealmente con varios periodos (meses o años) para comparar la evolución.
+PDF, Excel (.xlsx, .ods) eller CSV. Fra Tripletex: Rapporter → Resultatregnskap → eksporter, eller hent direkte nedenfor når Tripletex er koblet til.	PDF, Excel (.xlsx, .ods) or CSV. From Tripletex: Reports → Profit and loss → export, or fetch directly below when Tripletex is connected.	PDF, Excel (.xlsx, .ods) oder CSV. Aus Tripletex: Berichte → Ergebnisrechnung → exportieren, oder unten direkt abrufen, wenn Tripletex verbunden ist.	PDF, Excel (.xlsx, .ods) lub CSV. Z Tripletex: Raporty → Rachunek wyników → eksport, albo pobierz bezpośrednio poniżej, gdy Tripletex jest połączony.	PDF, Excel (.xlsx, .ods) o CSV. Desde Tripletex: Informes → Cuenta de resultados → exportar, o impórtala directamente abajo si Tripletex está conectado.
+Claude leser dokumentet og fordeler kontoene på postene i Norsk Standard kontoplan (NS 4102). Alle summer og nøkkeltall regnes ut av Restoq og kontrolleres mot summene i dokumentet.	Claude reads the document and assigns the accounts to the items of the Norwegian standard chart of accounts (NS 4102). All totals and key figures are calculated by Restoq and checked against the totals in the document.	Claude liest das Dokument und ordnet die Konten den Posten des norwegischen Standardkontenplans (NS 4102) zu. Alle Summen und Kennzahlen berechnet Restoq und prüft sie gegen die Summen im Dokument.	Claude czyta dokument i przypisuje konta do pozycji norweskiego standardowego planu kont (NS 4102). Wszystkie sumy i wskaźniki oblicza Restoq i sprawdza je z sumami w dokumencie.	Claude lee el documento y asigna las cuentas a las partidas del plan contable estándar noruego (NS 4102). Restoq calcula todos los totales y ratios y los comprueba con los totales del documento.
+Hver post, sum og nøkkeltall kan åpnes: du ser kontoene bak tallet, utviklingen og en forklaring.	Every item, total and key figure can be opened: you see the accounts behind the figure, the development and an explanation.	Jeder Posten, jede Summe und Kennzahl lässt sich öffnen: Sie sehen die Konten hinter der Zahl, die Entwicklung und eine Erklärung.	Każdą pozycję, sumę i wskaźnik można otworzyć: zobaczysz konta składające się na liczbę, zmiany i wyjaśnienie.	Cada partida, total y ratio se puede abrir: verás las cuentas detrás de la cifra, la evolución y una explicación.
+Last opp fil	Upload file	Datei hochladen	Prześlij plik	Subir archivo
+Periode	Period	Zeitraum	Okres	Periodo
+Hentet fra Tripletex	Fetched from Tripletex	Aus Tripletex abgerufen	Pobrane z Tripletex	Importado de Tripletex
+Sjekk tallene	Check the figures	Zahlen prüfen	Sprawdź liczby	Revisa las cifras
+{0} av {1} summer i dokumentet stemmer ikke med summen av linjene. Se kontrollsummene – en linje kan mangle, være lest feil eller ha feil fortegn.	{0} of {1} totals in the document do not match the sum of the lines. See the control totals – a line may be missing, misread or have the wrong sign.	{0} von {1} Summen im Dokument stimmen nicht mit der Summe der Zeilen überein. Siehe Kontrollsummen – eine Zeile kann fehlen, falsch gelesen sein oder das falsche Vorzeichen haben.	{0} z {1} sum w dokumencie nie zgadza się z sumą wierszy. Zobacz sumy kontrolne – może brakować wiersza, mógł zostać źle odczytany lub mieć zły znak.	{0} de {1} totales del documento no coinciden con la suma de las líneas. Mira los totales de control: puede faltar una línea, estar mal leída o tener el signo equivocado.
+i dokumentet	in the document	im Dokument	w dokumencie	en el documento
+sum av linjene	sum of the lines	Summe der Zeilen	suma wierszy	suma de las líneas
+avvik	difference	Abweichung	różnica	diferencia
+summer i dokumentet stemmer med summen av linjene.	totals in the document match the sum of the lines.	Summen im Dokument stimmen mit der Summe der Zeilen überein.	sum w dokumencie zgadza się z sumą wierszy.	totales del documento coinciden con la suma de las líneas.
+Kontoer er flyttet etter at forklaringen ble laget. Tallene er oppdatert, men teksten kan være utdatert.	Accounts have been moved since the explanation was created. The figures are updated, but the text may be out of date.	Konten wurden verschoben, nachdem die Erklärung erstellt wurde. Die Zahlen sind aktualisiert, der Text kann aber veraltet sein.	Konta zostały przeniesione po utworzeniu wyjaśnienia. Liczby są zaktualizowane, ale tekst może być nieaktualny.	Se han movido cuentas después de crear la explicación. Las cifras están actualizadas, pero el texto puede estar desfasado.
+Lag ny forklaring	Create new explanation	Neue Erklärung erstellen	Utwórz nowe wyjaśnienie	Crear nueva explicación
+Lag forklaring	Create explanation	Erklärung erstellen	Utwórz wyjaśnienie	Crear explicación
+Forklaringen mangler.	The explanation is missing.	Die Erklärung fehlt.	Brak wyjaśnienia.	Falta la explicación.
+mot	vs	ggü.	wobec	frente a
+prosentpoeng mot	percentage points vs	Prozentpunkte ggü.	pkt proc. wobec	puntos porcentuales frente a
+av driftsinntektene	of operating revenue	der Betriebserträge	przychodów operacyjnych	de los ingresos de explotación
+mat / drikke	food / drink	Speisen / Getränke	jedzenie / napoje	comida / bebida
+Hva tallene viser	What the figures show	Was die Zahlen zeigen	Co pokazują liczby	Lo que muestran las cifras
+Forklaringene er laget av Claude ut fra tallene i regnskapet og kan inneholde feil. Sjekk viktige beslutninger med regnskapsføreren.	The explanations are written by Claude from the figures in the statement and may contain errors. Check important decisions with your accountant.	Die Erklärungen erstellt Claude anhand der Zahlen in der GuV; sie können Fehler enthalten. Prüfen Sie wichtige Entscheidungen mit Ihrem Buchhalter.	Wyjaśnienia tworzy Claude na podstawie liczb w sprawozdaniu i mogą zawierać błędy. Ważne decyzje skonsultuj z księgowym.	Las explicaciones las redacta Claude a partir de las cifras y pueden contener errores. Consulta las decisiones importantes con tu contable.
+Resultatregnskap	Profit and loss	Gewinn- und Verlustrechnung	Rachunek zysków i strat	Cuenta de resultados
+Trykk på en linje for å se kontoene bak tallet og forklaringen. Inntekter og kostnader vises som positive tall.	Tap a line to see the accounts behind the figure and the explanation. Revenue and costs are shown as positive numbers.	Tippen Sie auf eine Zeile, um die Konten hinter der Zahl und die Erklärung zu sehen. Erträge und Kosten werden als positive Zahlen angezeigt.	Dotknij wiersza, aby zobaczyć konta i wyjaśnienie. Przychody i koszty są pokazane jako liczby dodatnie.	Toca una línea para ver las cuentas detrás de la cifra y la explicación. Ingresos y costes se muestran como números positivos.
+Post	Item	Posten	Pozycja	Partida
+% av salg	% of sales	% vom Umsatz	% sprzedaży	% de ventas
+budsjett	budget	Budget	budżet	presupuesto
+Forslag til tiltak	Suggested actions	Vorgeschlagene Maßnahmen	Proponowane działania	Acciones propuestas
+Spørsmål til regnskapsføreren	Questions for the accountant	Fragen an den Buchhalter	Pytania do księgowego	Preguntas para el contable
+Kopier spørsmålene	Copy the questions	Fragen kopieren	Kopiuj pytania	Copiar las preguntas
+Usikkerhet i tallgrunnlaget	Uncertainty in the underlying data	Unsicherheit in der Datengrundlage	Niepewność danych źródłowych	Incertidumbre en los datos de base
+Merknader fra innlesingen	Notes from the import	Hinweise aus dem Einlesen	Uwagi z wczytywania	Notas de la importación
+Spør om tallene	Ask about the figures	Fragen zu den Zahlen	Zapytaj o liczby	Pregunta sobre las cifras
+Spørsmål	Question	Frage	Pytanie	Pregunta
+F.eks. Hvorfor økte lønnskostnadene i mars?	E.g. Why did payroll costs rise in March?	Z. B. Warum sind die Personalkosten im März gestiegen?	Np. Dlaczego koszty wynagrodzeń wzrosły w marcu?	P. ej., ¿por qué subieron los costes de personal en marzo?
+Spør	Ask	Fragen	Zapytaj	Preguntar
+Tenker …	Thinking …	Denke nach …	Myślę …	Pensando …
+Last ned originalfil	Download original file	Originaldatei herunterladen	Pobierz oryginalny plik	Descargar archivo original
+Gi nytt navn	Rename	Umbenennen	Zmień nazwę	Cambiar nombre
+Les inn resultatregnskap	Import P/L statement	GuV einlesen	Wczytaj rachunek zysków i strat	Importar cuenta de resultados
+Fra fil	From file	Aus Datei	Z pliku	Desde archivo
+Fra Tripletex	From Tripletex	Aus Tripletex	Z Tripletex	Desde Tripletex
+PDF, Excel (.xlsx, .ods) eller CSV, maks 10 MB. Gjerne flere måneder eller år i samme fil. Dokumentet leses av Claude (Anthropic bruker ikke dataene til å trene modeller) og tar vanligvis 1–3 minutter.	PDF, Excel (.xlsx, .ods) or CSV, max 10 MB. Preferably several months or years in the same file. The document is read by Claude (Anthropic does not use the data to train models) and usually takes 1–3 minutes.	PDF, Excel (.xlsx, .ods) oder CSV, max. 10 MB. Am besten mehrere Monate oder Jahre in einer Datei. Das Dokument wird von Claude gelesen (Anthropic nutzt die Daten nicht zum Trainieren von Modellen) und dauert meist 1–3 Minuten.	PDF, Excel (.xlsx, .ods) lub CSV, maks. 10 MB. Najlepiej kilka miesięcy lub lat w jednym pliku. Dokument czyta Claude (Anthropic nie używa danych do trenowania modeli); zwykle trwa to 1–3 minuty.	PDF, Excel (.xlsx, .ods) o CSV, máx. 10 MB. Mejor varios meses o años en el mismo archivo. Claude lee el documento (Anthropic no usa los datos para entrenar modelos) y suele tardar 1–3 minutos.
+Navn (valgfritt)	Name (optional)	Name (optional)	Nazwa (opcjonalnie)	Nombre (opcional)
+F.eks. Resultat 2025 per måned	E.g. Results 2025 by month	Z. B. Ergebnis 2025 pro Monat	Np. Wynik 2025 miesięcznie	P. ej., Resultado 2025 por mes
+AI-lesing er ikke satt opp, så filer kan ikke leses ennå.	AI reading is not set up, so files cannot be read yet.	Das Lesen per KI ist nicht eingerichtet, daher können noch keine Dateien gelesen werden.	Odczyt AI nie jest skonfigurowany, więc pliki nie mogą jeszcze zostać wczytane.	La lectura con IA no está configurada, así que aún no se pueden leer archivos.
+Henter bokførte tall per måned for kontoklasse 3–8 (saldobalanse) direkte fra Tripletex. Maks 24 måneder.	Fetches posted figures per month for account classes 3–8 (trial balance) directly from Tripletex. Max 24 months.	Ruft gebuchte Zahlen pro Monat für die Kontenklassen 3–8 (Saldenliste) direkt aus Tripletex ab. Max. 24 Monate.	Pobiera zaksięgowane kwoty miesięcznie dla klas kont 3–8 (zestawienie obrotów i sald) bezpośrednio z Tripletex. Maks. 24 miesiące.	Obtiene las cifras contabilizadas por mes de las clases de cuentas 3–8 (balance de sumas y saldos) directamente de Tripletex. Máx. 24 meses.
+Fra måned	From month	Von Monat	Od miesiąca	Desde el mes
+Til måned	To month	Bis Monat	Do miesiąca	Hasta el mes
+Les inn	Import	Einlesen	Wczytaj	Importar
+Forklaring fra Claude	Explanation from Claude	Erklärung von Claude	Wyjaśnienie od Claude	Explicación de Claude
+Forklaring fra Claude (laget før kontoer ble flyttet)	Explanation from Claude (created before accounts were moved)	Erklärung von Claude (erstellt, bevor Konten verschoben wurden)	Wyjaśnienie od Claude (utworzone przed przeniesieniem kont)	Explicación de Claude (creada antes de mover cuentas)
+Følg med:	Keep an eye on:	Im Blick behalten:	Obserwuj:	Vigila:
+Kontoene bak tallet	Accounts behind the figure	Konten hinter der Zahl	Konta składające się na liczbę	Cuentas detrás de la cifra
+Står en konto i feil post, kan du flytte den. Summer og nøkkeltall regnes ut på nytt.	If an account is in the wrong item, you can move it. Totals and key figures are recalculated.	Steht ein Konto im falschen Posten, können Sie es verschieben. Summen und Kennzahlen werden neu berechnet.	Jeśli konto jest w złej pozycji, możesz je przenieść. Sumy i wskaźniki zostaną przeliczone.	Si una cuenta está en la partida equivocada, puedes moverla. Los totales y ratios se recalculan.
+plassert ut fra navnet	placed based on the name	anhand des Namens zugeordnet	przypisane na podstawie nazwy	asignada según el nombre
+flyttet manuelt	moved manually	manuell verschoben	przeniesione ręcznie	movida manualmente
+Mat/drikke: ikke delt	Food/drink: not split	Speisen/Getränke: nicht aufgeteilt	Jedzenie/napoje: bez podziału	Comida/bebida: sin dividir
+Ingen kontoer.	No accounts.	Keine Konten.	Brak kont.	Sin cuentas.
+Sammenlignet med Restoq	Compared with Restoq	Verglichen mit Restoq	W porównaniu z Restoq	Comparado con Restoq
+Leverandørfakturaer registrert i Restoq:	Supplier invoices registered in Restoq:	In Restoq erfasste Lieferantenrechnungen:	Faktury dostawców zarejestrowane w Restoq:	Facturas de proveedores registradas en Restoq:
+stk.	pcs	Stk.	szt.	uds.
+eks. mva	excl. VAT	ohne MwSt.	bez VAT	sin IVA
+av varekostnaden	of the cost of goods	der Warenkosten	kosztu towarów	del coste de mercancías
+Avskrevet (kassert) vare:	Written-off (discarded) goods:	Abgeschriebene (entsorgte) Ware:	Spisany (wyrzucony) towar:	Mercancía dada de baja (desechada):
+Fakturaene i Restoq er ikke nødvendigvis alle innkjøp, og de er ført etter fakturadato – regnskapet kan være periodisert annerledes.	The invoices in Restoq are not necessarily all purchases, and they are recorded by invoice date – the accounts may be accrued differently.	Die Rechnungen in Restoq sind nicht unbedingt alle Einkäufe und nach Rechnungsdatum erfasst – die Buchhaltung kann anders periodisiert sein.	Faktury w Restoq to niekoniecznie wszystkie zakupy i są ujęte według daty faktury – księgowość może być rozliczona w innych okresach.	Las facturas en Restoq no son necesariamente todas las compras y se registran por fecha de factura; la contabilidad puede estar periodificada de otra forma.
+Slik er tallet regnet ut	How the figure is calculated	So wird die Zahl berechnet	Jak obliczono liczbę	Cómo se calcula la cifra
+Regnskapet er lest og forklart.	The statement has been read and explained.	Die GuV wurde eingelesen und erklärt.	Rachunek został wczytany i wyjaśniony.	La cuenta se ha leído y explicado.
+Claude forklarer regnskapet – 1–2 minutter …	Claude is explaining the statement – 1–2 minutes …	Claude erklärt die GuV – 1–2 Minuten …	Claude wyjaśnia rachunek – 1–2 minuty …	Claude está explicando la cuenta: 1–2 minutos …
+Forklaringen er klar.	The explanation is ready.	Die Erklärung ist fertig.	Wyjaśnienie jest gotowe.	La explicación está lista.
+Lagret. Summene er regnet ut på nytt.	Saved. The totals have been recalculated.	Gespeichert. Die Summen wurden neu berechnet.	Zapisano. Sumy zostały przeliczone.	Guardado. Los totales se han recalculado.
+Spørsmålene er kopiert.	The questions have been copied.	Die Fragen wurden kopiert.	Pytania zostały skopiowane.	Se han copiado las preguntas.
+Slettet.	Deleted.	Gelöscht.	Usunięto.	Eliminado.
+Skriv et spørsmål.	Write a question.	Schreiben Sie eine Frage.	Napisz pytanie.	Escribe una pregunta.
+Velg en fil.	Choose a file.	Wählen Sie eine Datei.	Wybierz plik.	Elige un archivo.
+Slette dette resultatregnskapet?	Delete this P/L statement?	Diese GuV löschen?	Usunąć ten rachunek zysków i strat?	¿Eliminar esta cuenta de resultados?
+Analysen, forklaringen, spørsmålene og originalfilen slettes. Kan ikke angres.	The analysis, explanation, questions and original file will be deleted. This cannot be undone.	Analyse, Erklärung, Fragen und Originaldatei werden gelöscht. Dies kann nicht rückgängig gemacht werden.	Analiza, wyjaśnienie, pytania i oryginalny plik zostaną usunięte. Nie można tego cofnąć.	Se eliminarán el análisis, la explicación, las preguntas y el archivo original. No se puede deshacer.
+Leser regnskapet …	Reading the statement …	GuV wird gelesen …	Wczytywanie rachunku …	Leyendo la cuenta …
+Lager forklaring …	Creating explanation …	Erklärung wird erstellt …	Tworzenie wyjaśnienia …	Creando explicación …
+AI-lesing er ikke satt opp (ANTHROPIC_API_KEY i Render). Bare henting fra Tripletex virker, og uten forklaringer.	AI reading is not set up (ANTHROPIC_API_KEY in Render). Only fetching from Tripletex works, and without explanations.	Das Lesen per KI ist nicht eingerichtet (ANTHROPIC_API_KEY in Render). Nur der Abruf aus Tripletex funktioniert, und ohne Erklärungen.	Odczyt AI nie jest skonfigurowany (ANTHROPIC_API_KEY w Render). Działa tylko pobieranie z Tripletex, bez wyjaśnień.	La lectura con IA no está configurada (ANTHROPIC_API_KEY en Render). Solo funciona la importación desde Tripletex, y sin explicaciones.
+Salgsinntekter	Sales revenue	Umsatzerlöse	Przychody ze sprzedaży	Ingresos por ventas
+Andre driftsinntekter	Other operating revenue	Sonstige betriebliche Erträge	Pozostałe przychody operacyjne	Otros ingresos de explotación
+Varekostnad	Cost of goods sold	Warenkosten	Koszt towarów	Coste de mercancías
+Lønnskostnader	Payroll costs	Personalkosten	Koszty wynagrodzeń	Costes de personal
+Av- og nedskrivninger	Depreciation and impairment	Abschreibungen	Amortyzacja i odpisy	Amortizaciones y deterioros
+Frakt og transport ved salg	Freight and transport on sales	Fracht und Transport beim Verkauf	Fracht i transport przy sprzedaży	Fletes y transporte de ventas
+Energi og brensel (produksjon)	Energy and fuel (production)	Energie und Brennstoffe (Produktion)	Energia i paliwo (produkcja)	Energía y combustible (producción)
+Kostnader lokaler	Premises costs	Raumkosten	Koszty lokalu	Costes del local
+Leie av maskiner og inventar	Rental of machinery and fixtures	Miete für Maschinen und Inventar	Najem maszyn i wyposażenia	Alquiler de maquinaria y mobiliario
+Inventar og driftsmateriell	Equipment and supplies	Inventar und Betriebsmaterial	Wyposażenie i materiały eksploatacyjne	Equipamiento y material de explotación
+Reparasjon og vedlikehold	Repairs and maintenance	Reparatur und Instandhaltung	Naprawy i konserwacja	Reparación y mantenimiento
+Fremmede tjenester	External services	Fremdleistungen	Usługi obce	Servicios externos
+Kontor, telefon og IT	Office, phone and IT	Büro, Telefon und IT	Biuro, telefon i IT	Oficina, teléfono e informática
+Transport og reise	Transport and travel	Transport und Reisen	Transport i podróże	Transporte y viajes
+Markedsføring og representasjon	Marketing and entertainment	Marketing und Bewirtung	Marketing i reprezentacja	Marketing y representación
+Forsikring	Insurance	Versicherung	Ubezpieczenie	Seguros
+Lisenser og rettigheter	Licences and rights	Lizenzen und Rechte	Licencje i prawa	Licencias y derechos
+Annen driftskostnad	Other operating expenses	Sonstige betriebliche Aufwendungen	Pozostałe koszty operacyjne	Otros gastos de explotación
+Tap og lignende	Losses and similar	Verluste u. Ä.	Straty i podobne	Pérdidas y similares
+Finansinntekter	Financial income	Finanzerträge	Przychody finansowe	Ingresos financieros
+Finanskostnader	Financial expenses	Finanzaufwendungen	Koszty finansowe	Gastos financieros
+Skattekostnad og andre poster	Tax expense and other items	Steueraufwand und sonstige Posten	Podatek i pozostałe pozycje	Gasto por impuesto y otras partidas
+Sum driftsinntekter	Total operating revenue	Summe Betriebserträge	Przychody operacyjne razem	Total ingresos de explotación
+Bruttofortjeneste	Gross profit	Rohertrag	Zysk brutto ze sprzedaży	Margen bruto
+Sum andre driftskostnader	Total other operating expenses	Summe sonstige betriebliche Aufwendungen	Pozostałe koszty operacyjne razem	Total otros gastos de explotación
+Sum driftskostnader	Total operating expenses	Summe Betriebsaufwendungen	Koszty operacyjne razem	Total gastos de explotación
+Resultat før avskrivninger (EBITDA)	Earnings before depreciation (EBITDA)	Ergebnis vor Abschreibungen (EBITDA)	Wynik przed amortyzacją (EBITDA)	Resultado antes de amortizaciones (EBITDA)
+Driftsresultat	Operating profit	Betriebsergebnis	Wynik operacyjny	Resultado de explotación
+Netto finansposter	Net financial items	Finanzergebnis	Wynik finansowy netto	Resultado financiero neto
+Resultat før skatt	Profit before tax	Ergebnis vor Steuern	Wynik przed opodatkowaniem	Resultado antes de impuestos
+Resultat	Profit	Ergebnis	Wynik	Resultado
+Varekostnad i % av salg	Cost of goods as % of sales	Warenkosten in % vom Umsatz	Koszt towarów w % sprzedaży	Coste de mercancías en % de ventas
+Varekost mat i % av matsalg	Food cost as % of food sales	Wareneinsatz Speisen in % vom Speisenumsatz	Koszt jedzenia w % sprzedaży jedzenia	Coste de comida en % de ventas de comida
+Varekost drikke i % av drikkesalg	Beverage cost as % of beverage sales	Wareneinsatz Getränke in % vom Getränkeumsatz	Koszt napojów w % sprzedaży napojów	Coste de bebida en % de ventas de bebida
+Lønnskostnader i % av salg	Payroll costs as % of sales	Personalkosten in % vom Umsatz	Koszty wynagrodzeń w % sprzedaży	Costes de personal en % de ventas
+Prime cost i % av salg	Prime cost as % of sales	Prime Cost in % vom Umsatz	Prime cost w % sprzedaży	Prime cost en % de ventas
+Lokaler i % av salg	Premises as % of sales	Raumkosten in % vom Umsatz	Lokal w % sprzedaży	Local en % de ventas
+EBITDA-margin	EBITDA margin	EBITDA-Marge	Marża EBITDA	Margen EBITDA
+Driftsmargin	Operating margin	Betriebsmarge	Marża operacyjna	Margen de explotación

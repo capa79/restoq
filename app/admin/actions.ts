@@ -135,6 +135,19 @@ export async function updateOrgAction(form: FormData) {
   go(form, { ok: "Kunden er lagret." });
 }
 
+/** Slår en tilleggsmodul av eller på for en kunde. Foreløpig: «pl» (P/L-analyse, bare for kundens administrator). */
+const MODULES: Record<string, string> = { pl: "P/L-analyse" };
+export async function setModuleAction(form: FormData) {
+  const me = await requireAdmin();
+  const id = num(form, "org");
+  const mod = str(form, "module", 20);
+  if (!MODULES[mod]) go(form, { feil: "Ukjent modul." });
+  const on = str(form, "on", 1) === "1";
+  await (await db()).query("UPDATE orgs SET modules = jsonb_set(COALESCE(modules, '{}'::jsonb), $2, $3::jsonb) WHERE id = $1", [id, `{${mod}}`, on ? "true" : "false"]);
+  await audit(me.email, `${on ? "slo på" : "slo av"} tilleggsmodul`, MODULES[mod], id);
+  go(form, { ok: `${MODULES[mod]} er slått ${on ? "på" : "av"}.` });
+}
+
 export async function openOrgAction(form: FormData) {
   await requireAdmin();
   const token = await sessionToken();

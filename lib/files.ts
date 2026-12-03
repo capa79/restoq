@@ -28,7 +28,9 @@ export async function saveFile(orgId: number, name: string, declared: string, da
   return { id, name: safe, mime, size: data.length };
 }
 
-export async function readFile(orgId: number, id: string) {
+/** opts.pl: originalfiler fra P/L-modulen (id «pl-…») kan bare leses av P/L-modulen selv, ikke via faktura- eller fil-API-ene. */
+export async function readFile(orgId: number, id: string, opts: { pl?: boolean } = {}) {
+  if (id.startsWith("pl-") !== !!opts.pl) return null;
   const p = await db();
   const r = (await p.query("SELECT name, mime, data FROM files WHERE org_id = $1 AND id = $2", [orgId, id])).rows[0];
   return r ? { name: r.name as string, mime: r.mime as string, data: r.data as Buffer } : null;

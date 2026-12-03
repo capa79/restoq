@@ -193,6 +193,8 @@ ALTER TABLE orgs ADD COLUMN IF NOT EXISTS orgnr TEXT NOT NULL DEFAULT '';
 -- Arkiverte kunder: data beholdes, men ingen kan logge inn, og stedets side er borte. Gjenopprettes eller slettes permanent fra Admin → Arkiv.
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_by TEXT NOT NULL DEFAULT '';
+-- Tilleggsmoduler per kunde, f.eks. {"pl": true} for P/L-analyse (slås på i /admin)
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS modules JSONB NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS audit (
   id BIGSERIAL PRIMARY KEY,
   actor TEXT,
