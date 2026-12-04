@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/session";
 import { getUiLang } from "@/lib/i18n";
 import { LangSwitch } from "../lang-switch";
 import { canUsePl } from "@/lib/pl/store";
+import { canUseEasytable, easytableEnabled } from "@/lib/modules";
 
 export const metadata = { title: "Restoq", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -23,7 +24,9 @@ export default async function AppPage() {
   }
   // P/L-modulen (tilleggsmodul): bare kundens administrator, og bare når modulen er slått på for kunden
   const pl = await canUsePl(me);
-  const boot = JSON.stringify({ name: me.name, email: me.email, role: me.role, org: me.org_name, dev: me.is_developer, pl, plOnly: me.access === "pl", countOnly: me.access === "telling", version: (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) }).replace(/</g, "\\u003c");
+  // Easytable (bookingsystem): tilleggsmodul per kunde, synlig for administratorer og ansatte de har valgt
+  const [easytable, easytableModule] = await Promise.all([canUseEasytable(me), me.role === "owner" || me.role === "admin" ? easytableEnabled(me.org_id) : Promise.resolve(false)]);
+  const boot = JSON.stringify({ name: me.name, email: me.email, role: me.role, org: me.org_name, dev: me.is_developer, pl, plOnly: me.access === "pl", countOnly: me.access === "telling", easytable, easytableModule, version: (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) }).replace(/</g, "\\u003c");
   return (
     <>
       <link rel="stylesheet" href={`/restoq-app.css?v=${ASSET_V}`} precedence="default" />

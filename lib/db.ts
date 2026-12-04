@@ -197,6 +197,8 @@ ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_by TEXT NOT NULL DEFAULT '';
 -- Tilleggsmoduler per kunde, f.eks. {"pl": true} for P/L-analyse (slås på i /admin)
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS modules JSONB NOT NULL DEFAULT '{}';
+-- Tilleggsmoduler den enkelte brukeren har fått tilgang til av kundens administrator, f.eks. {easytable}
+ALTER TABLE users ADD COLUMN IF NOT EXISTS modules TEXT[] NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS audit (
   id BIGSERIAL PRIMARY KEY,
   actor TEXT,

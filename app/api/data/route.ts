@@ -1,3 +1,4 @@
+import { canUseEasytable } from "@/lib/modules";
 import { db } from "@/lib/db";
 import { apiUser, canManage, json } from "@/lib/api-auth";
 import { invoiceReaderEnabled } from "@/lib/invoice-reader";
@@ -22,6 +23,8 @@ export async function GET(req: Request) {
     accounting: { available: tripletexConfigured(), connected: !!tx, since: tx?.info?.connectedAt ?? null, system: "Tripletex", lastInbox: tx?.info?.lastInbox ?? null, inboxAuto: tx?.info?.inboxAuto !== false },
     pos: { available: false, connected: !!pos, since: pos?.info?.connectedAt ?? null },
     claude: { available: invoiceReaderEnabled(), connected: invoiceReaderEnabled() },
+    // Easytable (bookingsystem): bare for dem som har tilgang til modulen. API-tilgang hos Easytable er ikke på plass ennå.
+    ...((await canUseEasytable(u)) ? { easytable: { available: false, connected: false } } : {}),
   };
   return json({ docs: out, integrations, me: { name: u.name, email: u.email, role: u.role, canManage: canManage(u), org: u.org_name }, features: { readInvoice: invoiceReaderEnabled() } });
 }

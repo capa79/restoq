@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   if (!canManage(u)) return json({ error: "Bare leder kan se brukerne." }, 403);
   const p = await db();
   const { rows } = await p.query(
-    "SELECT id, email, name, role, access, must_change_password, last_login_at, (google_sub IS NOT NULL) AS google FROM users WHERE org_id = $1 ORDER BY role, name, email",
+    "SELECT id, email, name, role, access, modules, must_change_password, last_login_at, (google_sub IS NOT NULL) AS google FROM users WHERE org_id = $1 ORDER BY role, name, email",
     [u.org_id]
   );
   return json({ users: rows.map((r) => ({ ...r, id: Number(r.id), me: Number(r.id) === u.id })) });
