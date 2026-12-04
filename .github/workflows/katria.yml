@@ -1,0 +1,23 @@
+# Henter dagens og gårsdagens tall fra Katria (kassasystemet) for kunder med Katria-innlogging i hvelvet.
+# Kjøres hver natt etter stenging (03:40 UTC = 04:40 vintertid / 05:40 sommertid i Norge).
+name: Henting fra Katria (hver natt)
+on:
+  schedule:
+    - cron: "40 3 * * *"
+  workflow_dispatch: {}
+jobs:
+  hent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Kall Restoq /api/cron?bare=katria
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then echo "CRON_SECRET er ikke satt – hopper over."; exit 0; fi
+          curl -fsS -m 60 https://restoq.no/api/health > /dev/null || true
+          for i in 1 2 3; do
+            if curl -fsS -m 300 -H "Authorization: Bearer $CRON_SECRET" "https://restoq.no/api/cron?bare=katria"; then echo; exit 0; fi
+            echo "Forsøk $i feilet, prøver igjen om 90 sek."; sleep 90
+          done
+          exit 1
