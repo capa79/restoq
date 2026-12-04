@@ -647,7 +647,7 @@ function vHome(){
   const dispoOn = !NO_RESTOQ && !PL_ONLY;
   const staffOn = !!(MODE_API && BOOT && BOOT.staff), plOn = !!(MODE_API && BOOT && BOOT.pl), bookOn = !!(MODE_API && BOOT && BOOT.easytable);
   let h = `<div class="row between"><div><h2>God ${greet()}</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</div></div>
-    <div class="row head-acts">${clockHtml()}${dispoOn && S.canWrite ? '<button class="btn" data-go="svinn">+ Avskrivning</button><button class="btn primary" data-go="bestill">Lag bestilling</button>' : ''}</div></div>`;
+    <div class="row head-acts">${clockHtml()}</div></div>`;
   if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
   const cards = [];
 
