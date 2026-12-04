@@ -405,28 +405,29 @@ function coverBar(r){
 }
 
 /* ---------- navigasjon ---------- */
+/* Menyen nederst: Oversikt · Dispo · Staff · P/L · Booking.
+ * Dispo samler lager og innkjøp; inne i Dispo er det en egen meny (Oversikt · Bestill · Leverandører · Varer · Varekontroll · Avskrivning · Varetelling). */
+const DISPO = [
+  ['dispo','Oversikt'], ['bestill','Bestill'], ['leverandorer','Leverandører'], ['varer','Varer'], ['faktura','Varekontroll'], ['svinn','Avskrivning'], ['telling','Varetelling'],
+];
+const DISPO_VIEWS = new Set(DISPO.map(x => x[0]));
 const TABS = [
   ['oversikt','Oversikt','<path d="M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z"/>'],
-  ['bestill','Bestill','<path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 5H21l-2 8H7.4l-.4 2H19v2H4.6l1.6-8L4 3H1V1h4.2z"/>'],
-  ['leverandorer','Leverandører','<path d="M4 4h16v2H4zm16 3H4l-1 5v2h1v6h10v-6h4v6h2v-6h1v-2zm-8 11H6v-4h6z"/>'],
-  ['varer','Varer','<path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/>'],
-  ['faktura','Varekontroll','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.5L18.5 9zM8 13h8v2H8zm0 4h8v2H8z"/>'],
-  // Avskrivning, Varetelling og P/L helt til høyre, Booking (Easytable) sist
-  ['svinn','Avskrivning','<path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/>'],
-  ['telling','Varetelling','<path d="M19 3h-4.2A3 3 0 0 0 12 1a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm-2 14-4-4 1.4-1.4L10 14.2l6.6-6.6L18 9z"/>'],
-  // P/L-analyse: tilleggsmodul, bare for kundens administrator (koden lastes fra /app/pl-modul.js)
-  ['pl','P/L','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
+  // Dispo: lager og innkjøp (krever Restoq-tilgang)
+  ['dispo','Dispo','<path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 5H21l-2 8H7.4l-.4 2H19v2H4.6l1.6-8L4 3H1V1h4.2z"/>'],
   // Staff: vaktplanen fra Planday (når Planday er koblet til) – administratorer og ansatte med Staff-tilgang
   ['staff','Staff','<path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1a4.2 4.2 0 0 1 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/>'],
+  // P/L-analyse: tilleggsmodul (koden lastes fra /app/pl-modul.js)
+  ['pl','P/L','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
   // Easytable (bookingsystem): tilleggsmodul per kunde – bare for brukere med tilgang
   ['booking','Booking','<path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14zM7 11h5v5H7z"/>'],
-].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'staff' || (MODE_API && BOOT && BOOT.staff === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] === 'pl' || t[0] === 'booking' || t[0] === 'staff'));
+].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'staff' || (MODE_API && BOOT && BOOT.staff === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] !== 'dispo'));
 /** Varemottak ligger nå som egen fane inne i Varekontroll; gamle lenker til #mottak åpner den. */
 let KTAB0 = null;
 const viewOf = v => { if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } return v; };
 const takeKtab = () => { if (KTAB0){ UI.kTab = KTAB0; KTAB0 = null; } };
 /** Sider brukeren kan åpne: fanene + innstillinger o.l. (ikke uten Restoq-tilgang) */
-const allowedView = v => TABS.some(t => t[0] === v) || (!NO_RESTOQ && ['oppsett', 'leverandorer', 'komigang', 'revisjon'].includes(v));
+const allowedView = v => TABS.some(t => t[0] === v) || (!NO_RESTOQ && !PL_ONLY && (DISPO_VIEWS.has(v) || ['oppsett', 'komigang', 'revisjon'].includes(v)));
 const firstView = () => (TABS[0] && TABS[0][0]) || 'oversikt';
 let view = PL_ONLY ? 'pl' : viewOf((location.hash || '#oversikt').slice(1));
 if (!allowedView(view)) view = firstView();
@@ -455,13 +456,18 @@ function render(){
   const nB = C.items.filter(r => r.status === 'bestill').length;
   renderTabs(nB);
   const ae = document.activeElement; const keep = ae && ae.id ? {id:ae.id, s:ae.selectionStart, e:ae.selectionEnd} : null;
-  ({oversikt:vOversikt, bestill:vBestill, mottak:vVarekontroll, telling:vTelling, booking:vBooking, staff:vStaff, svinn:vSvinn, varer:vVarer, faktura:vVarekontroll, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vOversikt)();
+  ({oversikt:vHome, dispo:vDispo, bestill:vBestill, mottak:vVarekontroll, telling:vTelling, booking:vBooking, staff:vStaff, svinn:vSvinn, varer:vVarer, faktura:vVarekontroll, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vHome)();
   if (keep){ const el = document.getElementById(keep.id); if (el && el !== document.activeElement){ el.focus(); try { if (keep.s != null) el.setSelectionRange(keep.s, keep.e); } catch(e){} } }
 }
 const nInv = () => S.invoices.filter(i => ['kontroll','avvik'].includes(i.status)).length;
 function renderTabs(nB){
   const openO = S.orders.filter(o => o.status === 'bestilt').length;
-  $('#tabs').innerHTML = TABS.map(([k,l,p]) => `<button class="${view===k?'on':''}" data-go="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" fill="currentColor">${p}</svg>${l}${k==='oversikt'&&nB?`<span class="badge">${nB}</span>`:''}${k==='faktura'&&MODE_API&&nInv()?`<span class="badge" style="background:var(--amber)">${nInv()}</span>`:k==='faktura'&&openO?`<span class="badge" style="background:var(--blue)">${openO}</span>`:''}</button>`).join('');
+  const isOn = k => view === k || (k === 'dispo' && DISPO_VIEWS.has(view));
+  $('#tabs').innerHTML = TABS.map(([k,l,p]) => `<button class="${isOn(k)?'on':''}" data-go="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" fill="currentColor">${p}</svg>${l}${k==='dispo'&&nB?`<span class="badge">${nB}</span>`:''}</button>`).join('');
+  // Menyen inne i Dispo (over innholdet), med samme merker som før
+  let sub = $('#subnav'); if (!sub){ sub = document.createElement('nav'); sub.id = 'subnav'; sub.className = 'wrap subnav'; sub.setAttribute('aria-label', 'Dispo'); $('#view').before(sub); }
+  sub.hidden = !DISPO_VIEWS.has(view);
+  if (!sub.hidden) sub.innerHTML = DISPO.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}${k==='bestill'&&nB?` <span class="num">${nB}</span>`:''}${k==='faktura'&&MODE_API&&nInv()?` <span class="num amber">${nInv()}</span>`:k==='faktura'&&openO?` <span class="num">${openO}</span>`:''}</button>`).join('');
   // Valgt fane synlig når fanelinja kan rulles (smale skjermer)
   const on = $('#tabs .on'); if (on && $('#tabs').scrollWidth > $('#tabs').clientWidth) on.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
@@ -552,7 +558,7 @@ function clockParts(){
 // Bare klokkeslett – datoen står allerede under hilsenen
 function clockHtml(){ const c = clockParts(); return `<time class="rq-clock notranslate" id="rqClock" datetime="${c.iso}"><span class="rq-clock-time">${c.time}</span></time>`; }
 setInterval(() => { const el = document.getElementById('rqClock'); if (!el) return; const c = clockParts(); el.setAttribute('datetime', c.iso); el.firstElementChild.textContent = c.time; }, 1000);
-function vOversikt(){
+function vDispo(){
   const it = C.items, set = SET();
   const act = it.filter(r => r.active);
   const nB = act.filter(r => r.status==='bestill'), nS = act.filter(r => r.status==='snart'), nT = act.filter(r => r.status==='tell'), wr = it.filter(r => r.wasteRisk);
@@ -560,8 +566,8 @@ function vOversikt(){
   const openO = S.orders.filter(o => o.status === 'bestilt');
   const today = C.today;
   const due = openO.filter(o => o.deliveryDate <= today);
-  let h = `<div class="row between"><div><h2>God ${greet()}</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)} · forventet matsalg ${kr(C.sales)} per uke</div></div>
-    <div class="row head-acts">${clockHtml()}<button class="btn" data-go="svinn">+ Avskrivning</button><button class="btn primary" data-go="bestill">Lag bestilling</button></div></div>`;
+  let h = `<div class="row between"><div><h2>Dispo</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)} · forventet matsalg ${kr(C.sales)} per uke</div></div>
+    <div class="row head-acts"><button class="btn" data-go="svinn">+ Avskrivning</button><button class="btn primary" data-go="bestill">Lag bestilling</button></div></div>`;
   h += roNote();
   if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
   h += auditCardHtml('oversikt');
@@ -590,6 +596,101 @@ function vOversikt(){
   $('#view').innerHTML = h; bindSetupChecklist($('#view'));
   document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { const f = b.dataset.filter; UI.vStatus = f; UI.vSup=''; UI.vStore=''; UI.vSearch=''; go('varer'); });
   bindItemRows(); bindCal();
+}
+/* ================= OVERSIKT (hovedsiden) =================
+ * Samler det viktigste fra modulene brukeren har tilgang til: Dispo (lager og innkjøp), Staff, Booking og P/L.
+ * Har brukeren ikke tilgang til en modul, vises ingenting fra den. */
+let PL_HOME = null;
+async function loadPlHome(){ PL_HOME = {loading: true}; try { const r = await api('GET', '/api/pl'); PL_HOME = {items: r.items || []}; } catch(e){ PL_HOME = {err: e.message || 'Kunne ikke hente.'}; } if (view === 'oversikt') render(); }
+function vHome(){
+  const today = C.today;
+  const dispoOn = !NO_RESTOQ && !PL_ONLY;
+  const staffOn = !!(MODE_API && BOOT && BOOT.staff), plOn = !!(MODE_API && BOOT && BOOT.pl), bookOn = !!(MODE_API && BOOT && BOOT.easytable);
+  let h = `<div class="row between"><div><h2>God ${greet()}</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</div></div>
+    <div class="row head-acts">${clockHtml()}${dispoOn && S.canWrite ? '<button class="btn" data-go="svinn">+ Avskrivning</button><button class="btn primary" data-go="bestill">Lag bestilling</button>' : ''}</div></div>`;
+  if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
+  const cards = [];
+
+  // Dispo: lager og innkjøp
+  if (dispoOn){
+    const act = C.items.filter(r => r.active);
+    const nB = act.filter(r => r.status === 'bestill').length, nS = act.filter(r => r.status === 'snart').length, wr = C.items.filter(r => r.wasteRisk).length;
+    const openO = S.orders.filter(o => o.status === 'bestilt');
+    const dueToday = openO.filter(o => o.deliveryDate === today).length, late = openO.filter(o => o.deliveryDate < today).length;
+    const inv = MODE_API ? nInv() : 0;
+    const notes = [];
+    if (!C.cur) notes.push('<span>Ingen varetelling ennå – start med første telling.</span>');
+    else if (daysBetween(C.cur.date, today) > 35) notes.push(`<span>Siste telling var ${daysBetween(C.cur.date, today)} dager siden.</span>`);
+    if (late) notes.push(`<span>${late} bestilling${late > 1 ? 'er' : ''} skulle vært levert.</span>`);
+    if (inv) notes.push(`<span>${inv} faktura${inv > 1 ? 'er' : ''} venter på kontroll.</span>`);
+    cards.push(`<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Dispo</h3><button class="btn sm" data-go="dispo">Åpne Dispo</button></div>
+      <div class="grid g4 home-tiles">
+        <button class="tile red" data-go="bestill"><span class="lbl">Bestill nå</span><span class="big">${nB}</span><span class="small muted">varer</span></button>
+        <button class="tile amber" data-go="varer"><span class="lbl">Snart</span><span class="big">${nS}</span><span class="small muted">varer</span></button>
+        <button class="tile blue" data-go="mottak"><span class="lbl">Leveranser i dag</span><span class="big">${dueToday}</span><span class="small muted">${openO.length} åpne bestillinger</span></button>
+        <button class="tile ${wr ? 'amber' : 'green'}" data-go="dispo"><span class="lbl">Svinnrisiko</span><span class="big">${wr}</span><span class="small muted">varer</span></button>
+      </div>${notes.length ? `<div class="small muted">${notes.join(' · ')}</div>` : ''}</div>`);
+  }
+
+  // Staff: vaktplanen fra Planday (denne uka)
+  if (staffOn){
+    const from = isoMon(today), to = addDays(from, 6), key = from + ':' + to, cd = STD[key];
+    if (!cd || (!cd.data && !cd.loading && !cd.err) || (cd.at && Date.now() - cd.at > 10 * 6e4 && !cd.loading)) loadStaff(from, to);
+    let body = '';
+    if (cd && cd.err) body = `<div class="note warn"><div>${esc(cd.err)}</div></div>`;
+    else if (!cd || !cd.data) body = '<div class="muted small">Henter vaktplanen fra Planday …</div>';
+    else {
+      const sh = cd.data.shifts.filter(x => x.employeeId), rev = cd.data.revenue || {};
+      const tMin = sh.filter(x => x.date === today).reduce((t, x) => t + x.minutes, 0);
+      const tPeople = new Set(sh.filter(x => x.date === today).map(x => x.employeeId)).size;
+      const wMin = sh.reduce((t, x) => t + x.minutes, 0);
+      let aRev = 0, aMin = 0, pRev = 0, pMin = 0;
+      for (let d = from; d <= to; d = addDays(d, 1)){ const m = sh.filter(x => x.date === d).reduce((t, x) => t + x.minutes, 0); const r = rev[d] || {}; if (r.actual != null){ aRev += r.actual; aMin += m; } if (r.plan != null){ pRev += r.plan; pMin += m; } }
+      const open = cd.data.shifts.filter(x => !x.employeeId && x.date >= today).length;
+      body = `<div class="grid g4 home-tiles">
+        <div class="tile"><span class="lbl">Timer i dag</span><span class="big">${hrs(tMin)}</span><span class="small muted">${tPeople} på vakt</span></div>
+        <div class="tile"><span class="lbl">Timer denne uka</span><span class="big">${hrs(wMin)}</span><span class="small muted">${sh.length} vakter</span></div>
+        <div class="tile"><span class="lbl">Effektivitet hittil</span><span class="big">${aMin ? nf0.format(Math.round(aRev / (aMin / 60))) : '–'}</span><span class="small muted">kr per planlagte time</span></div>
+        <div class="tile ${open ? 'amber' : ''}"><span class="lbl">Effektivitet plan</span><span class="big">${pMin ? nf0.format(Math.round(pRev / (pMin / 60))) : '–'}</span><span class="small muted">${open ? `${open} ledige vakter` : 'kr per planlagte time'}</span></div>
+      </div>`;
+    }
+    cards.push(`<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Staff</h3><button class="btn sm" data-go="staff">Åpne Staff</button></div>${body}</div>`);
+  }
+
+  // Booking: bookinger fra Easytable
+  if (bookOn){
+    const et = (S.integrations || {}).easytable || {};
+    let body;
+    if (!et.connected) body = '<div class="muted small">Easytable er ikke koblet til.</div>';
+    else {
+      const days = (et.days || []).filter(d => d.d >= today); const t = days.find(d => d.d === today) || {bookings: 0, guests: 0, lunch: 0, dinner: 0};
+      const w = days.slice(0, 7); const big = w.reduce((a, d) => a + (d.large || 0), 0);
+      body = `<div class="grid g4 home-tiles">
+        <div class="tile"><span class="lbl">Gjester i dag</span><span class="big">${nf0.format(t.guests)}</span><span class="small muted">${nf0.format(t.bookings)} bookinger</span></div>
+        <div class="tile"><span class="lbl">Lunsj / kveld</span><span class="big">${nf0.format(t.lunch)} / ${nf0.format(t.dinner)}</span><span class="small muted">gjester i dag</span></div>
+        <div class="tile"><span class="lbl">Neste 7 dager</span><span class="big">${nf0.format(w.reduce((a, d) => a + d.guests, 0))}</span><span class="small muted">${nf0.format(w.reduce((a, d) => a + d.bookings, 0))} bookinger</span></div>
+        <div class="tile ${big ? 'amber' : ''}"><span class="lbl">Store selskaper</span><span class="big">${big}</span><span class="small muted">neste 7 dager</span></div>
+      </div>${et.error ? `<div class="small" style="color:var(--amber)">${esc(et.error)}</div>` : ''}`;
+    }
+    cards.push(`<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Booking</h3><button class="btn sm" data-go="booking">Åpne Booking</button></div>${body}</div>`);
+  }
+
+  // P/L: resultatregnskap
+  if (plOn){
+    if (!PL_HOME) loadPlHome();
+    const items = (PL_HOME && PL_HOME.items) || [];
+    const last = items[0];
+    const name = last && (last.name || last.title || (last.statement && last.statement.name) || '');
+    cards.push(`<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>P/L</h3><button class="btn sm" data-go="pl">Åpne P/L</button></div>
+      <div class="small">${PL_HOME && PL_HOME.err ? `<span class="muted">${esc(PL_HOME.err)}</span>` : !PL_HOME || PL_HOME.loading ? '<span class="muted">Henter …</span>' : items.length ? `<span>${items.length} resultatregnskap lest inn</span>${name ? ` <span class="muted">· sist:</span> <b class="notranslate">${esc(name)}</b>` : ''}` : '<span class="muted">Ingen resultatregnskap lest inn ennå.</span>'}</div></div>`);
+  }
+
+  if (!cards.length) h += '<div class="card"><div class="empty">Du har ikke tilgang til noen moduler ennå. Ta kontakt med administratoren.</div></div>';
+  h += `<div class="grid home-grid">${cards.join('')}</div>`;
+  // Kalenderen samler bestillingsfrister, leveranser, omsetning og (med Staff-tilgang) timer og effektivitet
+  if (dispoOn) h += calHtml();
+  $('#view').innerHTML = h;
+  if (dispoOn) bindCal();
 }
 /* Leverandør-topplister på Oversikt: hvem som betyr mest, og hvem som koster mest i gebyrer, frister og feil. */
 const SUP_RANK_DAYS = 90;
@@ -2482,7 +2583,7 @@ async function loadStaff(from, to){
   STD[k] = {...(c || {}), loading: true, err: null};
   try { const r = await api('GET', `/api/planday/skift?fra=${from}&til=${to}`); STD[k] = {data: r, at: Date.now()}; }
   catch(e){ STD[k] = {...(c || {}), loading: false, err: e.message || 'Kunne ikke hente vaktplanen.'}; }
-  if (view === 'staff' || view === 'oversikt') render();
+  if (view === 'staff' || view === 'oversikt' || view === 'dispo') render();
 }
 const hrs = m => { const h = m / 60; return (Math.round(h * 10) / 10).toLocaleString('nb-NO'); };
 const stColor = x => x.color || 'var(--blue)';

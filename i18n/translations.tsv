@@ -2327,3 +2327,33 @@ Effektivitet = omsetning delt på planlagte timer.	Efficiency = revenue divided 
 {0} kr/t	{0} NOK/h	{0} NOK/Std.	{0} NOK/godz.	{0} NOK/h
 (plan)	(plan)	(Plan)	(plan)	(plan)
 t = planlagte timer, kr/t = omsetning per planlagte time (Staff)	h = planned hours, NOK/h = revenue per planned hour (Staff)	Std. = geplante Stunden, NOK/Std. = Umsatz pro geplanter Stunde (Personal)	godz. = zaplanowane godziny, NOK/godz. = obrót na zaplanowaną godzinę (Personel)	h = horas planificadas, NOK/h = facturación por hora planificada (Personal)
+Dispo	Dispo	Dispo	Dispo	Dispo
+Åpne Dispo	Open Dispo	Dispo öffnen	Otwórz Dispo	Abrir Dispo
+Åpne Staff	Open Staff	Personal öffnen	Otwórz Personel	Abrir Personal
+Åpne Booking	Open Booking	Buchungen öffnen	Otwórz Rezerwacje	Abrir Reservas
+Åpne P/L	Open P/L	GuV öffnen	Otwórz P/L	Abrir P/L
+Leveranser i dag	Deliveries today	Lieferungen heute	Dostawy dziś	Entregas hoy
+{0} åpne bestillinger	{0} open orders	{0} offene Bestellungen	{0} otwartych zamówień	{0} pedidos abiertos
+Ingen varetelling ennå – start med første telling.	No stock count yet – start with the first count.	Noch keine Inventur – beginnen Sie mit der ersten Zählung.	Brak inwentaryzacji – zacznij od pierwszego liczenia.	Aún no hay recuento – empieza con el primero.
+Siste telling var {0} dager siden.	The last count was {0} days ago.	Die letzte Zählung ist {0} Tage her.	Ostatnie liczenie było {0} dni temu.	El último recuento fue hace {0} días.
+{0} bestilling skulle vært levert.	{0} order should have been delivered.	{0} Bestellung hätte geliefert werden sollen.	{0} zamówienie powinno być dostarczone.	{0} pedido debería haberse entregado.
+{0} bestillinger skulle vært levert.	{0} orders should have been delivered.	{0} Bestellungen hätten geliefert werden sollen.	{0} zamówień powinno być dostarczonych.	{0} pedidos deberían haberse entregado.
+{0} faktura venter på kontroll.	{0} invoice is awaiting checking.	{0} Rechnung wartet auf Prüfung.	{0} faktura czeka na sprawdzenie.	{0} factura pendiente de revisión.
+{0} fakturaer venter på kontroll.	{0} invoices are awaiting checking.	{0} Rechnungen warten auf Prüfung.	{0} faktur czeka na sprawdzenie.	{0} facturas pendientes de revisión.
+Timer i dag	Hours today	Stunden heute	Godziny dziś	Horas hoy
+{0} på vakt	{0} on shift	{0} im Dienst	{0} na zmianie	{0} en turno
+Timer denne uka	Hours this week	Stunden diese Woche	Godziny w tym tygodniu	Horas esta semana
+Effektivitet hittil	Efficiency so far	Effizienz bisher	Wydajność dotychczas	Eficiencia hasta ahora
+kr per planlagte time	NOK per planned hour	NOK pro geplanter Stunde	NOK na zaplanowaną godzinę	NOK por hora planificada
+Effektivitet plan	Efficiency, plan	Effizienz Plan	Wydajność plan	Eficiencia plan
+{0} ledige vakter	{0} open shifts	{0} offene Schichten	{0} wolnych zmian	{0} turnos abiertos
+Gjester i dag	Guests today	Gäste heute	Goście dziś	Comensales hoy
+Lunsj / kveld	Lunch / dinner	Mittag / Abend	Lunch / kolacja	Almuerzo / cena
+gjester i dag	guests today	Gäste heute	gości dziś	comensales hoy
+Neste 7 dager	Next 7 days	Nächste 7 Tage	Następne 7 dni	Próximos 7 días
+neste 7 dager	next 7 days	nächste 7 Tage	następne 7 dni	próximos 7 días
+Easytable er ikke koblet til.	Easytable is not connected.	Easytable ist nicht verbunden.	Easytable nie jest połączony.	Easytable no está conectado.
+{0} resultatregnskap lest inn	{0} income statements imported	{0} GuV eingelesen	{0} rachunków wyników wczytanych	{0} cuentas de resultados importadas
+· sist:	· latest:	· zuletzt:	· ostatni:	· último:
+Ingen resultatregnskap lest inn ennå.	No income statement imported yet.	Noch keine GuV eingelesen.	Nie wczytano jeszcze rachunku wyników.	Aún no se ha importado ninguna cuenta de resultados.
+Du har ikke tilgang til noen moduler ennå. Ta kontakt med administratoren.	You don't have access to any modules yet. Contact your administrator.	Sie haben noch keinen Zugriff auf Module. Wenden Sie sich an den Administrator.	Nie masz jeszcze dostępu do żadnych modułów. Skontaktuj się z administratorem.	Aún no tienes acceso a ningún módulo. Contacta con el administrador.
