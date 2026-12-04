@@ -537,8 +537,9 @@ function clockParts(){
   const day = new Intl.DateTimeFormat(loc, {weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Oslo'}).format(n);
   return {time, day: day.charAt(0).toUpperCase() + day.slice(1), iso: n.toISOString()};
 }
-function clockHtml(){ const c = clockParts(); return `<time class="rq-clock notranslate" id="rqClock" datetime="${c.iso}"><span class="rq-clock-time">${c.time}</span><span class="rq-clock-date">${esc(c.day)}</span></time>`; }
-setInterval(() => { const el = document.getElementById('rqClock'); if (!el) return; const c = clockParts(); el.setAttribute('datetime', c.iso); el.firstElementChild.textContent = c.time; el.lastElementChild.textContent = c.day; }, 1000);
+// Bare klokkeslett – datoen står allerede under hilsenen
+function clockHtml(){ const c = clockParts(); return `<time class="rq-clock notranslate" id="rqClock" datetime="${c.iso}"><span class="rq-clock-time">${c.time}</span></time>`; }
+setInterval(() => { const el = document.getElementById('rqClock'); if (!el) return; const c = clockParts(); el.setAttribute('datetime', c.iso); el.firstElementChild.textContent = c.time; }, 1000);
 function vOversikt(){
   const it = C.items, set = SET();
   const act = it.filter(r => r.active);
