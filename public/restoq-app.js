@@ -3,6 +3,8 @@ const BOOT = (() => { try { const el = document.getElementById('boot'); return e
 const MODE_API = !!BOOT; // restoq.no: data via egen server. Ellers prototype (Claude-artifact eller lokalt).
 /** Bruker med bare lesetilgang til resultatregnskapet (P/L): ser bare P/L-fanen */
 const PL_ONLY = !!(BOOT && BOOT.plOnly);
+/** Bruker med bare varetelling (Stock Count): ser bare Varetelling, kan telle og ta varer ut av sortimentet */
+const COUNT_ONLY = !!(BOOT && BOOT.countOnly) && !PL_ONLY;
 const SEED = (() => { try { const el = document.getElementById('seed'); return el ? JSON.parse(el.textContent) : null; } catch(e){ return null; } })() || {items:[], weeks:[], suppliers:[]};
 const BASE_ITEMS = SEED.items;
 /* Anbefalt bestillingsfrekvens per lagertype (dager mellom hver gang varetypen fylles opp) */
@@ -405,24 +407,24 @@ const TABS = [
   ['oversikt','Oversikt','<path d="M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z"/>'],
   ['bestill','Bestill','<path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 5H21l-2 8H7.4l-.4 2H19v2H4.6l1.6-8L4 3H1V1h4.2z"/>'],
   ['mottak','Varemottak','<path d="M20 8h-3V4H3a2 2 0 0 0-2 2v11h2a3 3 0 0 0 6 0h6a3 3 0 0 0 6 0h2v-5zM6 18.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm13.5-9 2 2.5H17V9.5zM18 18.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/>'],
-  ['telling','Varetelling','<path d="M19 3h-4.2A3 3 0 0 0 12 1a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm-2 14-4-4 1.4-1.4L10 14.2l6.6-6.6L18 9z"/>'],
   ['svinn','Avskrivning','<path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/>'],
   ['varer','Varer','<path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/>'],
   ['leverandorer','Leverandører','<path d="M4 4h16v2H4zm16 3H4l-1 5v2h1v6h10v-6h4v6h2v-6h1v-2zm-8 11H6v-4h6z"/>'],
   ['faktura','Faktura','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.5L18.5 9zM8 13h8v2H8zm0 4h8v2H8z"/>'],
+  ['telling','Varetelling','<path d="M19 3h-4.2A3 3 0 0 0 12 1a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm-2 14-4-4 1.4-1.4L10 14.2l6.6-6.6L18 9z"/>'],
   // P/L-analyse: tilleggsmodul, bare for kundens administrator (koden lastes fra /app/pl-modul.js)
   ['pl','P/L','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
-].filter(t => (t[0] !== 'faktura' || MODE_API) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl'));
-let view = PL_ONLY ? 'pl' : (location.hash || '#oversikt').slice(1);
+].filter(t => (t[0] !== 'faktura' || MODE_API) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!COUNT_ONLY || t[0] === 'telling'));
+let view = PL_ONLY ? 'pl' : COUNT_ONLY ? 'telling' : (location.hash || '#oversikt').slice(1);
 if (!TABS.find(t => t[0] === view) && !['oppsett', 'leverandorer', 'komigang'].includes(view)) view = 'oversikt';
-function go(v){ if (PL_ONLY) v = 'pl'; view = v; if (location.hash !== '#'+v) history.replaceState(null,'','#'+v); $('#main').scrollTop = 0; render(); }
+function go(v){ if (PL_ONLY) v = 'pl'; if (COUNT_ONLY) v = 'telling'; view = v; if (location.hash !== '#'+v) history.replaceState(null,'','#'+v); $('#main').scrollTop = 0; render(); }
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('#hHome'); if (!a) return; e.preventDefault(); try { if (typeof closeModal === 'function') closeModal(); if (typeof closeDrawer === 'function') closeDrawer(); } catch(_){} go('oversikt'); });
-window.addEventListener('hashchange', () => { const v = PL_ONLY ? 'pl' : location.hash.slice(1); if (v && v !== view){ view = v; render(); } });
+window.addEventListener('hashchange', () => { const v = PL_ONLY ? 'pl' : COUNT_ONLY ? 'telling' : location.hash.slice(1); if (v && v !== view){ view = v; render(); } });
 if ($('#btnSettings')) $('#btnSettings').onclick = () => go('oppsett');
 
 /* ---------- UI-tilstand (ikke lagret delt) ---------- */
 const UI = { sup:'SG', delivery:null, draft:{}, showAll:false, ordSearch:'',
-  cStore:'Kjøl', cSearch:'', cOnlyOpen:false,
+  cStore:'Kjøl', cSearch:'', cOnlyOpen:false, cClean:false,
   wItem:null, wSearch:'', wQty:'', wReason:REASONS[0], wDate:null, wComment:'',
   vSearch:'', vSup:'', vStore:'', vStatus:'', vSort:'cover', vDir:1, vActive:true };
 try { const d = JSON.parse(localStorage.getItem('ac-dispo-draft')); if (d) UI.draft = d; } catch(e){}
@@ -618,7 +620,7 @@ function vBestill(){
   const code = UI.sup; const s = set.suppliers[code];
   if (!UI.delivery) UI.delivery = nextDelivery(code, C.today);
   const draft = UI.draft[code] || (UI.draft[code] = {});
-  const all = C.items.filter(r => r.sup === code);
+  const all = C.items.filter(r => r.sup === code && !r.discontinued);
   const sq = UI.ordSearch.trim().toLowerCase();
   let rows = all.filter(r => UI.showAll || sq || r.sugg > 0 || draft[r.id] != null);
   if (sq) rows = rows.filter(r => (r.name + ' ' + r.no).toLowerCase().includes(sq));
@@ -703,8 +705,28 @@ function vMottak(){
 
 /* ================= VARETELLING ================= */
 let countSaveTimer = null, countWork = null, countSaving = false, countDirty = false;
+/** Ta en vare ut av sortimentet (eller inn igjen). Varen slettes ikke: historikk, fakturaer og P/L beholdes. */
+async function setSortiment(id, out){
+  if (MODE_API){
+    const r = await api('POST', '/api/items/sortiment', {id, out});
+    S.itemcfg = r.items; lastLocalWrite = Date.now();
+  } else {
+    const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov:{}})); cfg.ov = cfg.ov || {}; const o = cfg.ov[id] || {};
+    if (out){ if (!o.discontinued) o.activeBefore = o.active === undefined ? null : o.active; o.discontinued = true; o.discontinuedAt = new Date().toISOString(); o.active = false; }
+    else { if ('activeBefore' in o){ if (o.activeBefore === null) delete o.active; else o.active = o.activeBefore; } delete o.discontinued; delete o.discontinuedAt; delete o.discontinuedBy; delete o.activeBefore; }
+    cfg.ov[id] = o; await saveItemCfg(cfg);
+  }
+  ALT_CACHE = null;
+}
+function confirmOut(it, after){
+  confirmBox('Ta varen ut av sortimentet?', 'Varen vises ikke lenger i varetellingen eller i bestillingsforslag. Tidligere tellinger, fakturaer og P/L beholdes. Varen kan tas inn igjen senere.', 'Ta ut av sortiment', async () => {
+    try { await setSortiment(it.id, true); if (after) after(); toast('Varen er tatt ut av sortimentet.'); render(); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); }
+  });
+}
 function vTelling(){
-  const items = getItems();
+  const allItems = getItems();
+  const out = allItems.filter(i => i.discontinued);
+  const items = allItems.filter(i => !i.discontinued);
   const draft = S.counts.find(c => c.status === 'pågår');
   const done = S.counts.filter(c => c.status === 'fullført').sort((a,b) => a.date < b.date ? 1 : -1);
   let h = `<div><h2>Varetelling</h2><div class="muted">Tell én gang i måneden, siste dag etter stenging. Gå hylle for hylle: kjøl, frys, tørrvare.</div></div>` + roNote();
@@ -732,15 +754,17 @@ function vTelling(){
     const theoAny = items.some(i => isCounted(i) && tq(i) != null);
     const diffV = val - theoCounted;
     h += `<div class="card"><div class="row between"><div><h3>Telling ${fmtDL(countWork.date)}</h3><div class="small muted">Lagres automatisk mens du teller · ${countSaving ? 'lagrer …' : countDirty ? 'endringer venter' : 'alt er lagret'}</div></div>
-      <div class="row"><span class="num"><b>${nDone}</b> av ${items.length} talt · ${kr(val)}</span><button class="btn sm" id="cImport" ${ro()}>Importer fra Excel/CSV</button><button class="btn danger sm" id="cDiscard" ${ro()}>Forkast</button></div></div>
+      <div class="row"><span class="num"><b>${nDone}</b> av ${items.length} talt · ${kr(val)}</span><button class="btn sm ${UI.cClean ? 'primary' : ''}" id="cClean" ${ro()} title="Ta varer som ikke lenger føres, ut av sortimentet">${UI.cClean ? 'Ferdig med å rydde' : 'Rydd i sortimentet'}</button><button class="btn sm" id="cImport" ${ro()}>Importer fra Excel/CSV</button><button class="btn danger sm" id="cDiscard" ${ro()}>Forkast</button></div></div>
       <div class="progress" style="margin-top:10px"><span style="width:${nDone/items.length*100}%"></span></div>
       ${hasTheo ? `<div class="grid g3 cvals" style="margin-top:12px"><div><div class="small muted">Teoretisk verdi (talte varer)</div><div class="num big2">${theoAny ? kr(theoCounted) : '–'}</div></div><div><div class="small muted">Faktisk verdi (talt)</div><div class="num big2">${kr(val)}</div></div><div><div class="small muted">Avvik</div><div class="num big2 ${theoAny && diffV < -0.5 ? 'neg' : theoAny && diffV > 0.5 ? 'pos' : ''}">${theoAny ? `${diffV > 0 ? '+' : ''}${kr(diffV)}${theoCounted ? ` <span class="small">(${diffV > 0 ? '+' : ''}${nf1.format(diffV / theoCounted * 100)} %)</span>` : ''}` : '–'}</div></div></div>` : '<div class="small muted" style="margin-top:8px">Teoretisk verdi vises fra og med andre telling.</div>'}</div>`;
     h += `<div class="row between"><div class="chips">${[...STORES,'Alle'].map(s => { const arr = s==='Alle'?items:byStore(s); const d = arr.filter(isCounted).length; return `<button class="chip ${UI.cStore===s&&!sq?'on':''}" data-cs="${s}">${s} <span class="num muted">${d}/${arr.length}</span></button>`; }).join('')}
       <button class="chip ${UI.cOnlyOpen?'on':''}" id="cOpen">Bare utalte</button></div><div style="min-width:220px;flex:1;max-width:340px"><input type="search" id="cSearch" placeholder="Søk vare" value="${esc(UI.cSearch)}"></div></div>`;
+    if (UI.cClean) h += `<div class="note warn"><div><b>Rydd i sortimentet.</b> <span>Trykk «Ut av sortiment» på varer dere ikke lenger har på lager og ikke skal bestille igjen. Varen forsvinner fra tellingen og bestillingsforslagene, men tidligere tellinger, fakturaer og P/L beholdes.</span></div></div>`;
     h += `<div class="card flush">` + (list.length ? list.map(i => { const l = L[i.id] || {}; const pv = prevC && prevC.lines && prevC.lines[i.id] ? prevC.lines[i.id].q : null; return `<div class="countrow ${isCounted(i)?'done':''}" id="row-${esc(i.id)}">
         <div><div class="iname">${esc(i.name)}</div><div class="isub">${esc(i.stor)} · ${esc(i.cat)} · ${i.sup} ${esc(i.no)} · telles i <b>${esc(i.unit)}</b>${pv!=null?' · forrige: '+q(pv):''}${tq(i)!=null?` · teoretisk: <b>${q(Math.round(tq(i)*10)/10)}</b>${isCounted(i) ? (d => Math.abs(d) >= 0.05 ? ` <span class="${d < 0 ? 'neg' : 'pos'}">(${d > 0 ? '+' : ''}${q(Math.round(d*10)/10)})</span>` : ' ✓')(L[i.id].q - tq(i)) : ''}`:''}</div></div>
-        <div class="row" style="gap:6px;flex-wrap:nowrap"><div class="stepper"><button data-cstep="-1" data-id="${esc(i.id)}" ${ro()}>−</button><input id="c-${esc(i.id)}" inputmode="decimal" data-cq="${esc(i.id)}" value="${l.q!=null&&l.q!==''?String(l.q).replace('.',','):''}" placeholder="–" ${ro()}><button data-cstep="1" data-id="${esc(i.id)}" ${ro()}>+</button></div><button class="btn sm" data-zero="${esc(i.id)}" title="Tom hylle" ${ro()}>Tom</button></div>
+        <div class="row" style="gap:6px;flex-wrap:nowrap"><div class="stepper"><button data-cstep="-1" data-id="${esc(i.id)}" ${ro()}>−</button><input id="c-${esc(i.id)}" inputmode="decimal" data-cq="${esc(i.id)}" value="${l.q!=null&&l.q!==''?String(l.q).replace('.',','):''}" placeholder="–" ${ro()}><button data-cstep="1" data-id="${esc(i.id)}" ${ro()}>+</button></div><button class="btn sm" data-zero="${esc(i.id)}" title="Tom hylle" ${ro()}>Tom</button>${UI.cClean ? `<button class="btn sm danger" data-cout="${esc(i.id)}" title="Varen føres ikke lenger" ${ro()}>Ut av sortiment</button>` : ''}</div>
         <div class="expwrap"><input type="date" class="exp" id="e-${esc(i.id)}" data-ce="${esc(i.id)}" value="${l.exp||''}" title="Tidligste utløpsdato" aria-label="Tidligste utløpsdato" ${ro()}></div></div>`; }).join('') : `<div class="empty">${UI.cOnlyOpen ? 'Alt er talt her. 🎉' : 'Ingen varer.'}</div>`) + `</div>`;
+    if (UI.cClean && out.length) h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Ute av sortiment (${out.length})</h3><div class="small muted">Telles ikke og får ikke bestillingsforslag. Ta inn igjen hvis varen skal føres på nytt.</div></div><table><tbody>${out.map(i => `<tr><td><div class="iname">${esc(i.name)}</div><div class="isub">${esc(i.stor)} · ${i.sup} ${esc(i.no)}${i.discontinuedAt ? ' · tatt ut ' + fmtDL(String(i.discontinuedAt).slice(0,10)) : ''}${i.discontinuedBy ? ' <span translate="no">(' + esc(i.discontinuedBy) + ')</span>' : ''}</div></td><td class="n"><button class="btn sm" data-cin="${esc(i.id)}" ${ro()}>Ta inn igjen</button></td></tr>`).join('')}</tbody></table></div>`;
     h += `<div class="note info small">Tell i enheten som står på varen. Skriv <b>0</b> eller trykk «Tom» hvis varen hører til lageret men er tom. La feltet stå tomt hvis varen ikke føres. Datofeltet er <b>tidligste utløpsdato</b> (eldste pakning) – den gir varsel om svinnrisiko.</div>`;
     h += `<div class="sticky-foot"><div class="footbar"><div class="num"><b>${nDone}</b> av ${items.length} varer talt</div><div style="flex:1"></div><button class="btn primary lg" id="cFinish" ${ro()}>Fullfør telling</button></div></div>`;
   }
@@ -765,6 +789,9 @@ function vTelling(){
   document.querySelectorAll('[data-cstep]').forEach(b => b.onclick = () => { const id = b.dataset.id; const it = items.find(i => i.id === id); const step = it.pack > 0 && it.pack < 1 ? it.pack : 1; const cur = L[id] && L[id].q != null ? L[id].q : 0; const v = Math.max(0, Math.round((cur + step*Number(b.dataset.cstep))*100)/100); setQ(id, v); document.getElementById('c-'+id).value = String(v).replace('.',','); });
   document.querySelectorAll('[data-zero]').forEach(b => b.onclick = () => { setQ(b.dataset.zero, 0); document.getElementById('c-'+b.dataset.zero).value = '0'; });
   document.querySelectorAll('[data-ce]').forEach(inp => inp.onchange = () => { const id = inp.dataset.ce; L[id] = L[id] || {}; if (inp.value) L[id].exp = inp.value; else delete L[id].exp; queueCountSave(); });
+  $('#cClean').onclick = () => { UI.cClean = !UI.cClean; flushCount(); render(); };
+  document.querySelectorAll('[data-cout]').forEach(b => b.onclick = () => { const it = items.find(i => i.id === b.dataset.cout); if (!it) return; flushCount(); confirmOut(it, () => { if (L[it.id]){ delete L[it.id]; queueCountSave(); } }); });
+  document.querySelectorAll('[data-cin]').forEach(b => b.onclick = async () => { try { await setSortiment(b.dataset.cin, false); toast('Varen er tatt inn i sortimentet igjen.'); render(); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); } });
   $('#cDiscard').onclick = () => confirmBox('Forkaste tellingen?', 'Alt du har talt i denne tellingen slettes. Tidligere tellinger påvirkes ikke.', 'Forkast', async () => { clearTimeout(countSaveTimer); countDirty = false; await store.del('counts', draft.id); countWork = null; });
   $('#cFinish').onclick = () => finishCount(draft, done[0], items);
 }
@@ -1361,14 +1388,15 @@ function vSvinn(){
 }
 
 function vVarer(){
-  let rows = C.items;
+  const nOut = C.items.filter(r => r.discontinued).length;
+  let rows = UI.vStatus === 'utgatt' ? C.items.filter(r => r.discontinued) : C.items.filter(r => !r.discontinued);
   const sq = UI.vSearch.trim().toLowerCase();
   if (sq) rows = rows.filter(r => (r.name+' '+r.no+' '+r.cat).toLowerCase().includes(sq));
   if (UI.vSup) rows = rows.filter(r => r.sup === UI.vSup);
   if (UI.vStore) rows = rows.filter(r => r.stor === UI.vStore);
   if (UI.vGroup) rows = rows.filter(r => catOf(r).group === UI.vGroup);
   const noCat = r => !catOf(r).cat || !STORES.includes(r.stor);
-  if (UI.vStatus === 'svinn') rows = rows.filter(r => r.wasteRisk); else if (UI.vStatus === 'nocat') rows = rows.filter(noCat); else if (UI.vStatus) rows = rows.filter(r => r.status === UI.vStatus);
+  if (UI.vStatus === 'svinn') rows = rows.filter(r => r.wasteRisk); else if (UI.vStatus === 'nocat') rows = rows.filter(noCat); else if (UI.vStatus && UI.vStatus !== 'utgatt') rows = rows.filter(r => r.status === UI.vStatus);
   const key = UI.vSort, dir = UI.vDir;
   const get = r => key==='cover' ? (r.cover ?? 1e9) : key==='name' ? r.name : r[key];
   rows = [...rows].sort((a,b) => { const x = get(a), y = get(b); return (typeof x === 'string' ? x.localeCompare(y,'nb') : x - y) * dir; });
@@ -1377,12 +1405,12 @@ function vVarer(){
   const nNoSupV = C.items.filter(r => isNoSup(r.sup)).length;
   if (nNoSupV) h += `<div class="note warn"><div><b>${nNoSupV} <span>varer uten leverandør.</span></b> <span>Koble dem til riktig leverandør, så kommer de med i bestillingsforslag og fakturakontroll. Restoq foreslår leverandør ut fra fakturaene dere har registrert.</span></div>${S.canManage || !MODE_API ? '<button class="btn primary" data-supmatch>Koble til leverandør</button>' : ''}</div>`;
   h += `<div class="card grid" style="gap:10px"><input type="search" id="vSearch" placeholder="Søk navn, varenummer eller kategori" value="${esc(UI.vSearch)}">
-    <div class="row"><div class="chips"><button class="chip ${!UI.vStatus?'on':''}" data-vs="">Alle</button>${['bestill','snart','ok','tell','behov'].map(s=>`<button class="chip ${UI.vStatus===s?'on':''}" data-vs="${s}">${STATUS[s][0]}</button>`).join('')}<button class="chip ${UI.vStatus==='svinn'?'on':''}" data-vs="svinn">Svinnrisiko</button>${C.items.some(noCat) ? `<button class="chip need ${UI.vStatus==='nocat'?'on':''}" data-vs="nocat">Mangler kategori/lager (${C.items.filter(noCat).length})</button>` : ''}</div>
+    <div class="row"><div class="chips"><button class="chip ${!UI.vStatus?'on':''}" data-vs="">Alle</button>${['bestill','snart','ok','tell','behov'].map(s=>`<button class="chip ${UI.vStatus===s?'on':''}" data-vs="${s}">${STATUS[s][0]}</button>`).join('')}<button class="chip ${UI.vStatus==='svinn'?'on':''}" data-vs="svinn">Svinnrisiko</button>${nOut ? `<button class="chip ${UI.vStatus==='utgatt'?'on':''}" data-vs="utgatt">Ute av sortiment (${nOut})</button>` : ''}${C.items.some(noCat) ? `<button class="chip need ${UI.vStatus==='nocat'?'on':''}" data-vs="nocat">Mangler kategori/lager (${C.items.filter(noCat).length})</button>` : ''}</div>
     <select id="vSup" style="width:auto"><option value="">Alle leverandører</option>${Object.keys(SET().suppliers).map(c=>`<option value="${esc(c)}" translate="no" ${UI.vSup===c?'selected':''}>${c}</option>`).join('')}</select>
     <select id="vGroup" style="width:auto"><option value="">Alle kategorier</option>${CATS().map(g => `<option value="${esc(g.name)}" ${UI.vGroup===g.name?'selected':''}>${esc(g.name)}</option>`).join('')}</select>${S.canManage || !MODE_API ? '<button class="btn sm" id="vCats" title="Hovedkategorier og underkategorier for innkjøp">Kategorier</button>' : ''}
     <select id="vStore" style="width:auto"><option value="">Alle lager</option>${STORES.map(s=>`<option value="${s}" ${UI.vStore===s?'selected':''}>${s}</option>`).join('')}</select></div></div>`;
   h += `<div class="card flush"><div class="tblwrap" style="max-height:calc(100vh - 330px)"><table><thead><tr>${th('name','Vare')}<th>Status</th>${th('stockNow','Har nå',1)}${th('open','Åpne ordre',1)}${th('usageWeek','Bruk/uke',1)}${th('cover','Holder')}<th>Tom ca.</th>${th('sugg','Forslag',1)}${th('value','Verdi',1)}</tr></thead><tbody>
-    ${rows.map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub">${r.sup} ${esc(r.no)} · ${catOf(r).cat ? esc(catLabel(catOf(r).group, catOf(r).cat)) : '<span class="need">velg kategori</span>'} · ${STORES.includes(r.stor) ? esc(r.stor) : '<span class="need">velg lager</span>'} · ${esc(r.unit)}${r.wasteRisk?' · <span style="color:var(--amber);font-weight:600">bruk først</span>':''}${altsFor(r).length?` · <span class="altbadge" title="Kjøpes også hos andre leverandører">${altsFor(r).length+1} leverandører</span>`:''}</div></td><td>${pill(r.status)}</td><td class="n">${r.countDate?q(r.stockNow):'–'}</td><td class="n">${r.open?q(r.open):''}</td><td class="n">${q(r.usageWeek)}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap">${r.countDate?coverBar(r):''}<span class="tab">${r.countDate?coverTxt(r):''}</span></div></td><td>${r.countDate&&r.runsOut?fmtD(r.runsOut):''}</td><td class="n">${r.sugg?'<b>'+q(r.sugg)+'</b>':''}</td><td class="n">${r.countDate?kr(r.value):''}</td></tr>`).join('') || '<tr><td colspan="9"><div class="empty">Ingen varer passer filteret.</div></td></tr>'}
+    ${rows.map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub">${r.sup} ${esc(r.no)} · ${catOf(r).cat ? esc(catLabel(catOf(r).group, catOf(r).cat)) : '<span class="need">velg kategori</span>'} · ${STORES.includes(r.stor) ? esc(r.stor) : '<span class="need">velg lager</span>'} · ${esc(r.unit)}${r.wasteRisk?' · <span style="color:var(--amber);font-weight:600">bruk først</span>':''}${r.discontinued?' · <span class="pill p-behov">Ute av sortiment</span>':''}${altsFor(r).length?` · <span class="altbadge" title="Kjøpes også hos andre leverandører">${altsFor(r).length+1} leverandører</span>`:''}</div></td><td>${pill(r.status)}</td><td class="n">${r.countDate?q(r.stockNow):'–'}</td><td class="n">${r.open?q(r.open):''}</td><td class="n">${q(r.usageWeek)}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap">${r.countDate?coverBar(r):''}<span class="tab">${r.countDate?coverTxt(r):''}</span></div></td><td>${r.countDate&&r.runsOut?fmtD(r.runsOut):''}</td><td class="n">${r.sugg?'<b>'+q(r.sugg)+'</b>':''}</td><td class="n">${r.countDate?kr(r.value):''}</td></tr>`).join('') || '<tr><td colspan="9"><div class="empty">Ingen varer passer filteret.</div></td></tr>'}
   </tbody></table></div></div>`;
   $('#view').innerHTML = h;
   $('#vSearch').oninput = e => { UI.vSearch = e.target.value; render(); };
@@ -1455,7 +1483,8 @@ function itemDrawer(id){
       <label class="f">Manuelt forbruk per uke (${esc(r.unit)}) – tomt = automatisk<input type="text" inputmode="decimal" id="iMan" value="${r.manual!=null&&r.manual!==''?String(r.manual).replace('.',','):''}" placeholder="Bruk ved ny rett, event o.l."></label>
       <div class="grid g2"><label class="f">Kategori<select id="iCat" class="sug">${catOptions(catOf(r).group, catOf(r).cat)}</select></label><label class="f">Lager<select id="iStor" class="sug">${storOptions(r.stor)}</select></label></div>
       <label class="row" style="gap:10px;font-weight:600"><input type="checkbox" id="iAct" ${r.active?'checked':''} style="width:22px;height:22px"> Aktiv i planlegging (får bestillingsforslag)</label>
-      <div class="row" style="justify-content:flex-end">${r.custom?`<button class="btn danger" id="iDel" ${roM()}>Fjern vare</button>`:''}<button class="btn primary" id="iSave" ${roM()}>Lagre endringer</button></div></div>`;
+      ${r.discontinued ? `<div class="note warn"><div><b>Ute av sortiment</b>${r.discontinuedAt ? ` <span>siden ${fmtDL(String(r.discontinuedAt).slice(0,10))}</span>` : ''}${r.discontinuedBy ? ` <span translate="no">(${esc(r.discontinuedBy)})</span>` : ''}. <span>Varen telles ikke og får ikke bestillingsforslag.</span></div><button class="btn" id="iIn" ${ro()}>Ta inn i sortimentet igjen</button></div>` : ''}
+      <div class="row" style="justify-content:flex-end">${r.discontinued ? '' : `<button class="btn" id="iOut" ${ro()} title="Varen føres ikke lenger">Ta ut av sortimentet</button>`}${r.custom?`<button class="btn danger" id="iDel" ${roM()}>Fjern vare</button>`:''}<button class="btn primary" id="iSave" ${roM()}>Lagre endringer</button></div></div>`;
   drawer(html, d => {
     const ab = d.querySelector('#iAdj'); if (ab) ab.onclick = () => adjustModal(id);
     bindCatStor(d, '#iCat', '#iStor');
@@ -1468,6 +1497,8 @@ function itemDrawer(id){
       await saveItemCfg(cfg); closeLayer(); toast('Varen er oppdatert.');
     };
     d.querySelectorAll('[data-notsame]').forEach(b => b.onclick = async () => { const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov:{}})); cfg.ov = cfg.ov || {}; const o = cfg.ov[id] || {}; o.notSame = [...new Set([...(o.notSame||[]), b.dataset.notsame])]; cfg.ov[id] = o; ALT_CACHE = null; await saveItemCfg(cfg); closeLayer(); toast('Koblingen er fjernet.'); });
+    const io = d.querySelector('#iOut'); if (io) io.onclick = () => confirmOut(r, () => closeLayer());
+    const ii = d.querySelector('#iIn'); if (ii) ii.onclick = async () => { try { await setSortiment(id, false); closeLayer(); toast('Varen er tatt inn i sortimentet igjen.'); render(); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); } };
     const del = d.querySelector('#iDel'); if (del) del.onclick = async () => { const cfg = JSON.parse(JSON.stringify(S.itemcfg)); cfg.ov[id].removed = true; await saveItemCfg(cfg); closeLayer(); };
   });
 }
@@ -2182,11 +2213,11 @@ async function loadUsers(){
   try {
     const j = await api('GET', '/api/users');
     box.className = '';
-    box.innerHTML = `<table><thead><tr><th>Navn</th><th>E-post</th><th>Rolle</th><th>Sist innlogget</th><th></th></tr></thead><tbody>${j.users.map(u => `<tr><td><span translate="no">${esc(u.name||'–')}</span>${u.me?' <span class="small muted">(deg)</span>':''}</td><td translate="no">${esc(u.email)}</td><td>${u.me ? (u.role==='owner'?'Administrator':'Ansatt') : (r => `<select data-urole-set="${u.id}" style="width:auto;min-height:36px;padding:4px 8px"><option value="owner" ${r==='owner'?'selected':''}>Administrator</option><option value="staff" ${r==='staff'?'selected':''}>Ansatt</option>${BOOT && BOOT.pl || r==='pl' ? `<option value="pl" ${r==='pl'?'selected':''}>Ansatt – P/L</option>` : ''}</select>`)(u.role === 'owner' ? 'owner' : u.access === 'pl' ? 'pl' : 'staff')}${u.must_change_password?' <span class="pill p-tell">invitert</span>':''}</td><td>${u.last_login_at?fmtDL(String(u.last_login_at).slice(0,10)):'–'}</td><td class="n">${u.me?'':`<button class="btn sm" data-upw="${u.id}" data-uemail="${esc(u.email)}">Sett passord</button> <button class="btn sm" data-ureset="${esc(u.email)}" data-uname="${esc(u.name)}" data-urole="${u.role === 'staff' && u.access === 'pl' ? 'pl' : u.role}">Send midlertidig</button> <button class="btn sm danger" data-udel="${u.id}">Fjern</button>`}</td></tr>`).join('')}</tbody></table>`;
+    box.innerHTML = `<table><thead><tr><th>Navn</th><th>E-post</th><th>Rolle</th><th>Sist innlogget</th><th></th></tr></thead><tbody>${j.users.map(u => `<tr><td><span translate="no">${esc(u.name||'–')}</span>${u.me?' <span class="small muted">(deg)</span>':''}</td><td translate="no">${esc(u.email)}</td><td>${u.me ? (u.role==='owner'?'Administrator':'Ansatt') : (r => `<select data-urole-set="${u.id}" style="width:auto;min-height:36px;padding:4px 8px"><option value="owner" ${r==='owner'?'selected':''}>Administrator</option><option value="staff" ${r==='staff'?'selected':''}>Ansatt</option>${BOOT && BOOT.pl || r==='pl' ? `<option value="pl" ${r==='pl'?'selected':''}>Ansatt – P/L</option>` : ''}<option value="telling" ${r==='telling'?'selected':''}>Ansatt – Varetelling</option></select>`)(u.role === 'owner' ? 'owner' : u.access === 'pl' ? 'pl' : u.access === 'telling' ? 'telling' : 'staff')}${u.must_change_password?' <span class="pill p-tell">invitert</span>':''}</td><td>${u.last_login_at?fmtDL(String(u.last_login_at).slice(0,10)):'–'}</td><td class="n">${u.me?'':`<button class="btn sm" data-upw="${u.id}" data-uemail="${esc(u.email)}">Sett passord</button> <button class="btn sm" data-ureset="${esc(u.email)}" data-uname="${esc(u.name)}" data-urole="${u.role === 'staff' && (u.access === 'pl' || u.access === 'telling') ? u.access : u.role}">Send midlertidig</button> <button class="btn sm danger" data-udel="${u.id}">Fjern</button>`}</td></tr>`).join('')}</tbody></table>`;
     box.querySelectorAll('[data-udel]').forEach(b => b.onclick = () => confirmBox('Fjerne brukeren?', 'Brukeren mister tilgangen med en gang.', 'Fjern', async () => { try { await api('DELETE', '/api/users/' + b.dataset.udel); } catch(e){ toast(e.message || 'Kunne ikke fjerne.'); } loadUsers(); }));
     box.querySelectorAll('[data-ureset]').forEach(b => b.onclick = () => inviteUser({email:b.dataset.ureset, name:b.dataset.uname, role:b.dataset.urole}));
     box.querySelectorAll('[data-upw]').forEach(b => b.onclick = () => setPasswordModal(b.dataset.upw, b.dataset.uemail));
-    box.querySelectorAll('[data-urole-set]').forEach(s => s.onchange = async () => { try { await api('PATCH', '/api/users/' + s.dataset.uroleSet, {role: s.value}); toast(s.value === 'owner' ? 'Brukeren er nå administrator.' : s.value === 'pl' ? 'Brukeren har nå bare tilgang til P/L.' : 'Brukeren er nå ansatt.'); } catch(e){ toast(e.message || 'Kunne ikke endre rollen.'); } loadUsers(); });
+    box.querySelectorAll('[data-urole-set]').forEach(s => s.onchange = async () => { try { await api('PATCH', '/api/users/' + s.dataset.uroleSet, {role: s.value}); toast(s.value === 'owner' ? 'Brukeren er nå administrator.' : s.value === 'pl' ? 'Brukeren har nå bare tilgang til P/L.' : s.value === 'telling' ? 'Brukeren har nå bare tilgang til varetellingen.' : 'Brukeren er nå ansatt.'); } catch(e){ toast(e.message || 'Kunne ikke endre rollen.'); } loadUsers(); });
   } catch(e){ box.textContent = 'Kunne ikke hente brukerne.'; }
   const add = $('#uAdd'); if (add) add.onclick = () => inviteUser(null);
 }
@@ -2214,7 +2245,7 @@ function setPasswordModal(id, email){
 function inviteUser(pre){
   modal(`<h3>${pre ? 'Nytt passord' : 'Legg til ansatt'}</h3>
     <div class="grid g2"><label class="f">Navn<input type="text" id="iuName" value="${esc(pre?.name||'')}"></label><label class="f">E-post<input type="text" id="iuEmail" inputmode="email" value="${esc(pre?.email||'')}" ${pre?'readonly':''}></label></div>
-    <label class="f">Rolle<select id="iuRole"><option value="staff" ${pre?.role!=='owner'&&pre?.role!=='pl'?'selected':''}>Ansatt – teller, bestiller, varemottak og avskrivning</option>${BOOT && BOOT.pl ? `<option value="pl" ${pre?.role==='pl'?'selected':''}>Ansatt – P/L: ser bare resultatregnskapet (lesetilgang), ingen tilgang til bestilling eller lager</option>` : ''}<option value="owner" ${pre?.role==='owner'?'selected':''}>Administrator – kan også legge til og fjerne brukere og endre alt i systemet</option></select></label>
+    <label class="f">Rolle<select id="iuRole"><option value="staff" ${pre?.role!=='owner'&&pre?.role!=='pl'&&pre?.role!=='telling'?'selected':''}>Ansatt – teller, bestiller, varemottak og avskrivning</option>${BOOT && BOOT.pl ? `<option value="pl" ${pre?.role==='pl'?'selected':''}>Ansatt – P/L: ser bare resultatregnskapet (lesetilgang), ingen tilgang til bestilling eller lager</option>` : ''}<option value="telling" ${pre?.role==='telling'?'selected':''}>Ansatt – Varetelling: ser bare varetellingen, kan telle og ta varer ut av sortimentet</option><option value="owner" ${pre?.role==='owner'?'selected':''}>Administrator – kan også legge til og fjerne brukere og endre alt i systemet</option></select></label>
     <div class="small muted">Brukeren får et midlertidig passord på e-post og velger eget ved første innlogging. Har de Google-konto på samme adresse, kan de også logge inn med Google.</div><div id="iuRes"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Lukk</button><button class="btn primary" id="iuOk">${pre ? 'Lag nytt passord' : 'Legg til'}</button></div>`, m => {
     m.querySelector('#iuOk').onclick = async () => {

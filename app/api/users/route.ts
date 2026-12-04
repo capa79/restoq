@@ -1,3 +1,4 @@
+import { accessFromRole } from "@/lib/session";
 import { db } from "@/lib/db";
 import { apiUser, canManage, json } from "@/lib/api-auth";
 import { EMAIL_RE, inviteUser } from "@/lib/users";
@@ -21,9 +22,9 @@ export async function POST(req: Request) {
   const b = await req.json().catch(() => ({}));
   const email = String(b.email ?? "").trim().toLowerCase();
   const name = String(b.name ?? "").trim().slice(0, 80);
-  // «pl» = ansatt med bare lesetilgang til resultatregnskapet (P/L)
+  // «pl» = ansatt med bare lesetilgang til resultatregnskapet (P/L); «telling» = ansatt som bare teller varer (Stock Count)
   const role = b.role === "owner" ? "owner" : "staff";
-  const access = b.role === "pl" ? "pl" : "all";
+  const access = accessFromRole(b.role);
   if (!EMAIL_RE.test(email)) return json({ error: "Skriv inn en gyldig e-postadresse." }, 400);
   try {
     const r = await inviteUser({ orgId: u.org_id!, email, name, role, access, by: u.email, orgName: u.org_name ?? "" });

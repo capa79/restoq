@@ -5,8 +5,8 @@ import { appUrl, sendMail } from "./mail";
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Oppretter (eller nullstiller) en bruker med midlertidig passord. Returnerer passordet hvis e-post ikke ble sendt. */
-export async function inviteUser(opts: { orgId: number; email: string; name: string; role: "owner" | "staff"; access?: "all" | "pl"; by: string; orgName: string }) {
-  const access = opts.role === "staff" && opts.access === "pl" ? "pl" : "all";
+export async function inviteUser(opts: { orgId: number; email: string; name: string; role: "owner" | "staff"; access?: "all" | "pl" | "telling"; by: string; orgName: string }) {
+  const access = opts.role === "staff" && (opts.access === "pl" || opts.access === "telling") ? opts.access : "all";
   const p = await db();
   const pw = tempPassword();
   const hash = await hashPassword(pw);
@@ -32,7 +32,7 @@ export async function inviteUser(opts: { orgId: number; email: string; name: str
   const sent = await sendMail(
     email,
     `Du har fått tilgang til Restoq – ${opts.orgName}`,
-    `Hei${opts.name ? " " + opts.name : ""}!\n\n${access === "pl" ? `Du har fått tilgang til resultatregnskapet (P/L) for ${opts.orgName} i Restoq. Du kan lese tallene, kommentarene og nøkkeltallene, og skrive dem ut.` : `Du har fått tilgang til lager- og bestillingsappen for ${opts.orgName}.`}\n\nLogg inn her: ${loginUrl}\nE-post: ${email}\nMidlertidig passord: ${pw}\n\nPassordet gjelder i ${TEMP_PASSWORD_DAYS} dager. Du velger eget passord første gang du logger inn. Har du Google-konto på samme e-post, kan du også bruke «Logg inn med Google».${slug ? "\n\nTips: Legg siden til på hjemskjermen på mobilen, så får du appen som et eget ikon." : ""}\n\nHilsen Restoq`
+    `Hei${opts.name ? " " + opts.name : ""}!\n\n${access === "pl" ? `Du har fått tilgang til resultatregnskapet (P/L) for ${opts.orgName} i Restoq. Du kan lese tallene, kommentarene og nøkkeltallene, og skrive dem ut.` : access === "telling" ? `Du har fått tilgang til varetellingen for ${opts.orgName} i Restoq. Du kan telle varelageret og ta varer som ikke lenger føres, ut av sortimentet.` : `Du har fått tilgang til lager- og bestillingsappen for ${opts.orgName}.`}\n\nLogg inn her: ${loginUrl}\nE-post: ${email}\nMidlertidig passord: ${pw}\n\nPassordet gjelder i ${TEMP_PASSWORD_DAYS} dager. Du velger eget passord første gang du logger inn. Har du Google-konto på samme e-post, kan du også bruke «Logg inn med Google».${slug ? "\n\nTips: Legg siden til på hjemskjermen på mobilen, så får du appen som et eget ikon." : ""}\n\nHilsen Restoq`
   );
   return { tempPassword: sent ? null : pw, emailed: sent };
 }
