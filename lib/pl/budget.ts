@@ -111,10 +111,12 @@ export async function proposeBudget(orgId: number, year: number, input: Budget["
 }
 
 /* ───── Oppstillingen av budsjettet (samme disposisjon som P/L) – brukes av utskrift, Excel og CSV ───── */
-export type BudgetRow = { kind: "section" | "sub" | "tot" | "res" | "fin" | "pct"; label: string; key?: BudgetKey; values: (number | null)[]; total: number | null; lastYear: number | null };
+/** change: endring mot fjoråret i % (for prosentlinjer: prosentpoeng), regnet på de samme månedene som har faktiske tall i fjor.
+ *  cost: true når en økning er dårlig (kostnader og kostnadsandeler). */
+export type BudgetRow = { kind: "section" | "sub" | "tot" | "res" | "fin" | "pct"; label: string; key?: BudgetKey; values: (number | null)[]; total: number | null; lastYear: number | null; change?: number | null; cost?: boolean };
 export const MONTHS_SHORT = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"];
 
-export function budgetRows(L: Record<BudgetKey, number[]>, actuals: Record<string, Partial<Record<BudgetKey, number>>>, year: number): { rows: BudgetRow[]; lastYearMonths: number } {
+export function budgetRows(L: Record<BudgetKey, number[]>, actuals: Record<string, Partial<Record<BudgetKey, number>>>, year: number): { rows: BudgetRow[]; lastYearMonths: number; changeMonths: number[] } {
   const sum = (a: number[]) => a.reduce((t, x) => t + (x || 0), 0);
   const zip = (f: (i: number) => number) => Array.from({ length: 12 }, (_, i) => f(i));
   const brutto = zip((i) => L.salg[i] - L.varekost[i]);
@@ -123,7 +125,12 @@ export function budgetRows(L: Record<BudgetKey, number[]>, actuals: Record<strin
   const ebit = zip((i) => ebitda[i] - L.avskrivning[i]);
   const res = zip((i) => ebit[i] + L.netto_finans[i]);
   // Fjorårets faktiske tall (måneder som finnes)
-  const lyMonths = Array.from({ length: 12 }, (_, i) => actuals[`${year - 1}-${String(i + 1).padStart(2, "0")}`]).filter(Boolean) as Partial<Record<BudgetKey, number>>[];
+  const lyAll = Array.from({ length: 12 }, (_, i) => actuals[`${year - 1}-${String(i + 1).padStart(2, "0")}`]);
+  const lyMonths = lyAll.filter(Boolean) as Partial<Record<BudgetKey, number>>[];
+  // Endring regnes på de samme månedene som har faktiske tall i fjor (f.eks. jan–nov), så sammenligningen blir rettferdig
+  const idx = lyAll.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
+  const same = (vals: number[]) => idx.reduce((t, i) => t + (vals[i] || 0), 0);
+  const chg = (vals: number[], lyv: number | null) => (lyv == null || !lyv || !idx.length ? null : Math.round(((same(vals) - lyv) / Math.abs(lyv)) * 1000) / 10);
   const ly = (f: (a: Partial<Record<BudgetKey, number>>) => number) => (lyMonths.length ? lyMonths.reduce((t, a) => t + f(a), 0) : null);
   const g = (a: Partial<Record<BudgetKey, number>>, k: BudgetKey) => a[k] ?? 0;
   const lyBr = ly((a) => g(a, "salg") - g(a, "varekost"));
@@ -133,24 +140,28 @@ export function budgetRows(L: Record<BudgetKey, number[]>, actuals: Record<strin
   const lyRes = lyEt == null ? null : lyEt + (ly((a) => g(a, "netto_finans")) ?? 0);
   const salgT = sum(L.salg), lySalg = ly((a) => g(a, "salg"));
   const pctOf = (v: number | null, s: number | null) => (v == null || !s ? null : Math.round((v / s) * 1000) / 10);
-  const pctRow = (label: string, vals: number[], tot: number, lyv: number | null): BudgetRow => ({ kind: "pct", label, values: vals.map((v, i) => pctOf(v, L.salg[i])), total: pctOf(tot, salgT), lastYear: pctOf(lyv, lySalg) });
-  const input = (key: BudgetKey, label: string): BudgetRow => ({ kind: "sub", label, key, values: L[key], total: sum(L[key]), lastYear: ly((a) => g(a, key)) });
-  const calc = (kind: BudgetRow["kind"], label: string, vals: number[], lyv: number | null): BudgetRow => ({ kind, label, values: vals, total: sum(vals), lastYear: lyv });
+  const pctRow = (label: string, vals: number[], tot: number, lyv: number | null, cost = false): BudgetRow => {
+    const a = pctOf(same(vals), same(L.salg)), b = pctOf(lyv, lySalg);
+    return { kind: "pct", label, values: vals.map((v, i) => pctOf(v, L.salg[i])), total: pctOf(tot, salgT), lastYear: b, change: a == null || b == null || !idx.length ? null : Math.round((a - b) * 10) / 10, cost };
+  };
+  const COST = new Set<BudgetKey>(["varekost", "lonn", "lokaler", "other_opex", "avskrivning"]);
+  const input = (key: BudgetKey, label: string): BudgetRow => { const lyv = ly((a) => g(a, key)); return { kind: "sub", label, key, values: L[key], total: sum(L[key]), lastYear: lyv, change: chg(L[key], lyv), cost: COST.has(key) }; };
+  const calc = (kind: BudgetRow["kind"], label: string, vals: number[], lyv: number | null, cost = false): BudgetRow => ({ kind, label, values: vals, total: sum(vals), lastYear: lyv, change: chg(vals, lyv), cost });
   const sec = (label: string): BudgetRow => ({ kind: "section", label, values: [], total: null, lastYear: null });
   const rows: BudgetRow[] = [
     sec("Driftsinntekter"), input("salg", "Salgsinntekter"),
-    sec("Varekostnad"), input("varekost", "Varekostnad"), pctRow("Varekostnad i % av salg", L.varekost, sum(L.varekost), ly((a) => g(a, "varekost"))),
+    sec("Varekostnad"), input("varekost", "Varekostnad"), pctRow("Varekostnad i % av salg", L.varekost, sum(L.varekost), ly((a) => g(a, "varekost")), true),
     calc("res", "Bruttofortjeneste", brutto, lyBr), pctRow("Bruttomargin", brutto, sum(brutto), lyBr),
     sec("Andre driftsinntekter"), input("annen_inntekt", "Andre driftsinntekter"),
-    sec("Lønnskostnader"), input("lonn", "Lønnskostnader"), pctRow("Lønnskostnader i % av salg", L.lonn, sum(L.lonn), ly((a) => g(a, "lonn"))),
-    sec("Lokaler"), input("lokaler", "Lokaler"), pctRow("Lokaler i % av salg", L.lokaler, sum(L.lokaler), ly((a) => g(a, "lokaler"))),
-    sec("Andre driftskostnader"), input("other_opex", "Andre driftskostnader"), pctRow("Andre driftskostnader i % av salg", L.other_opex, sum(L.other_opex), ly((a) => g(a, "other_opex"))),
-    calc("tot", "Sum driftskostnader (lønn, lokaler og andre)", opex, lyOp),
+    sec("Lønnskostnader"), input("lonn", "Lønnskostnader"), pctRow("Lønnskostnader i % av salg", L.lonn, sum(L.lonn), ly((a) => g(a, "lonn")), true),
+    sec("Lokaler"), input("lokaler", "Lokaler"), pctRow("Lokaler i % av salg", L.lokaler, sum(L.lokaler), ly((a) => g(a, "lokaler")), true),
+    sec("Andre driftskostnader"), input("other_opex", "Andre driftskostnader"), pctRow("Andre driftskostnader i % av salg", L.other_opex, sum(L.other_opex), ly((a) => g(a, "other_opex")), true),
+    calc("tot", "Sum driftskostnader (lønn, lokaler og andre)", opex, lyOp, true),
     calc("res", "Resultat før avskrivninger (EBITDA)", ebitda, lyEb), pctRow("EBITDA-margin", ebitda, sum(ebitda), lyEb),
     sec("Av- og nedskrivninger"), input("avskrivning", "Av- og nedskrivninger"),
     calc("res", "Driftsresultat (EBIT)", ebit, lyEt), pctRow("EBIT-margin", ebit, sum(ebit), lyEt),
     sec("Finansposter"), input("netto_finans", "Netto finansposter (inntekter − kostnader)"),
     calc("fin", "Resultat før skatt", res, lyRes), pctRow("Resultatmargin før skatt", res, sum(res), lyRes),
   ];
-  return { rows, lastYearMonths: lyMonths.length };
+  return { rows, lastYearMonths: lyMonths.length, changeMonths: idx };
 }

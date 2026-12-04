@@ -12,17 +12,17 @@ export async function GET(req: Request) {
   const b = Number.isInteger(year) ? await getBudget(u.org_id!, year) : null;
   if (!b) return json({ error: "Fant ikke budsjettet." }, 404);
   const k = sp.get("k") === "1000" ? 1000 : 1;
-  const { rows, lastYearMonths } = budgetRows(b.lines, await monthlyActuals(u.org_id!), year);
+  const { rows, lastYearMonths, changeMonths } = budgetRows(b.lines, await monthlyActuals(u.org_id!), year);
   const num = (v: number | null, pct: boolean) => (v == null ? "" : pct ? v.toFixed(1).replace(".", ",") : String(Math.round(v / k)));
   const TYPE = { section: "Seksjon", sub: "Post", tot: "Sum", res: "Resultat", fin: "Resultat", pct: "Prosent" } as const;
   const out: string[] = [];
   out.push([`Budsjett ${year}`, u.org_name || "", k === 1000 ? "Beløp i 1 000 kr" : "Beløp i kr", "Prosent i % av salgsinntektene"].map(q).join(";"));
   out.push("");
-  out.push(["Type", "Post", ...MONTHS_SHORT, `Sum ${year}`, `Faktisk ${year - 1}${lastYearMonths && lastYearMonths < 12 ? ` (${lastYearMonths} mnd)` : ""}`].map(q).join(";"));
+  out.push(["Type", "Post", ...MONTHS_SHORT, `Sum ${year}`, `Faktisk ${year - 1}${lastYearMonths && lastYearMonths < 12 ? ` (${lastYearMonths} mnd)` : ""}`, `Endring${changeMonths.length && changeMonths.length < 12 ? ` ${MONTHS_SHORT[changeMonths[0]]}–${MONTHS_SHORT[changeMonths[changeMonths.length - 1]]}` : ""} (% / pp)`].map(q).join(";"));
   for (const r of rows) {
     if (r.kind === "section") { out.push([TYPE.section, r.label.toUpperCase()].map(q).join(";")); continue; }
     const pct = r.kind === "pct";
-    out.push([TYPE[r.kind], r.label, ...r.values.map((v) => num(v, pct)), num(r.total, pct), num(r.lastYear, pct)].map(q).join(";"));
+    out.push([TYPE[r.kind], r.label, ...r.values.map((v) => num(v, pct)), num(r.total, pct), num(r.lastYear, pct), r.change == null ? "" : r.change.toFixed(1).replace(".", ",")].map(q).join(";"));
   }
   if (b.assumptions?.length || b.comment) { out.push(""); out.push(["Seksjon", "FORUTSETNINGER"].map(q).join(";")); if (b.comment) out.push(["Kommentar", b.comment].map(q).join(";")); for (const a of b.assumptions ?? []) out.push(["Forutsetning", a].map(q).join(";")); }
   const fname = `Budsjett ${year} ${u.org_name || ""}`.replace(/[^\p{L}\p{N} ._-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 100) + ".csv";
