@@ -319,3 +319,9 @@ header.top > .homelink{flex:0 1 auto;min-width:0}
 /* Varekontroll: varemottak og fakturaer som to faner på samme side */
 .kv-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .kv-nav h2 { margin: 0; }
+
+/* Tilgangstabell (Innstillinger → Brukere) */
+.permtbl th.pm-group { text-align: center; border-bottom: 1px solid var(--line, #ddd); }
+.permtbl .pm-c { text-align: center; width: 84px; }
+.permtbl .pm-c input[type="checkbox"] { width: 20px; height: 20px; }
+.permtbl td.pm-c input:disabled { opacity: .55; }

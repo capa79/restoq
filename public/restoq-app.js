@@ -3,8 +3,9 @@ const BOOT = (() => { try { const el = document.getElementById('boot'); return e
 const MODE_API = !!BOOT; // restoq.no: data via egen server. Ellers prototype (Claude-artifact eller lokalt).
 /** Bruker med bare lesetilgang til resultatregnskapet (P/L): ser bare P/L-fanen */
 const PL_ONLY = !!(BOOT && BOOT.plOnly);
-/** Bruker med bare varetelling (Stock Count): ser bare Varetelling, kan telle og ta varer ut av sortimentet */
-const COUNT_ONLY = !!(BOOT && BOOT.countOnly) && !PL_ONLY;
+/** Tilganger fra tilgangstabellen: Restoq (none/read/write), P/L, Bookings, Admin. Uten server (prototype): alt. */
+const PERMS = (BOOT && BOOT.perms) || {restoq: 'write', pl: true, bookings: true, admin: true};
+const NO_RESTOQ = MODE_API && PERMS.restoq === 'none';
 const SEED = (() => { try { const el = document.getElementById('seed'); return el ? JSON.parse(el.textContent) : null; } catch(e){ return null; } })() || {items:[], weeks:[], suppliers:[]};
 const BASE_ITEMS = SEED.items;
 /* Anbefalt bestillingsfrekvens per lagertype (dager mellom hver gang varetypen fylles opp) */
@@ -206,7 +207,7 @@ let plandayAutoTried = false, inboxAutoTried = false;
 async function apiLoad(first){
   try {
     const j = await api('GET', '/api/data');
-    applyDocs(j.docs); S.me = j.me; S.features = j.features || {}; S.integrations = j.integrations || {}; S.canManage = !!j.me.canManage; S.mode = 'shared'; S.ready = true;
+    applyDocs(j.docs); S.me = j.me; S.features = j.features || {}; S.integrations = j.integrations || {}; S.canManage = !!j.me.canManage; S.canWrite = j.me.canWrite !== false; S.mode = 'shared'; S.ready = true;
   } catch(e){ if (e && e.code === 'auth') return; S.mode = 'error'; S.ready = true; }
   const acI = (S.integrations || {}).accounting;
   if (!inboxAutoTried && acI && acI.connected && acI.inboxAuto !== false && (!acI.lastInbox || Date.now() - new Date(acI.lastInbox) > 12 * 36e5)){ inboxAutoTried = true; api('POST', '/api/tripletex/inbox', {}).then(r => { if (r && (r.imported || r.linked)){ toast(`${r.imported} nye fakturaer fra bilagsmottaket i regnskapet.`); apiLoad(false); } }).catch(() => {}); }
@@ -417,16 +418,19 @@ const TABS = [
   ['pl','P/L','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
   // Easytable (bookingsystem): tilleggsmodul per kunde – bare for brukere med tilgang
   ['booking','Booking','<path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14zM7 11h5v5H7z"/>'],
-].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!COUNT_ONLY || t[0] === 'telling'));
+].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] === 'pl' || t[0] === 'booking'));
 /** Varemottak ligger nå som egen fane inne i Varekontroll; gamle lenker til #mottak åpner den. */
 let KTAB0 = null;
 const viewOf = v => { if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } return v; };
 const takeKtab = () => { if (KTAB0){ UI.kTab = KTAB0; KTAB0 = null; } };
-let view = PL_ONLY ? 'pl' : COUNT_ONLY ? 'telling' : viewOf((location.hash || '#oversikt').slice(1));
-if (!TABS.find(t => t[0] === view) && !['oppsett', 'leverandorer', 'komigang'].includes(view)) view = 'oversikt';
-function go(v){ if (PL_ONLY) v = 'pl'; if (COUNT_ONLY) v = 'telling'; v = viewOf(v); takeKtab(); view = v; if (location.hash !== '#'+v) history.replaceState(null,'','#'+v); $('#main').scrollTop = 0; render(); }
+/** Sider brukeren kan åpne: fanene + innstillinger o.l. (ikke uten Restoq-tilgang) */
+const allowedView = v => TABS.some(t => t[0] === v) || (!NO_RESTOQ && ['oppsett', 'leverandorer', 'komigang', 'revisjon'].includes(v));
+const firstView = () => (TABS[0] && TABS[0][0]) || 'oversikt';
+let view = PL_ONLY ? 'pl' : viewOf((location.hash || '#oversikt').slice(1));
+if (!allowedView(view)) view = firstView();
+function go(v){ if (PL_ONLY) v = 'pl'; v = viewOf(v); takeKtab(); if (!allowedView(v)) v = firstView(); view = v; if (location.hash !== '#'+v) history.replaceState(null,'','#'+v); $('#main').scrollTop = 0; render(); }
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('#hHome'); if (!a) return; e.preventDefault(); try { if (typeof closeModal === 'function') closeModal(); if (typeof closeDrawer === 'function') closeDrawer(); } catch(_){} go('oversikt'); });
-window.addEventListener('hashchange', () => { const v = PL_ONLY ? 'pl' : COUNT_ONLY ? 'telling' : viewOf(location.hash.slice(1)); takeKtab(); if (v && v !== view){ view = v; render(); } });
+window.addEventListener('hashchange', () => { let v = PL_ONLY ? 'pl' : viewOf(location.hash.slice(1)); takeKtab(); if (v && !allowedView(v)) v = firstView(); if (v && v !== view){ view = v; render(); } });
 if ($('#btnSettings')) $('#btnSettings').onclick = () => go('oppsett');
 
 /* ---------- UI-tilstand (ikke lagret delt) ---------- */
@@ -776,7 +780,7 @@ function vTelling(){
     h += `<div class="sticky-foot"><div class="footbar"><div class="num"><b>${nDone}</b> av ${items.length} varer talt</div><div style="flex:1"></div><button class="btn primary lg" id="cFinish" ${ro()}>Fullfør telling</button></div></div>`;
   }
   if (done.length){
-    h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Tidligere tellinger</h3></div><table><thead><tr><th>Dato</th><th class="n">Varer talt</th><th class="n">Teoretisk verdi</th><th class="n">Faktisk verdi</th><th class="n">Avvik</th><th>Signert av</th><th></th></tr></thead><tbody>${done.map((c,ix) => { const its = getItems(); const n = its.filter(i => c.lines[i.id] && c.lines[i.id].q != null && c.lines[i.id].q !== '').length; const v = its.reduce((s,i) => s + (c.lines[i.id] && c.lines[i.id].q ? c.lines[i.id].q*(i.price||0) : 0), 0); return `<tr><td>${fmtDL(c.date)}</td><td class="n">${n}</td><td class="n">${c.signed && c.signed.theoValue != null ? kr(c.signed.theoValue) : '–'}</td><td class="n">${kr(c.signed && c.signed.actualValue != null ? c.signed.actualValue : v)}</td><td class="n">${c.signed && c.signed.theoValue != null ? `<span class="${c.signed.diff < -0.5 ? 'neg' : c.signed.diff > 0.5 ? 'pos' : ''}">${c.signed.diff > 0 ? '+' : ''}${kr(c.signed.diff)}</span>` : '–'}</td><td class="small">${c.signed ? `<button class="linkbtn" data-csig="${esc(c.id)}"><span translate="no">${esc(c.signed.name)}</span> · ${fmtD(c.signed.at.slice(0,10))}</button>` : '<span class="muted">Ikke signert</span>'}</td><td class="n">${ix===0&&!draft?`<button class="btn sm" data-reopen="${c.id}" ${ro()}>Åpne for retting</button>`:''}<button class="btn sm" data-cdl="${c.id}">Last ned</button></td></tr>`; }).join('')}</tbody></table></div>`;
+    h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Tidligere tellinger</h3></div><table><thead><tr><th>Dato</th><th class="n">Varer talt</th><th class="n">Teoretisk verdi</th><th class="n">Faktisk verdi</th><th class="n">Avvik</th><th>Signert av</th><th></th></tr></thead><tbody>${done.map((c,ix) => { const its = getItems(); const n = its.filter(i => c.lines[i.id] && c.lines[i.id].q != null && c.lines[i.id].q !== '').length; const v = its.reduce((s,i) => s + (c.lines[i.id] && c.lines[i.id].q ? c.lines[i.id].q*(i.price||0) : 0), 0); return `<tr><td>${fmtDL(c.date)}</td><td class="n">${n}</td><td class="n">${c.signed && c.signed.theoValue != null ? kr(c.signed.theoValue) : '–'}</td><td class="n">${kr(c.signed && c.signed.actualValue != null ? c.signed.actualValue : v)}</td><td class="n">${c.signed && c.signed.theoValue != null ? `<span class="${c.signed.diff < -0.5 ? 'neg' : c.signed.diff > 0.5 ? 'pos' : ''}">${c.signed.diff > 0 ? '+' : ''}${kr(c.signed.diff)}</span>` : '–'}</td><td class="small">${c.signed ? `<button class="linkbtn" data-csig="${esc(c.id)}"><span translate="no">${esc(c.signed.name)}</span> · ${fmtD(c.signed.at.slice(0,10))}</button>` : '<span class="muted">Ikke signert</span>'}</td><td class="n">${ix===0&&!draft?`<button class="btn sm" data-reopen="${c.id}" ${roM()} title="Bare administrator kan endre en fullført telling">Åpne for retting</button>`:''}<button class="btn sm" data-cdl="${c.id}">Last ned</button></td></tr>`; }).join('')}</tbody></table></div>`;
   }
   $('#view').innerHTML = h;
   const sheetBtn = $('#cSheet'); if (sheetBtn) sheetBtn.onclick = () => download(`telleliste-${C.today}.csv`, csv([['Lager','Kategori','Leverandør','Varenr','Vare','Enhet','Antall','Tidligste utløpsdato'], ...[...items].sort((a,b)=>STORES.indexOf(a.stor)-STORES.indexOf(b.stor)||a.cat.localeCompare(b.cat,'nb')||a.name.localeCompare(b.name,'nb')).map(i => [i.stor,i.cat,i.sup,i.no,i.name,i.unit,'',''])]));
@@ -2217,18 +2221,49 @@ async function wzRun(){
   } catch(e){ b.disabled = false; b.textContent = 'Legg inn'; toast(e.message || 'Noe gikk galt.'); }
 }
 
+/** Kolonnene i tilgangstabellen. P/L og Bookings vises bare når modulen er slått på for kunden. */
+const permCols = () => [
+  ['rse', 'Se', 'Restoq'], ['rreg', 'Registrere', 'Restoq'],
+  ...(BOOT && BOOT.plModule ? [['pl', 'Se', 'P/L']] : []),
+  ...(BOOT && BOOT.easytableModule ? [['bk', 'Se', 'Bookings']] : []),
+  ['adm', '', 'Admin'],
+];
+/** Avkrysninger → tilganger (Registrere gir også Se; Admin gir alt) */
+const permsFromBoxes = get => ({restoq: get('rreg') ? 'write' : get('rse') ? 'read' : 'none', pl: !!get('pl'), bookings: !!get('bk'), admin: !!get('adm')});
+const boxOn = (p, k) => k === 'rse' ? p.restoq !== 'none' : k === 'rreg' ? p.restoq === 'write' : k === 'pl' ? p.pl : k === 'bk' ? p.bookings : p.admin;
+function permHead(){
+  const cols = permCols(); const groups = [];
+  cols.forEach(c => { const g = groups[groups.length - 1]; if (g && g.name === c[2]) g.n++; else groups.push({name: c[2], n: 1}); });
+  return `<tr><th rowspan="2">Bruker</th>${groups.map(g => `<th colspan="${g.n}" class="pm-group">${esc(g.name)}</th>`).join('')}<th rowspan="2">Sist innlogget</th><th rowspan="2"></th></tr>
+    <tr>${cols.map(c => `<th class="pm-c">${esc(c[1])}</th>`).join('')}</tr>`;
+}
 async function loadUsers(){
   const box = $('#usersList'); if (!box) return;
   try {
     const j = await api('GET', '/api/users');
     box.className = '';
-    const etCol = !!(BOOT && BOOT.easytableModule);
-    box.innerHTML = `<table><thead><tr><th>Navn</th><th>E-post</th><th>Rolle</th>${etCol ? '<th title="Hvem ser Booking (Easytable) i menyen">Easytable</th>' : ''}<th>Sist innlogget</th><th></th></tr></thead><tbody>${j.users.map(u => `<tr><td><span translate="no">${esc(u.name||'–')}</span>${u.me?' <span class="small muted">(deg)</span>':''}</td><td translate="no">${esc(u.email)}</td><td>${u.me ? (u.role==='owner'?'Administrator':'Ansatt') : (r => `<select data-urole-set="${u.id}" style="width:auto;min-height:36px;padding:4px 8px"><option value="owner" ${r==='owner'?'selected':''}>Administrator</option><option value="staff" ${r==='staff'?'selected':''}>Ansatt</option>${BOOT && BOOT.pl || r==='pl' ? `<option value="pl" ${r==='pl'?'selected':''}>Ansatt – P/L</option>` : ''}<option value="telling" ${r==='telling'?'selected':''}>Ansatt – Varetelling</option></select>`)(u.role === 'owner' ? 'owner' : u.access === 'pl' ? 'pl' : u.access === 'telling' ? 'telling' : 'staff')}${u.must_change_password?' <span class="pill p-tell">invitert</span>':''}</td>${etCol ? `<td>${u.role === 'owner' ? '<span class="small muted">Alltid</span>' : u.access === 'pl' || u.access === 'telling' ? '<span class="small muted">–</span>' : `<label class="row" style="gap:6px"><input type="checkbox" data-uet="${u.id}" ${(u.modules || []).includes('easytable') ? 'checked' : ''} style="width:20px;height:20px"><span class="small">Ser Booking</span></label>`}</td>` : ''}<td>${u.last_login_at?fmtDL(String(u.last_login_at).slice(0,10)):'–'}</td><td class="n">${u.me?'':`<button class="btn sm" data-upw="${u.id}" data-uemail="${esc(u.email)}">Sett passord</button> <button class="btn sm" data-ureset="${esc(u.email)}" data-uname="${esc(u.name)}" data-urole="${u.role === 'staff' && (u.access === 'pl' || u.access === 'telling') ? u.access : u.role}">Send midlertidig</button> <button class="btn sm danger" data-udel="${u.id}">Fjern</button>`}</td></tr>`).join('')}</tbody></table>`;
+    const cols = permCols();
+    box.innerHTML = `<div class="small muted" style="margin-bottom:8px">Kryss av hva hver bruker skal ha tilgang til. <b>Se</b> = lese, <b>Registrere</b> = bestille, ta imot varer, telle og avskrive. <b>Admin</b> har alt, og er den eneste som endrer brukere, oppsett og beholdning manuelt. Endringer gjelder med en gang.</div>
+      <div class="tblwrap"><table class="permtbl"><thead>${permHead()}</thead><tbody>${j.users.map(u => `<tr data-urow="${u.id}">
+        <td><div class="iname" translate="no">${esc(u.name || '–')}${u.me ? ' <span class="small muted">(deg)</span>' : ''}</div><div class="isub" translate="no">${esc(u.email)}${u.must_change_password ? ' · <span class="pill p-tell">invitert</span>' : ''}</div></td>
+        ${cols.map(c => `<td class="pm-c"><input type="checkbox" data-pk="${c[0]}" ${boxOn(u.perms, c[0]) ? 'checked' : ''} ${u.perms.admin && c[0] !== 'adm' ? 'disabled' : ''} ${u.me && c[0] === 'adm' ? 'disabled title="Du kan ikke fjerne din egen administratortilgang"' : ''} aria-label="${esc(c[2] + (c[1] ? ' ' + c[1] : ''))}"></td>`).join('')}
+        <td class="small">${u.last_login_at ? fmtDL(String(u.last_login_at).slice(0, 10)) : '–'}</td>
+        <td class="n">${u.me ? '' : `<button class="btn sm" data-upw="${u.id}" data-uemail="${esc(u.email)}">Sett passord</button> <button class="btn sm" data-ureset="${esc(u.email)}" data-uname="${esc(u.name)}">Send midlertidig</button> <button class="btn sm danger" data-udel="${u.id}">Fjern</button>`}</td></tr>`).join('')}</tbody></table></div>`;
+    box.querySelectorAll('[data-urow]').forEach(row => row.querySelectorAll('[data-pk]').forEach(cb => cb.onchange = async () => {
+      const k = cb.dataset.pk; const q = key => row.querySelector(`[data-pk="${key}"]`);
+      if (k === 'rreg' && cb.checked && q('rse')) q('rse').checked = true;   // Registrere gir også Se
+      if (k === 'rse' && !cb.checked && q('rreg')) q('rreg').checked = false; // uten Se, ingen Registrere
+      const perms = permsFromBoxes(key => q(key) && q(key).checked);
+      try {
+        const r = await api('PATCH', '/api/users/' + row.dataset.urow, {perms});
+        toast('Tilgangene er lagret.');
+        if (k === 'adm') loadUsers();
+        else row.querySelectorAll('[data-pk]').forEach(x => { x.checked = boxOn(r.perms, x.dataset.pk); });
+      } catch(e){ toast(e.message || 'Kunne ikke lagre.'); loadUsers(); }
+    }));
     box.querySelectorAll('[data-udel]').forEach(b => b.onclick = () => confirmBox('Fjerne brukeren?', 'Brukeren mister tilgangen med en gang.', 'Fjern', async () => { try { await api('DELETE', '/api/users/' + b.dataset.udel); } catch(e){ toast(e.message || 'Kunne ikke fjerne.'); } loadUsers(); }));
-    box.querySelectorAll('[data-ureset]').forEach(b => b.onclick = () => inviteUser({email:b.dataset.ureset, name:b.dataset.uname, role:b.dataset.urole}));
+    box.querySelectorAll('[data-ureset]').forEach(b => b.onclick = () => inviteUser({email: b.dataset.ureset, name: b.dataset.uname}));
     box.querySelectorAll('[data-upw]').forEach(b => b.onclick = () => setPasswordModal(b.dataset.upw, b.dataset.uemail));
-    box.querySelectorAll('[data-uet]').forEach(c => c.onchange = async () => { try { await api('PATCH', '/api/users/' + c.dataset.uet, {easytable: c.checked}); toast(c.checked ? 'Brukeren ser nå Booking (Easytable).' : 'Brukeren ser ikke lenger Booking.'); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); c.checked = !c.checked; } });
-    box.querySelectorAll('[data-urole-set]').forEach(s => s.onchange = async () => { try { await api('PATCH', '/api/users/' + s.dataset.uroleSet, {role: s.value}); toast(s.value === 'owner' ? 'Brukeren er nå administrator.' : s.value === 'pl' ? 'Brukeren har nå bare tilgang til P/L.' : s.value === 'telling' ? 'Brukeren har nå bare tilgang til varetellingen.' : 'Brukeren er nå ansatt.'); } catch(e){ toast(e.message || 'Kunne ikke endre rollen.'); } loadUsers(); });
   } catch(e){ box.textContent = 'Kunne ikke hente brukerne.'; }
   const add = $('#uAdd'); if (add) add.onclick = () => inviteUser(null);
 }
@@ -2254,16 +2289,27 @@ function setPasswordModal(id, email){
   });
 }
 function inviteUser(pre){
-  modal(`<h3>${pre ? 'Nytt passord' : 'Legg til ansatt'}</h3>
+  const cols = permCols();
+  const def = {restoq: 'write', pl: false, bookings: false, admin: false};
+  modal(`<h3>${pre ? 'Nytt passord' : 'Legg til bruker'}</h3>
     <div class="grid g2"><label class="f">Navn<input type="text" id="iuName" value="${esc(pre?.name||'')}"></label><label class="f">E-post<input type="text" id="iuEmail" inputmode="email" value="${esc(pre?.email||'')}" ${pre?'readonly':''}></label></div>
-    <label class="f">Rolle<select id="iuRole"><option value="staff" ${pre?.role!=='owner'&&pre?.role!=='pl'&&pre?.role!=='telling'?'selected':''}>Ansatt – teller, bestiller, varemottak og avskrivning</option>${BOOT && BOOT.pl ? `<option value="pl" ${pre?.role==='pl'?'selected':''}>Ansatt – P/L: ser bare resultatregnskapet (lesetilgang), ingen tilgang til bestilling eller lager</option>` : ''}<option value="telling" ${pre?.role==='telling'?'selected':''}>Ansatt – Varetelling: ser bare varetellingen, kan telle og ta varer ut av sortimentet</option><option value="owner" ${pre?.role==='owner'?'selected':''}>Administrator – kan også legge til og fjerne brukere og endre alt i systemet</option></select></label>
+    ${pre ? '<div class="small muted">Brukeren beholder tilgangene sine og får et nytt midlertidig passord.</div>' : `<div><div class="small" style="font-weight:600;margin-bottom:6px">Tilganger</div><div class="tblwrap"><table class="permtbl" id="iuPerms"><thead><tr>${(() => { const g = []; cols.forEach(c => { const x = g[g.length - 1]; if (x && x.name === c[2]) x.n++; else g.push({name: c[2], n: 1}); }); return g.map(x => `<th colspan="${x.n}" class="pm-group">${esc(x.name)}</th>`).join(''); })()}</tr><tr>${cols.map(c => `<th class="pm-c">${esc(c[1])}</th>`).join('')}</tr></thead><tbody><tr>${cols.map(c => `<td class="pm-c"><input type="checkbox" data-ik="${c[0]}" ${boxOn(def, c[0]) ? 'checked' : ''} aria-label="${esc(c[2] + (c[1] ? ' ' + c[1] : ''))}"></td>`).join('')}</tr></tbody></table></div></div>`}
     <div class="small muted">Brukeren får et midlertidig passord på e-post og velger eget ved første innlogging. Har de Google-konto på samme adresse, kan de også logge inn med Google.</div><div id="iuRes"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Lukk</button><button class="btn primary" id="iuOk">${pre ? 'Lag nytt passord' : 'Legg til'}</button></div>`, m => {
+    const q = k => m.querySelector(`[data-ik="${k}"]`);
+    m.querySelectorAll('[data-ik]').forEach(cb => cb.onchange = () => {
+      const k = cb.dataset.ik;
+      if (k === 'rreg' && cb.checked && q('rse')) q('rse').checked = true;
+      if (k === 'rse' && !cb.checked && q('rreg')) q('rreg').checked = false;
+      if (k === 'adm') m.querySelectorAll('[data-ik]').forEach(x => { if (x.dataset.ik !== 'adm'){ if (cb.checked) x.checked = true; x.disabled = cb.checked; } });
+    });
     m.querySelector('#iuOk').onclick = async () => {
       const b = m.querySelector('#iuOk'); b.disabled = true;
       try {
-        const r = await api('POST', '/api/users', {email:m.querySelector('#iuEmail').value, name:m.querySelector('#iuName').value, role:m.querySelector('#iuRole').value});
-        m.querySelector('#iuRes').innerHTML = r.emailed ? '<div class="note good">E-post med innlogging er sendt.</div>' : `<div class="note warn">E-post er ikke satt opp. Gi brukeren dette midlertidige passordet: <b class="num" style="font-size:18px">${esc(r.tempPassword)}</b> (gjelder i 7 dager).</div>`;
+        const body = {email: m.querySelector('#iuEmail').value, name: m.querySelector('#iuName').value};
+        if (!pre) body.perms = permsFromBoxes(k => q(k) && q(k).checked);
+        const r = await api('POST', '/api/users', body);
+        m.querySelector('#iuRes').innerHTML = r.emailed ? '<div class="note good">E-post med innlogging er sendt.</div>' : `<div class="note warn">E-post er ikke satt opp. Gi brukeren dette midlertidige passordet: <b class="num" style="font-size:18px">${esc(r.tempPassword)}</b></div>`;
         b.classList.add('hide'); loadUsers();
       } catch(e){ m.querySelector('#iuRes').innerHTML = `<div class="note bad">${esc(e.message || 'Noe gikk galt.')}</div>`; b.disabled = false; }
     };

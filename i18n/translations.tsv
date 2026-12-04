@@ -2234,3 +2234,22 @@ Restoq slutter å hente bookinger. Dere kan koble til igjen senere.	Restoq stops
 Place token	Place token	Place-Token	Place token	Place token
 API-nøkkel	API key	API-Schlüssel	Klucz API	Clave API
 Fra Easytable	From Easytable	Von Easytable	Od Easytable	De Easytable
+Kryss av hva hver bruker skal ha tilgang til.	Tick what each user should have access to.	Kreuzen Sie an, worauf jeder Benutzer Zugriff haben soll.	Zaznacz, do czego każdy użytkownik ma mieć dostęp.	Marca a qué debe tener acceso cada usuario.
+= lese,	= read,	= lesen,	= odczyt,	= leer,
+= bestille, ta imot varer, telle og avskrive.	= order, receive goods, count and write off.	= bestellen, Ware annehmen, zählen und abschreiben.	= zamawiać, przyjmować towar, liczyć i spisywać straty.	= pedir, recibir mercancía, contar y dar de baja.
+har alt, og er den eneste som endrer brukere, oppsett og beholdning manuelt. Endringer gjelder med en gang.	has everything, and is the only one who changes users, settings and stock manually. Changes apply immediately.	hat alles und ist der Einzige, der Benutzer, Einstellungen und Bestände manuell ändert. Änderungen gelten sofort.	ma wszystko i jako jedyny zmienia użytkowników, ustawienia i stany ręcznie. Zmiany obowiązują od razu.	lo tiene todo y es el único que cambia usuarios, ajustes y existencias manualmente. Los cambios se aplican al instante.
+Bruker	User	Benutzer	Użytkownik	Usuario
+Se	View	Ansehen	Podgląd	Ver
+Registrere	Register	Erfassen	Rejestrować	Registrar
+Bookings	Bookings	Reservierungen	Rezerwacje	Reservas
+Tilganger	Access	Zugriffe	Dostępy	Accesos
+Legg til bruker	Add user	Benutzer hinzufügen	Dodaj użytkownika	Añadir usuario
+Tilgangene er lagret.	Access has been saved.	Die Zugriffe wurden gespeichert.	Dostępy zostały zapisane.	Se han guardado los accesos.
+Brukeren beholder tilgangene sine og får et nytt midlertidig passord.	The user keeps their access and gets a new temporary password.	Der Benutzer behält seine Zugriffe und erhält ein neues temporäres Passwort.	Użytkownik zachowuje dostępy i otrzymuje nowe tymczasowe hasło.	El usuario conserva sus accesos y recibe una nueva contraseña temporal.
+Du har bare lesetilgang i Restoq.	You only have read access in Restoq.	Sie haben in Restoq nur Lesezugriff.	Masz w Restoq tylko dostęp do odczytu.	Solo tienes acceso de lectura en Restoq.
+Du har ikke tilgang til Restoq.	You don’t have access to Restoq.	Sie haben keinen Zugriff auf Restoq.	Nie masz dostępu do Restoq.	No tienes acceso a Restoq.
+Du har ikke tilgang til resultatregnskapet (P/L).	You don’t have access to the P&L.	Sie haben keinen Zugriff auf die GuV.	Nie masz dostępu do rachunku zysków i strat (P/L).	No tienes acceso a la cuenta de resultados.
+Du har ikke tilgang til Bookings.	You don’t have access to Bookings.	Sie haben keinen Zugriff auf Reservierungen.	Nie masz dostępu do rezerwacji.	No tienes acceso a Reservas.
+Bare administrator kan endre en fullført telling	Only an administrator can change a completed count	Nur ein Administrator kann eine abgeschlossene Inventur ändern	Tylko administrator może zmienić zakończoną inwentaryzację	Solo un administrador puede cambiar un recuento finalizado
+Du kan ikke fjerne din egen administratortilgang	You can’t remove your own administrator access	Sie können Ihren eigenen Administratorzugriff nicht entfernen	Nie możesz usunąć własnego dostępu administratora	No puedes quitar tu propio acceso de administrador
+Det må alltid være minst én administrator.	There must always be at least one administrator.	Es muss immer mindestens einen Administrator geben.	Zawsze musi być co najmniej jeden administrator.	Siempre debe haber al menos un administrador.
