@@ -9,7 +9,7 @@ import { putDoc } from "@/lib/invoices";
 import { hashPassword, passwordProblem, tempPassword, TEMP_PASSWORD_DAYS } from "@/lib/password";
 import { appUrl, mailEnabled, sendMail } from "@/lib/mail";
 import { buildBrand, dataUrlBuffer, getBrand, logoDataUrl, normalizeUrl, saveHero, uniqueSlug } from "@/lib/brand";
-import { accessFromRole } from "@/lib/session";
+import { presetPerms, storePerms } from "@/lib/perms";
 
 // Tilbake til samme fane/side med en melding
 function go(form: FormData, msg: { ok?: string; feil?: string }, fallback = "/admin"): never {
@@ -21,10 +21,10 @@ const str = (form: FormData, k: string, max = 200) => String(form.get(k) ?? "").
 const num = (form: FormData, k: string) => Number(form.get(k));
 
 // ---------- kunder ----------
-const ROLE_WORDS: Record<string, "owner" | "staff" | "pl" | "telling"> = { administrator: "owner", admin: "owner", leder: "owner", owner: "owner", sjef: "owner", ansatt: "staff", staff: "staff", pl: "pl", "p/l": "pl", "bare p/l": "pl", "kun p/l": "pl", telling: "telling", varetelling: "telling", "stock count": "telling", stockcount: "telling" };
-/** «e-post, navn, rolle» per linje (rolle: administrator/ansatt/P/L/varetelling – P/L gir bare lesetilgang til resultatregnskapet, varetelling bare tellingen; standard ansatt). */
+const ROLE_WORDS: Record<string, "owner" | "staff" | "pl" | "les"> = { administrator: "owner", admin: "owner", leder: "owner", owner: "owner", sjef: "owner", ansatt: "staff", staff: "staff", pl: "pl", "p/l": "pl", "bare p/l": "pl", "kun p/l": "pl", les: "les", lese: "les", lesetilgang: "les", "se": "les" };
+/** «e-post, navn, rolle» per linje (rolle: administrator/ansatt/P/L/les – P/L gir bare lesetilgang til resultatregnskapet, les bare lesetilgang til Restoq; standard ansatt = Restoq Se + Registrere). Detaljerte tilganger settes av kunden i tilgangstabellen. */
 function parseUsers(text: string) {
-  const out: { email: string; name: string; role: "owner" | "staff" | "pl" | "telling" }[] = []; const bad: string[] = [];
+  const out: { email: string; name: string; role: "owner" | "staff" | "pl" | "les" }[] = []; const bad: string[] = [];
   for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 50)) {
     const parts = line.split(/[,;\t]/).map((x) => x.trim());
     const email = (parts.find((x) => EMAIL_RE.test(x)) ?? "").toLowerCase();
@@ -63,14 +63,14 @@ export async function createOrgAction(form: FormData) {
   const id = Number((await p.query("INSERT INTO orgs (name, slug, website, orgnr) VALUES ($1, $2, $3, $4) RETURNING id", [name, slug, website ?? "", str(form, "orgnr", 20).replace(/\s/g, "")])).rows[0].id);
   const lines: string[] = [];
   try {
-    const r = await inviteUser({ orgId: id, email, name: owner, role: "owner", by: me.email, orgName: name });
+    const r = await inviteUser({ orgId: id, email, name: owner, perms: presetPerms("owner"), by: me.email, orgName: name });
     lines.push(r.emailed ? `${email} (administrator) har fått e-post.` : `${email} (administrator): ${r.tempPassword}`);
   } catch (e) {
     await p.query("DELETE FROM orgs WHERE id = $1", [id]);
     go(form, { feil: e instanceof Error ? e.message : "Kunne ikke opprette kunden." });
   }
   for (const u of extra.users.filter((u) => u.email !== email)) {
-    try { const r = await inviteUser({ orgId: id, email: u.email, name: u.name, role: u.role === "pl" || u.role === "telling" ? "staff" : u.role, access: accessFromRole(u.role), by: me.email, orgName: name }); lines.push(r.emailed ? `${u.email} har fått e-post.` : `${u.email}: ${r.tempPassword}`); }
+    try { const r = await inviteUser({ orgId: id, email: u.email, name: u.name, perms: presetPerms(u.role), by: me.email, orgName: name }); lines.push(r.emailed ? `${u.email} har fått e-post.` : `${u.email}: ${r.tempPassword}`); }
     catch (e) { lines.push(`${u.email}: ${e instanceof Error ? e.message : "feil"}`); }
   }
   const built = await buildBrand({ name, website, logo, useSiteImages: consent });
@@ -214,13 +214,12 @@ export async function addUserAction(form: FormData) {
   const orgId = num(form, "org");
   const email = str(form, "email").toLowerCase();
   const name = str(form, "name", 80);
-  const role = form.get("role") === "owner" ? "owner" : "staff";
-  const access = role === "staff" ? accessFromRole(form.get("role")) : "all";
+  const perms = presetPerms(form.get("role"));
   if (!EMAIL_RE.test(email)) go(form, { feil: "Skriv inn en gyldig e-postadresse." });
   const org = (await (await db()).query("SELECT name FROM orgs WHERE id = $1", [orgId])).rows[0];
   if (!org) go(form, { feil: "Velg en kunde." });
   try {
-    const r = await inviteUser({ orgId, email, name, role, access, by: me.email, orgName: org.name });
+    const r = await inviteUser({ orgId, email, name, perms, by: me.email, orgName: org.name });
     go(form, { ok: r.emailed ? `${email} er lagt til og har fått e-post.` : `${email} er lagt til. Midlertidig passord: ${r.tempPassword} (gjelder i ${TEMP_PASSWORD_DAYS} dager).` });
   } catch (e) {
     if (e && typeof e === "object" && "digest" in e) throw e; // redirect
@@ -230,9 +229,9 @@ export async function addUserAction(form: FormData) {
 
 async function target(form: FormData) {
   const id = num(form, "user");
-  const u = (await (await db()).query("SELECT u.id, u.email, u.name, u.role, u.is_root, u.org_id, o.name AS org FROM users u LEFT JOIN orgs o ON o.id = u.org_id WHERE u.id = $1", [id])).rows[0];
+  const u = (await (await db()).query("SELECT u.id, u.email, u.name, u.role, u.modules, u.is_root, u.org_id, o.name AS org FROM users u LEFT JOIN orgs o ON o.id = u.org_id WHERE u.id = $1", [id])).rows[0];
   if (!u) go(form, { feil: "Fant ikke brukeren." });
-  return u as { id: number; email: string; name: string; role: string; is_root: boolean; org_id: number | null; org: string | null };
+  return u as { id: number; email: string; name: string; role: string; modules: string[] | null; is_root: boolean; org_id: number | null; org: string | null };
 }
 
 export async function editUserAction(form: FormData) {
@@ -245,11 +244,12 @@ export async function editUserAction(form: FormData) {
   const taken = (await p.query("SELECT 1 FROM users WHERE lower(email) = $1 AND id <> $2", [email, u.id])).rowCount;
   if (taken) go(form, { feil: "E-postadressen er i bruk av en annen bruker." });
   let role = u.role;
-  let access = "all";
+  let modules: string[] = Array.isArray(u.modules) ? u.modules : [];
   let orgId = u.org_id;
   if (u.role !== "admin") {
-    role = form.get("role") === "owner" ? "owner" : "staff";
-    access = role === "staff" ? accessFromRole(form.get("role")) : "all";
+    // «keep» = behold tilgangene kunden har satt i tilgangstabellen; ellers et fast valg
+    const sel = form.get("role");
+    if (sel !== "keep") { const st = storePerms(presetPerms(sel)); role = st.role; modules = st.modules; }
     const o = String(form.get("org") ?? "");
     orgId = /^\d+$/.test(o) ? Number(o) : null;
     if (u.role === "owner" && role !== "owner" && u.org_id) {
@@ -257,7 +257,7 @@ export async function editUserAction(form: FormData) {
       if (n === 0) go(form, { feil: "Kunden må ha minst én administrator. Gjør en annen bruker til administrator først." });
     }
   }
-  await p.query("UPDATE users SET name = $2, email = $3, role = $4, access = $6, org_id = $5, google_sub = CASE WHEN lower(email) = $3 THEN google_sub ELSE NULL END WHERE id = $1", [u.id, name, email, role, orgId, access]);
+  await p.query("UPDATE users SET name = $2, email = $3, role = $4, modules = $6, access = 'all', org_id = $5, google_sub = CASE WHEN lower(email) = $3 THEN google_sub ELSE NULL END WHERE id = $1", [u.id, name, email, role, orgId, modules]);
   await audit(me.email, "endret bruker", email, orgId);
   go(form, { ok: `${email} er lagret.` });
 }

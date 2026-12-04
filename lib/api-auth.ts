@@ -18,23 +18,27 @@ export async function apiUser(req: Request, write = false): Promise<CurrentUser 
   if (!u) return json({ error: "Du er logget ut. Logg inn på nytt." }, 401);
   if (u.must_change_password) return json({ error: "Velg eget passord først." }, 403);
   if (!u.org_id) return json({ error: "Ingen kunde er valgt." }, 400);
-  if (u.access === "pl" && !plOnlyAllowed(req)) return json({ error: "Du har bare tilgang til resultatregnskapet (P/L)." }, 403);
-  if (u.access === "telling" && !countOnlyAllowed(req)) return json({ error: "Du har bare tilgang til varetellingen." }, 403);
+  const denied = permissionDenied(u, req);
+  if (denied) return json({ error: denied }, 403);
   return u;
 }
-/** Brukere med bare P/L-tilgang kan lese P/L (og velge språk) – alt annet avvises her, uansett hvilket API som kalles. */
-function plOnlyAllowed(req: Request) {
+/**
+ * Tilgangstabellen (lib/perms.ts) håndheves her for alle API-kall:
+ *  - Administrator: alt (egne sjekker med canManage for brukere, oppsett osv.).
+ *  - P/L og Bookings: egne API-er, bare med den tilgangen.
+ *  - Alt annet er Restoq: krever Restoq «Se», og «Registrere» for å endre noe.
+ */
+function permissionDenied(u: CurrentUser, req: Request): string | null {
   const path = new URL(req.url).pathname;
-  if (path === "/api/lang" || path.startsWith("/api/i18n/")) return true;
-  return req.method === "GET" && (path === "/api/pl" || path.startsWith("/api/pl/"));
-}
-/** Brukere med bare varetelling (Stock Count): lese data, lagre tellinger, importere telleliste og ta varer ut av / inn i sortimentet. */
-function countOnlyAllowed(req: Request) {
-  const path = new URL(req.url).pathname;
-  if (path === "/api/lang" || path.startsWith("/api/i18n/") || path.startsWith("/api/health") || path === "/api/feedback") return true;
-  if (req.method === "GET" && path === "/api/data") return true;
-  if ((req.method === "PUT" || req.method === "DELETE") && path.startsWith("/api/data/counts/")) return true;
-  if (req.method === "POST" && (path === "/api/items/sortiment" || path === "/api/import/sheet")) return true;
-  return false;
+  const p = u.perms;
+  if (p.admin) return null;
+  if (path === "/api/lang" || path.startsWith("/api/i18n/") || path.startsWith("/api/health") || path === "/api/feedback") return null;
+  if (path === "/api/pl" || path.startsWith("/api/pl/")) return p.pl && req.method === "GET" ? null : "Du har ikke tilgang til resultatregnskapet (P/L).";
+  if (path === "/api/easytable" || path.startsWith("/api/easytable/")) return p.bookings ? null : "Du har ikke tilgang til Bookings.";
+  // Appen henter alt med GET /api/data; uten Restoq-tilgang får brukeren bare status for egne moduler (se app/api/data)
+  if (path === "/api/data" && req.method === "GET") return p.restoq !== "none" || p.bookings || p.pl ? null : "Du har ikke tilgang til Restoq.";
+  if (p.restoq === "none") return "Du har ikke tilgang til Restoq.";
+  if (req.method !== "GET" && req.method !== "HEAD" && p.restoq !== "write") return "Du har bare lesetilgang i Restoq.";
+  return null;
 }
 export const canManage = (u: CurrentUser) => u.role === "owner" || u.role === "admin";
