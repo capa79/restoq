@@ -2136,3 +2136,29 @@ Ansatt – P/L	Employee – P/L	Mitarbeiter – GuV	Pracownik – P/L	Empleado �
 Legg inn en leverandør først (fanen Leverandører).	Add a supplier first (the Suppliers tab).	Legen Sie zuerst einen Lieferanten an (Reiter Lieferanten).	Najpierw dodaj dostawcę (zakładka Dostawcy).	Añade primero un proveedor (pestaña Proveedores).
 Leverandøren er fjernet.	The supplier has been removed.	Der Lieferant wurde entfernt.	Dostawca został usunięty.	Se ha eliminado el proveedor.
 Leverandøren har ingen varer	The supplier has no items	Der Lieferant hat keine Artikel	Dostawca nie ma towarów	El proveedor no tiene artículos
+Aktive varer i sortimentet	Active items in the range	Aktive Artikel im Sortiment	Aktywne pozycje w asortymencie	Artículos activos en el surtido
+Avvik i varemottak eller på faktura	Discrepancies at goods receipt or on the invoice	Abweichungen beim Wareneingang oder auf der Rechnung	Rozbieżności przy przyjęciu towaru lub na fakturze	Discrepancias en la recepción o en la factura
+Dårligste fakturabetingelser	Worst invoice terms	Schlechteste Zahlungsbedingungen	Najgorsze warunki płatności	Peores condiciones de pago
+Feilleveranser	Faulty deliveries	Fehllieferungen	Błędne dostawy	Entregas erróneas
+Flest artikler	Most items	Meiste Artikel	Najwięcej pozycji	Más artículos
+Frakt, småordre, pant og tillegg på fakturaene	Freight, small-order, deposit and surcharges on the invoices	Fracht, Kleinmengen, Pfand und Zuschläge auf den Rechnungen	Fracht, małe zamówienia, kaucje i dopłaty na fakturach	Transporte, pedido mínimo, depósito y recargos en las facturas
+Høyest volum	Highest volume	Höchstes Volumen	Największy wolumen	Mayor volumen
+Ingen aktive varer.	No active items.	Keine aktiven Artikel.	Brak aktywnych pozycji.	No hay artículos activos.
+Ingen avvik registrert i perioden. 👍	No discrepancies recorded in the period. 👍	Keine Abweichungen im Zeitraum erfasst. 👍	Brak rozbieżności w tym okresie. 👍	No se han registrado discrepancias en el periodo. 👍
+Ingen fakturaer eller varemottak i perioden.	No invoices or goods receipts in the period.	Keine Rechnungen oder Wareneingänge im Zeitraum.	Brak faktur lub przyjęć towaru w tym okresie.	No hay facturas ni recepciones en el periodo.
+Ingen fakturaer med forfallsdato i perioden.	No invoices with a due date in the period.	Keine Rechnungen mit Fälligkeitsdatum im Zeitraum.	Brak faktur z terminem płatności w tym okresie.	No hay facturas con fecha de vencimiento en el periodo.
+Ingen gebyrlinjer på fakturaene i perioden.	No fee lines on the invoices in the period.	Keine Gebührenzeilen auf den Rechnungen im Zeitraum.	Brak pozycji opłat na fakturach w tym okresie.	No hay líneas de cargos en las facturas del periodo.
+Innkjøp eks. mva	Purchases excl. VAT	Einkauf zzgl. MwSt.	Zakupy netto	Compras sin IVA
+Kandidater til å samle hos andre	Candidates to consolidate with others	Kandidaten zum Bündeln bei anderen	Kandydaci do przeniesienia do innych	Candidatos a agrupar con otros
+Kortest snittid fra fakturadato til forfall	Shortest average time from invoice date to due date	Kürzeste durchschnittliche Frist vom Rechnungsdatum bis zur Fälligkeit	Najkrótszy średni czas od daty faktury do terminu płatności	Menor plazo medio desde la fecha de factura hasta el vencimiento
+Lavest volum	Lowest volume	Niedrigstes Volumen	Najmniejszy wolumen	Menor volumen
+Mest gebyrer	Most fees	Meiste Gebühren	Najwięcej opłat	Más cargos
+Må bestilles nå:	Must be ordered now:	Jetzt bestellen:	Do zamówienia teraz:	Hay que pedir ya:
+Siste {0} dager	Last {0} days	Letzte {0} Tage	Ostatnie {0} dni	Últimos {0} días
+innkjøp {0} kr eks. mva	purchases {0} kr excl. VAT	Einkauf {0} kr zzgl. MwSt.	zakupy {0} kr netto	compras {0} kr sin IVA
+{0} %	{0} %	{0} %	{0} %	{0} %
+{0} % av innkjøpet	{0} % of purchases	{0} % des Einkaufs	{0} % zakupów	{0} % de las compras
+{0} % av leveransene	{0} % of deliveries	{0} % der Lieferungen	{0} % dostaw	{0} % de las entregas
+{0} av {1}	{0} of {1}	{0} von {1}	{0} z {1}	{0} de {1}
+{0} fakturaer	{0} invoices	{0} Rechnungen	{0} faktur	{0} facturas
+Åpne ordre:	Open orders:	Offene Bestellungen:	Otwarte zamówienia:	Pedidos abiertos:
