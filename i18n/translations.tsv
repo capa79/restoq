@@ -2253,3 +2253,32 @@ Du har ikke tilgang til Bookings.	You don’t have access to Bookings.	Sie haben
 Bare administrator kan endre en fullført telling	Only an administrator can change a completed count	Nur ein Administrator kann eine abgeschlossene Inventur ändern	Tylko administrator może zmienić zakończoną inwentaryzację	Solo un administrador puede cambiar un recuento finalizado
 Du kan ikke fjerne din egen administratortilgang	You can’t remove your own administrator access	Sie können Ihren eigenen Administratorzugriff nicht entfernen	Nie możesz usunąć własnego dostępu administratora	No puedes quitar tu propio acceso de administrador
 Det må alltid være minst én administrator.	There must always be at least one administrator.	Es muss immer mindestens einen Administrator geben.	Zawsze musi być co najmniej jeden administrator.	Siempre debe haber al menos un administrador.
+Bookinger fra Easytable, så dere ser travle dager og store selskaper i tide.	Bookings from Easytable, so you can see busy days and large parties in good time.	Buchungen aus Easytable, damit Sie volle Tage und große Gesellschaften rechtzeitig sehen.	Rezerwacje z Easytable, aby z wyprzedzeniem widzieć pracowite dni i duże grupy.	Reservas de Easytable, para ver con tiempo los días con mucha gente y los grupos grandes.
+Koble til under Innstillinger → Easytable. Du trenger place token og API-nøkkel fra Easytable (Settings → Integrations → API).	Connect under Settings → Easytable. You need the place token and API key from Easytable (Settings → Integrations → API).	Verbinden unter Einstellungen → Easytable. Sie brauchen Place Token und API-Schlüssel aus Easytable (Settings → Integrations → API).	Połącz w Ustawienia → Easytable. Potrzebujesz place token i klucza API z Easytable (Settings → Integrations → API).	Conecta en Ajustes → Easytable. Necesitas el place token y la clave API de Easytable (Settings → Integrations → API).
+Bordplan	Table plan	Tischplan	Plan stołów	Plano de mesas
+{0} bookinger, {1} gjester	{0} bookings, {1} guests	{0} Buchungen, {1} Gäste	{0} rezerwacji, {1} gości	{0} reservas, {1} comensales
+Henter fra Easytable …	Fetching from Easytable …	Wird aus Easytable abgerufen …	Pobieranie z Easytable …	Obteniendo de Easytable …
+lunsj {0}	lunch {0}	Mittag {0}	lunch {0}	almuerzo {0}
+kveld {0}	dinner {0}	Abend {0}	kolacja {0}	cena {0}
+Vis avbestilte ({0})	Show cancelled ({0})	Stornierte anzeigen ({0})	Pokaż anulowane ({0})	Mostrar canceladas ({0})
+Navn og notater hentes direkte fra Easytable når du åpner dagen, og lagres ikke i Restoq. Telefon og e-post vises ikke.	Names and notes are fetched directly from Easytable when you open the day, and are not stored in Restoq. Phone and email are not shown.	Namen und Notizen werden beim Öffnen des Tages direkt aus Easytable abgerufen und nicht in Restoq gespeichert. Telefon und E-Mail werden nicht angezeigt.	Imiona i notatki są pobierane bezpośrednio z Easytable po otwarciu dnia i nie są zapisywane w Restoq. Telefon i e-mail nie są wyświetlane.	Los nombres y notas se obtienen directamente de Easytable al abrir el día y no se guardan en Restoq. No se muestran teléfono ni correo.
+Ingen bookinger denne dagen.	No bookings this day.	Keine Buchungen an diesem Tag.	Brak rezerwacji tego dnia.	No hay reservas este día.
+Tid	Time	Zeit	Godzina	Hora
+Gjest	Guest	Gast	Gość	Cliente
+Pers.	Guests	Pers.	Os.	Pers.
+Bord	Table	Tisch	Stół	Mesa
+Notat	Note	Notiz	Notatka	Nota
+Ankommet	Arrived	Angekommen	Przybył	Llegó
+stort	large	groß	duża	grande
+Trykk på en dag for å se bookingene.	Tap a day to see its bookings.	Tippen Sie auf einen Tag, um die Buchungen zu sehen.	Kliknij dzień, aby zobaczyć rezerwacje.	Toca un día para ver sus reservas.
+Hentes automatisk hver time	Fetched automatically every hour	Wird stündlich automatisch abgerufen	Pobierane automatycznie co godzinę	Se obtiene automáticamente cada hora
+sist {0}	last {0}	zuletzt {0}	ostatnio {0}	última {0}
+Restoq lagrer bare antall gjester og bookinger per dag.	Restoq only stores the number of guests and bookings per day.	Restoq speichert nur die Anzahl der Gäste und Buchungen pro Tag.	Restoq zapisuje tylko liczbę gości i rezerwacji na dzień.	Restoq solo guarda el número de comensales y reservas por día.
+Forrige dag	Previous day	Vorheriger Tag	Poprzedni dzień	Día anterior
+Neste dag	Next day	Nächster Tag	Następny dzień	Día siguiente
+Velg dato	Choose date	Datum wählen	Wybierz datę	Elegir fecha
+Visning	View	Ansicht	Widok	Vista
+Uten bord	No table	Ohne Tisch	Bez stołu	Sin mesa
+Nett	Online	Online	Online	Online
+Nøkkelen mangler tilgang. I Easytable → Settings → API må endepunktet «Get Bookings Between Dates» være huket av for nøkkelen.	The key lacks access. In Easytable → Settings → API, the endpoint “Get Bookings Between Dates” must be ticked for the key.	Dem Schlüssel fehlt der Zugriff. In Easytable → Settings → API muss der Endpunkt „Get Bookings Between Dates“ für den Schlüssel aktiviert sein.	Klucz nie ma dostępu. W Easytable → Settings → API musi być zaznaczony endpoint „Get Bookings Between Dates”.	La clave no tiene acceso. En Easytable → Settings → API debe estar marcado el endpoint «Get Bookings Between Dates».
+Klokka er {0}	The time is {0}	Es ist {0} Uhr	Jest godzina {0}	Son las {0}

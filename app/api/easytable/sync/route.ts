@@ -2,7 +2,7 @@ import { apiUser, json } from "@/lib/api-auth";
 import { canUseEasytable } from "@/lib/modules";
 import { easytableStatus, syncEasytable } from "@/lib/easytable";
 
-// Hent bookinger fra Easytable nå (ellers skjer det automatisk to ganger om dagen via /api/cron)
+// Hent bookinger fra Easytable nå (ellers skjer det automatisk hver time via /api/cron?bare=easytable)
 export async function POST(req: Request) {
   const u = await apiUser(req, true);
   if (u instanceof Response) return u;

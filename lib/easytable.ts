@@ -8,7 +8,9 @@ import { decrypt, encrypt } from "./crypto";
  * holder det at kunden legger inn place token.
  *
  * Personvern: bookingene inneholder navn, telefon og e-post til gjestene. Restoq lagrer ALDRI dette –
- * bare antall bookinger og gjester per dag, som brukes til å planlegge innkjøp.
+ * bare antall bookinger og gjester per dag, som brukes til å planlegge innkjøp. Bookinglisten for én dag
+ * (navn, bord, notater – aldri telefon eller e-post) hentes direkte fra Easytable når noen med tilgang
+ * åpner den, og holdes bare et par minutter i minnet.
  */
 // Kan overstyres for testing (EASYTABLE_BASE_URL); ellers Easytables eget API
 const BASE = (process.env.EASYTABLE_BASE_URL || "https://api.easytable.com").replace(/\/$/, "");
@@ -78,6 +80,57 @@ async function fetchDays(sec: Secret, from: string, to: string): Promise<EtDay[]
     day.largest = Math.max(day.largest, n);
   }
   return [...byDay.values()];
+}
+
+/** Én booking slik den vises i listen/bordplanen. Telefon og e-post tas ikke med. */
+export type EtBooking = {
+  id: number; time: string; end: string; minutes: number; name: string; company: string; persons: number;
+  tables: string[]; room: string; status: string; cancelled: boolean; walkin: boolean; web: boolean;
+  arrived: boolean; note: string; guestNote: string; tags: string[]; event: string;
+};
+type RawFull = RawBooking & {
+  bookingID?: number; duration?: number; name?: string; companyName?: string; room?: string; webBooking?: boolean;
+  arrived?: number; note?: string; customerNote?: string; guestNote?: string; eventName?: string;
+  tables?: { tableName?: string | null }[] | null; tags?: { text?: string | null }[] | null;
+};
+const hhmm = (s: string) => { const m = /(\d{1,2})[:.](\d{2})/.exec(s); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : ""; };
+const plusMin = (t: string, min: number) => { if (!t) return ""; const [h, m] = t.split(":").map(Number); const x = h * 60 + m + min; return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
+const clean = (v: unknown, n = 300) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+
+// Easytable tillater ett periodekall annethvert sekund: kort minnebuffer per kunde og dag
+const dayCache = new Map<string, { at: number; list: Promise<EtBooking[]> }>();
+const DAY_TTL = 90_000;
+
+/** Bookingene for én dag, hentet direkte fra Easytable (lagres ikke i databasen) */
+export async function easytableDay(orgId: number, date: string, fresh = false): Promise<EtBooking[]> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new EasytableError("Ugyldig dato.");
+  const key = `${orgId}:${date}`;
+  const hit = dayCache.get(key);
+  if (hit && Date.now() - hit.at < (fresh ? 10_000 : DAY_TTL)) return hit.list;
+  const list = (async () => {
+    const x = await load(orgId);
+    if (!x) throw new EasytableError("Easytable er ikke koblet til.");
+    const j = (await call(x.sec, "/v2/bookings/period", { fromDate: date.replace(/-/g, "/"), toDate: date.replace(/-/g, "/") })) as { bookings?: RawFull[] };
+    return (j.bookings ?? [])
+      .filter((b) => String(b.date ?? "").slice(0, 10).replace(/\//g, "-") === date)
+      .map((b): EtBooking => {
+        const time = hhmm(String(b.arrival ?? ""));
+        const minutes = Math.max(0, Math.round(Number(b.duration) || 0));
+        return {
+          id: Number(b.bookingID) || 0, time, minutes, end: plusMin(time, minutes || 120),
+          name: clean(b.name, 80), company: clean(b.companyName, 80), persons: Math.max(0, Math.round(Number(b.persons) || 0)),
+          tables: (b.tables ?? []).map((t) => clean(t?.tableName, 20)).filter(Boolean), room: clean(b.room, 40),
+          status: clean(b.status, 30), cancelled: !!(b.status && CANCELLED.test(b.status)), walkin: !!b.walkin, web: !!b.webBooking,
+          arrived: Number(b.arrived) > 0, note: clean(b.note), guestNote: clean(b.guestNote || b.customerNote),
+          tags: (b.tags ?? []).map((t) => clean(t?.text, 30)).filter(Boolean), event: clean(b.eventName, 60),
+        };
+      })
+      .sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
+  })();
+  dayCache.set(key, { at: Date.now(), list });
+  list.catch(() => dayCache.delete(key));
+  for (const [k, v] of dayCache) if (Date.now() - v.at > DAY_TTL * 4) dayCache.delete(k);
+  return list;
 }
 
 async function load(orgId: number): Promise<{ sec: Secret; info: Info } | null> {
