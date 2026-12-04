@@ -184,7 +184,8 @@ async function loadMeta(orgId: number, tok: string): Promise<Meta> {
   const missing: string[] = [];
   // Mangler en tilgang, vises vaktene likevel – bare uten navn/grupper/farger
   const safe = async <T,>(scope: string, f: () => Promise<T[]>): Promise<T[]> => {
-    try { return await f(); } catch (e) { if (e instanceof PlandayError && (e.status === 403 || e.status === 401)) { missing.push(scope); return []; } throw e; }
+    // Planday svarer noen ganger 500 i stedet for 403 når en tilgang mangler – vaktene vises likevel
+    try { return await f(); } catch (e) { if (e instanceof PlandayError && e.status !== 401) { missing.push(scope); return []; } throw e; }
   };
   const [emps, groups, positions, types] = await Promise.all([
     safe("employee:read", () => allPages(tok, "/hr/v1.0/employees")),
@@ -214,7 +215,17 @@ export async function plandayShifts(orgId: number, from: string, to: string) {
     const m = metaCache.get(orgId);
     if (!m || Date.now() - m.at > 30 * 60_000) { const meta = loadMeta(orgId, tok); metaCache.set(orgId, { at: Date.now(), meta }); meta.catch(() => metaCache.delete(orgId)); }
     const meta = await metaCache.get(orgId)!.meta;
-    const raw = (await Promise.all(deps.map((id) => allPages(tok, "/scheduling/v1.0/shifts", { from, to, departmentId: String(id) }, 1000)))).flat();
+    // Én avdeling om gangen; feiler filteret, hentes alle vaktene og filtreres her
+    const raw: Record<string, unknown>[] = [];
+    for (const id of deps) {
+      try { raw.push(...(await allPages(tok, "/scheduling/v1.0/shifts", { from, to, departmentId: String(id) }, 50))); }
+      catch (e) {
+        if (!(e instanceof PlandayError) || e.status === 401 || e.status === 403) throw e;
+        const all = await allPages(tok, "/scheduling/v1.0/shifts", { from, to }, 50).catch((e2) => { throw new PlandayError(`Planday svarte ${e2 instanceof PlandayError ? e2.status : "feil"} på vaktplanen (/scheduling/v1.0/shifts). Sjekk at Restoq-appen har tilgangen shift:read i Planday.`, e2 instanceof PlandayError ? e2.status : 0); });
+        raw.push(...all.filter((x) => x.departmentId == null || deps.includes(Number(x.departmentId))));
+        break;
+      }
+    }
     return { meta, raw };
   };
   let res: Awaited<ReturnType<typeof run>>;
@@ -225,7 +236,7 @@ export async function plandayShifts(orgId: number, from: string, to: string) {
     else if (e instanceof PlandayError && e.status === 403) throw new PlandayError("Restoq har ikke tilgang til vaktplanen i Planday ennå. Restoq-appen i Planday må ha tilgangen shift:read (og employee:read for navn). Koble Planday til på nytt under Innstillinger → Planday etter at tilgangene er lagt til.", 403);
     else throw e;
   }
-  const { meta, raw } = res;
+  const { meta, raw } = res as { meta: Meta; raw: Record<string, any>[] }; // eslint-disable-line @typescript-eslint/no-explicit-any
   const hm = (s: unknown) => { const m = /T(\d{2}):(\d{2})/.exec(String(s ?? "")); return m ? `${m[1]}:${m[2]}` : ""; };
   const shifts: StaffShift[] = [];
   const seen = new Set<number>();
