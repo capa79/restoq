@@ -23,7 +23,7 @@ export default async function AppPage() {
   }
   // P/L-modulen (tilleggsmodul): bare kundens administrator, og bare når modulen er slått på for kunden
   const pl = await canUsePl(me);
-  const boot = JSON.stringify({ name: me.name, email: me.email, role: me.role, org: me.org_name, dev: me.is_developer, pl, plOnly: me.access === "pl", version: (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) }).replace(/</g, "\\u003c");
+  const boot = JSON.stringify({ name: me.name, email: me.email, role: me.role, org: me.org_name, dev: me.is_developer, pl, plOnly: me.access === "pl", countOnly: me.access === "telling", version: (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) }).replace(/</g, "\\u003c");
   return (
     <>
       <link rel="stylesheet" href={`/restoq-app.css?v=${ASSET_V}`} precedence="default" />
@@ -41,7 +41,7 @@ export default async function AppPage() {
           <span className="sync" id="sync"><i /><span>Kobler til …</span></span>
           {me.role === "admin" ? <a className="iconbtn" href="/admin">Admin</a> : null}
           {me.is_developer ? <a className="iconbtn" href="/utvikler">Utvikler</a> : null}
-          {me.access === "pl" ? null : <button className="iconbtn" id="btnSettings" aria-label="Innstillinger">⚙<span className="lbl"> Innstillinger</span></button>}
+          {me.access === "pl" || me.access === "telling" ? null : <button className="iconbtn" id="btnSettings" aria-label="Innstillinger">⚙<span className="lbl"> Innstillinger</span></button>}
           <form method="post" action="/api/auth/logout" style={{ margin: 0 }}><button className="iconbtn" type="submit">Logg ut</button></form>
         </header>
         <main id="main"><div className="wrap" id="view" /></main>

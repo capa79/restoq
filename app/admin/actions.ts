@@ -9,6 +9,7 @@ import { putDoc } from "@/lib/invoices";
 import { hashPassword, passwordProblem, tempPassword, TEMP_PASSWORD_DAYS } from "@/lib/password";
 import { appUrl, mailEnabled, sendMail } from "@/lib/mail";
 import { buildBrand, dataUrlBuffer, getBrand, logoDataUrl, normalizeUrl, saveHero, uniqueSlug } from "@/lib/brand";
+import { accessFromRole } from "@/lib/session";
 
 // Tilbake til samme fane/side med en melding
 function go(form: FormData, msg: { ok?: string; feil?: string }, fallback = "/admin"): never {
@@ -20,10 +21,10 @@ const str = (form: FormData, k: string, max = 200) => String(form.get(k) ?? "").
 const num = (form: FormData, k: string) => Number(form.get(k));
 
 // ---------- kunder ----------
-const ROLE_WORDS: Record<string, "owner" | "staff" | "pl"> = { administrator: "owner", admin: "owner", leder: "owner", owner: "owner", sjef: "owner", ansatt: "staff", staff: "staff", pl: "pl", "p/l": "pl", "bare p/l": "pl", "kun p/l": "pl" };
-/** «e-post, navn, rolle» per linje (rolle: administrator/ansatt/P/L – P/L gir bare lesetilgang til resultatregnskapet; standard ansatt). */
+const ROLE_WORDS: Record<string, "owner" | "staff" | "pl" | "telling"> = { administrator: "owner", admin: "owner", leder: "owner", owner: "owner", sjef: "owner", ansatt: "staff", staff: "staff", pl: "pl", "p/l": "pl", "bare p/l": "pl", "kun p/l": "pl", telling: "telling", varetelling: "telling", "stock count": "telling", stockcount: "telling" };
+/** «e-post, navn, rolle» per linje (rolle: administrator/ansatt/P/L/varetelling – P/L gir bare lesetilgang til resultatregnskapet, varetelling bare tellingen; standard ansatt). */
 function parseUsers(text: string) {
-  const out: { email: string; name: string; role: "owner" | "staff" | "pl" }[] = []; const bad: string[] = [];
+  const out: { email: string; name: string; role: "owner" | "staff" | "pl" | "telling" }[] = []; const bad: string[] = [];
   for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 50)) {
     const parts = line.split(/[,;\t]/).map((x) => x.trim());
     const email = (parts.find((x) => EMAIL_RE.test(x)) ?? "").toLowerCase();
@@ -69,7 +70,7 @@ export async function createOrgAction(form: FormData) {
     go(form, { feil: e instanceof Error ? e.message : "Kunne ikke opprette kunden." });
   }
   for (const u of extra.users.filter((u) => u.email !== email)) {
-    try { const r = await inviteUser({ orgId: id, email: u.email, name: u.name, role: u.role === "pl" ? "staff" : u.role, access: u.role === "pl" ? "pl" : "all", by: me.email, orgName: name }); lines.push(r.emailed ? `${u.email} har fått e-post.` : `${u.email}: ${r.tempPassword}`); }
+    try { const r = await inviteUser({ orgId: id, email: u.email, name: u.name, role: u.role === "pl" || u.role === "telling" ? "staff" : u.role, access: accessFromRole(u.role), by: me.email, orgName: name }); lines.push(r.emailed ? `${u.email} har fått e-post.` : `${u.email}: ${r.tempPassword}`); }
     catch (e) { lines.push(`${u.email}: ${e instanceof Error ? e.message : "feil"}`); }
   }
   const built = await buildBrand({ name, website, logo, useSiteImages: consent });
@@ -214,7 +215,7 @@ export async function addUserAction(form: FormData) {
   const email = str(form, "email").toLowerCase();
   const name = str(form, "name", 80);
   const role = form.get("role") === "owner" ? "owner" : "staff";
-  const access = form.get("role") === "pl" ? "pl" : "all";
+  const access = role === "staff" ? accessFromRole(form.get("role")) : "all";
   if (!EMAIL_RE.test(email)) go(form, { feil: "Skriv inn en gyldig e-postadresse." });
   const org = (await (await db()).query("SELECT name FROM orgs WHERE id = $1", [orgId])).rows[0];
   if (!org) go(form, { feil: "Velg en kunde." });
@@ -248,7 +249,7 @@ export async function editUserAction(form: FormData) {
   let orgId = u.org_id;
   if (u.role !== "admin") {
     role = form.get("role") === "owner" ? "owner" : "staff";
-    access = form.get("role") === "pl" ? "pl" : "all";
+    access = role === "staff" ? accessFromRole(form.get("role")) : "all";
     const o = String(form.get("org") ?? "");
     orgId = /^\d+$/.test(o) ? Number(o) : null;
     if (u.role === "owner" && role !== "owner" && u.org_id) {

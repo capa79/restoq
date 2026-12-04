@@ -7,13 +7,18 @@ export const SESSION_COOKIE = "restoq_session";
 export const SESSION_DAYS = 30;
 
 export type Role = "admin" | "owner" | "staff";
+/** Begrenset tilgang for ansatte: «pl» = bare P/L (lesetilgang), «telling» = bare varetelling (Stock Count) */
+export type Access = "all" | "pl" | "telling";
+/** Rolle fra skjema/API («owner», «staff», «pl», «telling») → tilgang */
+export const accessFromRole = (r: unknown): Access => (r === "pl" ? "pl" : r === "telling" ? "telling" : "all");
+
 export type CurrentUser = {
   id: number;
   email: string;
   name: string;
   role: Role;
-  /** «pl» = bare lesetilgang til resultatregnskapet (P/L), ingen tilgang til resten av appen */
-  access: "all" | "pl";
+  /** «pl» = bare lesetilgang til resultatregnskapet (P/L); «telling» = bare varetelling (Stock Count); «all» = vanlig */
+  access: Access;
   is_root: boolean;
   is_developer: boolean;
   must_change_password: boolean;
@@ -79,7 +84,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     email: r.email,
     name: r.name,
     role: r.role,
-    access: r.role === "staff" && r.access === "pl" ? "pl" : "all",
+    access: r.role === "staff" && (r.access === "pl" || r.access === "telling") ? r.access : "all",
     is_root: r.is_root,
     is_developer: r.is_developer || r.role === "admin",
     must_change_password: r.must_change_password,
