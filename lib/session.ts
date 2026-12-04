@@ -19,6 +19,8 @@ export type CurrentUser = {
   role: Role;
   /** «pl» = bare lesetilgang til resultatregnskapet (P/L); «telling» = bare varetelling (Stock Count); «all» = vanlig */
   access: Access;
+  /** Tilleggsmoduler brukeren har fått tilgang til (f.eks. «easytable») */
+  modules: string[];
   is_root: boolean;
   is_developer: boolean;
   must_change_password: boolean;
@@ -65,7 +67,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (!token) return null;
   const p = await db();
   const { rows } = await p.query(
-    `SELECT u.id, u.email, u.name, u.role, u.access, u.is_root, u.is_developer, u.must_change_password, s.last_seen_at,
+    `SELECT u.id, u.email, u.name, u.role, u.access, u.modules, u.is_root, u.is_developer, u.must_change_password, s.last_seen_at,
             COALESCE(CASE WHEN u.role = 'admin' THEN s.acting_org_id ELSE u.org_id END, NULL) AS org_id,
             o.name AS org_name
        FROM sessions s JOIN users u ON u.id = s.user_id
@@ -85,6 +87,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     name: r.name,
     role: r.role,
     access: r.role === "staff" && (r.access === "pl" || r.access === "telling") ? r.access : "all",
+    modules: Array.isArray(r.modules) ? r.modules : [],
     is_root: r.is_root,
     is_developer: r.is_developer || r.role === "admin",
     must_change_password: r.must_change_password,

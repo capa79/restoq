@@ -259,6 +259,15 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
           </div>
           <button className={org.modules?.pl !== false ? "btn line sm" : "btn dark sm"}>{org.modules?.pl !== false ? "Slå av" : "Slå på"}</button>
         </form>
+        <form action={setModuleAction} className="row" style={{ alignItems: "center", gap: 12, marginTop: 14 }}>
+          <input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="module" value="easytable" />
+          <input type="hidden" name="on" value={org.modules?.easytable === true ? "0" : "1"} />
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <b>Easytable (bookingsystem)</b> {org.modules?.easytable === true ? <span className="pill g">På</span> : <span className="pill a">Av</span>}
+            <div className="small muted">Kobling til bookingsystemet Easytable, med egen «Booking»-fane i menyen. Kundens administratorer ser den alltid; de velger selv hvilke ansatte som også skal se den (Innstillinger → Brukere). Av som standard.</div>
+          </div>
+          <button className={org.modules?.easytable === true ? "btn line sm" : "btn dark sm"}>{org.modules?.easytable === true ? "Slå av" : "Slå på"}</button>
+        </form>
       </div>
       <BrandEditor orgId={id} orgName={org.name} back={back} brand={brand} slug={org.slug ?? ""} website={org.website} hasHero={hasHero} />
       <div className="card">

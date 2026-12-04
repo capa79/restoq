@@ -1,3 +1,4 @@
+import { easytableEnabled } from "@/lib/modules";
 import { accessFromRole } from "@/lib/session";
 import { audit, db } from "@/lib/db";
 import { apiUser, canManage, json } from "@/lib/api-auth";
@@ -27,6 +28,21 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (!canManage(u)) return json({ error: "Bare administrator kan endre roller." }, 403);
   const id = Number((await ctx.params).id);
   const b = await req.json().catch(() => ({}));
+  // Tilgang til tilleggsmodulen Easytable for én ansatt (uten å endre rollen)
+  if (b.role === undefined && typeof b.easytable === "boolean") {
+    if (!(await easytableEnabled(u.org_id!))) return json({ error: "Easytable er ikke slått på for dere." }, 400);
+    const p0 = await db();
+    const t0 = (await p0.query("SELECT email FROM users WHERE id = $1 AND org_id = $2 AND NOT is_root", [id, u.org_id])).rows[0];
+    if (!t0) return json({ error: "Fant ikke brukeren." }, 404);
+    await p0.query(
+      b.easytable
+        ? "UPDATE users SET modules = array_append(array_remove(modules, 'easytable'), 'easytable') WHERE id = $1"
+        : "UPDATE users SET modules = array_remove(modules, 'easytable') WHERE id = $1",
+      [id]
+    );
+    await audit(u.email, b.easytable ? "ga tilgang til Easytable" : "fjernet tilgang til Easytable", t0.email, u.org_id);
+    return json({ ok: true });
+  }
   const role = b.role === "owner" ? "owner" : b.role === "staff" || b.role === "pl" || b.role === "telling" ? "staff" : null;
   const access = role === "staff" ? accessFromRole(b.role) : "all";
   if (!role) return json({ error: "Ugyldig rolle." }, 400);
