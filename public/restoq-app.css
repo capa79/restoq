@@ -387,3 +387,13 @@ tr.sel td{background:var(--blue-bg)}
 .pl-home{width:100%;min-width:640px;font-variant-numeric:tabular-nums}
 .pl-home td,.pl-home th{white-space:nowrap}
 .pl-home .pos{color:var(--green);font-weight:600}.pl-home .neg{color:var(--red);font-weight:600}
+/* P/L: utskriftsvalg og budsjett */
+.plprint{position:relative;display:inline-block}
+.plprint>summary{list-style:none;cursor:pointer}.plprint>summary::-webkit-details-marker{display:none}
+.plprint-menu{position:absolute;z-index:30;top:calc(100% + 4px);left:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px;min-width:260px;display:flex;flex-direction:column}
+.plprint-menu a{padding:8px 10px;border-radius:7px;color:inherit;text-decoration:none;font-size:14px}.plprint-menu a:hover{background:var(--grey-bg)}
+.pbtab{font-variant-numeric:tabular-nums}
+.pbtab td,.pbtab th{white-space:nowrap}
+.pbtab .pb-in{width:84px;text-align:right;padding:4px 6px;font-variant-numeric:tabular-nums}
+.pbtab tr.res td,.pbtab tr.fin td{font-weight:700;background:var(--surface2)}
+.pbtab tr.fin td{border-top:2px solid var(--ink)}

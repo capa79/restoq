@@ -1,0 +1,111 @@
+// Budsjett for neste år (P/L-modulen): tolv måneder per hovedpost, lagt inn av administrator eller foreslått av Claude
+// ut fra regnskapet som er lest inn (sesong, nivå og kostnadsandeler). Lagres som docs «plbudget»/<år>.
+import { db } from "../db";
+import { callTool, langLine } from "./claude";
+import { listPl } from "./store";
+
+export const BUDGET_COL = "plbudget";
+/** Hovedpostene i budsjettet (samme som i P/L-oppstillingen). Kostnader er positive tall; netto finans er inntekter − kostnader. */
+export const BUDGET_LINES = [
+  { key: "salg", label: "Salgsinntekter", inc: true },
+  { key: "annen_inntekt", label: "Andre driftsinntekter", inc: true },
+  { key: "varekost", label: "Varekostnad", inc: false },
+  { key: "lonn", label: "Lønnskostnader", inc: false },
+  { key: "lokaler", label: "Lokaler", inc: false },
+  { key: "other_opex", label: "Andre driftskostnader", inc: false },
+  { key: "avskrivning", label: "Av- og nedskrivninger", inc: false },
+  { key: "netto_finans", label: "Netto finansposter", inc: true },
+] as const;
+export type BudgetKey = (typeof BUDGET_LINES)[number]["key"];
+export type Budget = {
+  year: number;
+  lines: Record<BudgetKey, number[]>;
+  source: "manuell" | "ai";
+  assumptions?: string[];
+  comment?: string;
+  input?: { growth?: number | null; costGrowth?: number | null; notes?: string };
+  updatedAt: string;
+  updatedBy: string;
+};
+
+const KEYS = BUDGET_LINES.map((l) => l.key);
+const zeros = () => Array.from({ length: 12 }, () => 0);
+export const emptyLines = () => Object.fromEntries(KEYS.map((k) => [k, zeros()])) as Record<BudgetKey, number[]>;
+
+/** Rydder et budsjett fra klienten eller Claude: 12 hele kroner per post */
+export function cleanLines(x: unknown): Record<BudgetKey, number[]> {
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  return Object.fromEntries(KEYS.map((k) => {
+    const arr = Array.isArray(o[k]) ? (o[k] as unknown[]) : [];
+    return [k, Array.from({ length: 12 }, (_, i) => { const n = Number(arr[i]); return Number.isFinite(n) ? Math.round(Math.max(-1e10, Math.min(1e10, n))) : 0; })];
+  })) as Record<BudgetKey, number[]>;
+}
+
+export async function getBudget(orgId: number, year: number): Promise<Budget | null> {
+  const r = (await (await db()).query("SELECT data FROM docs WHERE org_id = $1 AND col = $2 AND id = $3", [orgId, BUDGET_COL, String(year)])).rows[0];
+  return r ? (r.data as Budget) : null;
+}
+export async function putBudget(orgId: number, b: Budget, userId: number) {
+  await (await db()).query(
+    `INSERT INTO docs (org_id, col, id, data, updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, now())
+     ON CONFLICT (org_id, col, id) DO UPDATE SET data = EXCLUDED.data, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [orgId, BUDGET_COL, String(b.year), JSON.stringify(b), userId]
+  );
+}
+export async function deleteBudget(orgId: number, year: number) {
+  await (await db()).query("DELETE FROM docs WHERE org_id = $1 AND col = $2 AND id = $3", [orgId, BUDGET_COL, String(year)]);
+}
+
+/** Faktiske tall per måned («ÅÅÅÅ-MM») fra regnskapene som er lest inn; nyeste regnskap vinner ved overlapp */
+export async function monthlyActuals(orgId: number): Promise<Record<string, Partial<Record<BudgetKey, number>>>> {
+  const items = await listPl(orgId);
+  const out: Record<string, Partial<Record<BudgetKey, number>>> = {};
+  for (const it of [...items].reverse()) {
+    const rep = it.report;
+    rep.cols.forEach((c, i) => {
+      if (c.kind !== "actual" || !/^\d{4}-\d{2}$/.test(c.key)) return;
+      const m: Partial<Record<BudgetKey, number>> = {};
+      for (const k of KEYS) {
+        const row = rep.rows.find((r) => r.key === k && ["subtotal", "total", "result", "final"].includes(r.kind));
+        const v = row?.values[i];
+        if (v != null) m[k] = Math.round(v);
+      }
+      if (m.salg != null) out[c.key] = m;
+    });
+  }
+  return out;
+}
+
+const SCHEMA = {
+  type: "object",
+  properties: {
+    lines: {
+      type: "object",
+      properties: Object.fromEntries(KEYS.map((k) => [k, { type: "array", items: { type: "number" } }])),
+      required: KEYS, additionalProperties: false,
+    },
+    assumptions: { type: "array", items: { type: "string" } },
+    comment: { type: "string" },
+  },
+  required: ["lines", "assumptions", "comment"], additionalProperties: false,
+};
+
+/** Claude lager et forslag til budsjett for året ut fra månedstallene og brukerens forutsetninger */
+export async function proposeBudget(orgId: number, year: number, input: Budget["input"], lang: string) {
+  const actuals = await monthlyActuals(orgId);
+  if (!Object.keys(actuals).length) throw new Error("Les inn et resultatregnskap med månedstall først, så Claude har noe å bygge på.");
+  const system = [
+    `Du er økonomisjef for en norsk restaurant/bar og lager et budsjett per måned for ${year}.`,
+    "Bygg på regnskapstallene per måned (kroner eks. mva). Kostnader er positive tall; netto_finans er finansinntekter minus finanskostnader (oftest negativ).",
+    "Bruk sesongmønsteret i historikken. Mangler en måned eller ser den ufullstendig ut (f.eks. nesten ingen lønnskostnad eller salg i en måned med drift, typisk siste måned før regnskapet er ferdig ført), skal den ikke brukes som nivå – bruk andre måneder og si det i forutsetningene.",
+    "Følg brukerens forutsetninger om vekst, prisøkning og hendelser når de er oppgitt. Er vekst ikke oppgitt, bruk et nøkternt anslag og forklar det.",
+    "Lønnskostnadene skal inkludere feriepenger, arbeidsgiveravgift og pensjon slik historikken gjør. Ikke finn på nye kostnadsposter.",
+    "Lever nøyaktig 12 tall (januar–desember) per post, avrundet til hele hundrelapper, og 3–8 korte forutsetninger. comment er én–to setninger om hovedtrekkene (salg, resultat).",
+    langLine(lang),
+  ].join("\n");
+  const user = { history: actuals, budgetYear: year, userAssumptions: { salesGrowthPct: input?.growth ?? null, costInflationPct: input?.costGrowth ?? null, notes: input?.notes || "" } };
+  const out = await callTool<{ lines: Record<string, number[]>; assumptions: string[]; comment: string }>({
+    system, content: [{ type: "text", text: JSON.stringify(user) }], tool: "save_budget", schema: SCHEMA, maxTokens: 6000, timeoutMs: 180_000, what: "Budsjettforslaget",
+  });
+  return { lines: cleanLines(out.lines), assumptions: (out.assumptions ?? []).map((s) => String(s).slice(0, 300)).slice(0, 10), comment: String(out.comment ?? "").slice(0, 600) };
+}
