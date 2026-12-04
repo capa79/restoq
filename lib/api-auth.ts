@@ -35,6 +35,7 @@ function permissionDenied(u: CurrentUser, req: Request): string | null {
   if (path === "/api/lang" || path.startsWith("/api/i18n/") || path.startsWith("/api/health") || path === "/api/feedback") return null;
   if (path === "/api/pl" || path.startsWith("/api/pl/")) return p.pl && req.method === "GET" ? null : "Du har ikke tilgang til resultatregnskapet (P/L).";
   if (path === "/api/easytable" || path.startsWith("/api/easytable/")) return p.bookings ? null : "Du har ikke tilgang til Bookings.";
+  if (path === "/api/hvelv" || path.startsWith("/api/hvelv/")) return "Bare administrator har tilgang til hvelvet.";
   if (path === "/api/planday/skift") return p.staff && req.method === "GET" ? null : "Du har ikke tilgang til Staff.";
   // Appen henter alt med GET /api/data; uten Restoq-tilgang får brukeren bare status for egne moduler (se app/api/data)
   if (path === "/api/data" && req.method === "GET") return p.restoq !== "none" || p.bookings || p.pl || p.staff ? null : "Du har ikke tilgang til Restoq.";
