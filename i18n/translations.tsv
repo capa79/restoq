@@ -2409,3 +2409,49 @@ Endringen sammenligner budsjettet for	The change compares the budget for	Die Ver
 med de samme månedene i fjor, fordi fjorårets tall bare finnes for disse månedene.	with the same months last year, because last year's figures only exist for these months.	mit denselben Monaten im Vorjahr, da es nur für diese Monate Vorjahreszahlen gibt.	z tymi samymi miesiącami w zeszłym roku, bo dane z zeszłego roku są tylko dla tych miesięcy.	con los mismos meses del año pasado, porque solo hay cifras del año pasado para esos meses.
 Prosentlinjene viser endring i prosentpoeng (pp).	The percentage lines show the change in percentage points (pp).	Die Prozentzeilen zeigen die Veränderung in Prozentpunkten (pp).	Wiersze procentowe pokazują zmianę w punktach procentowych (pp).	Las líneas porcentuales muestran el cambio en puntos porcentuales (pp).
 {0} mot {1}	{0} vs {1}	{0} vs. {1}	{0} vs {1}	{0} vs {1}
+Balanse	Balance sheet	Bilanz	Bilans	Balance
+Eiendeler, egenkapital og gjeld fra Tripletex – i år mot 31.12. i fjor.	Assets, equity and liabilities from Tripletex – this year vs 31 Dec last year.	Aktiva, Eigenkapital und Verbindlichkeiten aus Tripletex – dieses Jahr gegenüber 31.12. des Vorjahres.	Aktywa, kapitał własny i zobowiązania z Tripletex – w tym roku vs 31.12. zeszłego roku.	Activos, patrimonio y pasivos de Tripletex: este año frente al 31.12 del año pasado.
+Balanse per	Balance as of	Bilanz per	Bilans na dzień	Balance a
+Hent på nytt	Fetch again	Erneut abrufen	Pobierz ponownie	Volver a obtener
+Henter balansen fra Tripletex …	Fetching the balance sheet from Tripletex …	Bilanz wird aus Tripletex abgerufen …	Pobieranie bilansu z Tripletex …	Obteniendo el balance de Tripletex …
+Sammenlignet med	Compared with	Verglichen mit	W porównaniu z	Comparado con
+Kilde: Tripletex	Source: Tripletex	Quelle: Tripletex	Źródło: Tripletex	Fuente: Tripletex
+hentet	fetched	abgerufen	pobrano	obtenido
+Endring kr	Change NOK	Veränderung NOK	Zmiana NOK	Cambio NOK
+Endring %	Change %	Veränderung %	Zmiana %	Cambio %
+Eiendeler	Assets	Aktiva	Aktywa	Activos
+Egenkapital og gjeld	Equity and liabilities	Eigenkapital und Verbindlichkeiten	Kapitał własny i zobowiązania	Patrimonio y pasivos
+Immaterielle eiendeler	Intangible assets	Immaterielle Vermögenswerte	Wartości niematerialne	Activos intangibles
+Varige driftsmidler	Fixed assets	Sachanlagen	Środki trwałe	Inmovilizado material
+Finansielle anleggsmidler	Financial fixed assets	Finanzanlagen	Finansowe aktywa trwałe	Inmovilizado financiero
+Kundefordringer	Accounts receivable	Forderungen aus Lieferungen	Należności od klientów	Cuentas por cobrar
+Andre fordringer	Other receivables	Sonstige Forderungen	Inne należności	Otras cuentas por cobrar
+Kortsiktige investeringer	Short-term investments	Kurzfristige Anlagen	Inwestycje krótkoterminowe	Inversiones a corto plazo
+Bankinnskudd og kontanter	Bank deposits and cash	Bankguthaben und Kasse	Środki w banku i gotówka	Bancos y caja
+Egenkapital	Equity	Eigenkapital	Kapitał własny	Patrimonio
+Avsetninger for forpliktelser	Provisions	Rückstellungen	Rezerwy	Provisiones
+Annen langsiktig gjeld	Other long-term liabilities	Sonstige langfristige Verbindlichkeiten	Inne zobowiązania długoterminowe	Otras deudas a largo plazo
+Leverandørgjeld	Accounts payable	Verbindlichkeiten aus Lieferungen	Zobowiązania wobec dostawców	Cuentas por pagar
+Betalbar skatt	Tax payable	Zu zahlende Steuern	Podatek do zapłaty	Impuesto a pagar
+Skyldige offentlige avgifter (skattetrekk, mva, arbeidsgiveravgift)	Public duties payable (tax deductions, VAT, employer's tax)	Öffentliche Abgaben (Steuerabzug, MwSt., Arbeitgeberabgabe)	Zobowiązania publiczne (zaliczki podatkowe, VAT, składki)	Impuestos públicos a pagar (retenciones, IVA, cotizaciones)
+Utbytte	Dividends	Dividende	Dywidenda	Dividendos
+Annen kortsiktig gjeld (lønn, feriepenger, påløpte kostnader)	Other current liabilities (wages, holiday pay, accrued costs)	Sonstige kurzfristige Verbindlichkeiten (Löhne, Urlaubsgeld, aufgelaufene Kosten)	Inne zobowiązania krótkoterminowe (wynagrodzenia, urlopowe, koszty naliczone)	Otras deudas a corto plazo (salarios, vacaciones, costes devengados)
+Udisponert resultat (ikke overført til egenkapitalen ennå)	Undistributed profit (not yet transferred to equity)	Nicht verteiltes Ergebnis (noch nicht ins Eigenkapital übertragen)	Niepodzielony wynik (nieprzeniesiony jeszcze do kapitału)	Resultado no distribuido (aún no traspasado al patrimonio)
+Sum anleggsmidler	Total fixed assets	Summe Anlagevermögen	Suma aktywów trwałych	Total activo no corriente
+Sum omløpsmidler	Total current assets	Summe Umlaufvermögen	Suma aktywów obrotowych	Total activo corriente
+Sum eiendeler	Total assets	Summe Aktiva	Suma aktywów	Total activos
+Sum egenkapital	Total equity	Summe Eigenkapital	Suma kapitału własnego	Total patrimonio
+Sum langsiktig gjeld	Total long-term liabilities	Summe langfristige Verbindlichkeiten	Suma zobowiązań długoterminowych	Total deuda a largo plazo
+Sum kortsiktig gjeld	Total current liabilities	Summe kurzfristige Verbindlichkeiten	Suma zobowiązań krótkoterminowych	Total deuda a corto plazo
+Sum gjeld	Total liabilities	Summe Verbindlichkeiten	Suma zobowiązań	Total pasivos
+Sum egenkapital og gjeld	Total equity and liabilities	Summe Eigenkapital und Verbindlichkeiten	Suma kapitału i zobowiązań	Total patrimonio y pasivos
+Trykk på en linje for å se kontoene.	Tap a line to see the accounts.	Tippen Sie auf eine Zeile, um die Konten zu sehen.	Kliknij wiersz, aby zobaczyć konta.	Toca una línea para ver las cuentas.
+Egenkapitalandel	Equity ratio	Eigenkapitalquote	Wskaźnik kapitału własnego	Ratio de patrimonio
+Likviditetsgrad 1	Current ratio	Liquidität 3. Grades	Wskaźnik płynności bieżącej	Ratio de liquidez
+omløpsmidler ÷ kortsiktig gjeld	current assets ÷ current liabilities	Umlaufvermögen ÷ kurzfristige Verbindlichkeiten	aktywa obrotowe ÷ zobowiązania krótkoterminowe	activo corriente ÷ pasivo corriente
+Arbeidskapital	Working capital	Working Capital	Kapitał obrotowy	Capital circulante
+i fjor	last year	im Vorjahr	w zeszłym roku	el año pasado
+Egenkapitalen inkluderer resultatet som ikke er overført ennå (resultatkontoene lukkes først ved årsoppgjøret).	Equity includes the result not yet transferred (the income accounts are only closed at year-end).	Das Eigenkapital enthält das noch nicht übertragene Ergebnis (Erfolgskonten werden erst beim Jahresabschluss geschlossen).	Kapitał obejmuje wynik jeszcze nieprzeniesiony (konta wynikowe zamyka się dopiero przy zamknięciu roku).	El patrimonio incluye el resultado aún no traspasado (las cuentas de resultados se cierran al cierre del ejercicio).
+Bilag som ikke er bokført i Tripletex, er ikke med.	Vouchers not yet posted in Tripletex are not included.	Nicht in Tripletex gebuchte Belege sind nicht enthalten.	Dokumenty niezaksięgowane w Tripletex nie są uwzględnione.	No se incluyen los comprobantes no contabilizados en Tripletex.
+Balansen går ikke opp – sjekk Tripletex.	The balance sheet does not balance – check Tripletex.	Die Bilanz geht nicht auf – prüfen Sie Tripletex.	Bilans się nie zgadza – sprawdź Tripletex.	El balance no cuadra: revisa Tripletex.
+Koble til Tripletex under Innstillinger for å hente balansen.	Connect Tripletex under Settings to fetch the balance sheet.	Verbinden Sie Tripletex unter Einstellungen, um die Bilanz abzurufen.	Połącz Tripletex w Ustawieniach, aby pobrać bilans.	Conecta Tripletex en Ajustes para obtener el balance.
