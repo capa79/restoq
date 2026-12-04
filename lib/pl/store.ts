@@ -44,8 +44,8 @@ export async function plEnabled(orgId: number): Promise<boolean> {
 }
 
 /** Brukeren har tilgang til P/L-modulen: administrator hos kunden, og modulen er slått på for kunden. */
-export async function canUsePl(u: Pick<CurrentUser, "role" | "org_id" | "access">): Promise<boolean> {
-  return (u.role === "owner" || u.access === "pl") && !!u.org_id && (await plEnabled(u.org_id));
+export async function canUsePl(u: Pick<CurrentUser, "role" | "org_id" | "perms">): Promise<boolean> {
+  return (u.perms.admin || u.perms.pl) && !!u.org_id && (await plEnabled(u.org_id));
 }
 
 export async function plUser(req: Request, write = false): Promise<CurrentUser | NextResponse> {

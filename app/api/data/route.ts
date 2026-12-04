@@ -1,3 +1,5 @@
+import { easytableStatus } from "@/lib/easytable";
+import { canUseEasytable } from "@/lib/modules";
 import { db } from "@/lib/db";
 import { apiUser, canManage, json } from "@/lib/api-auth";
 import { invoiceReaderEnabled } from "@/lib/invoice-reader";
@@ -12,7 +14,8 @@ export async function GET(req: Request) {
   // P/L-analyser (col «pl») er bare for kundens administrator og hentes via /api/pl – aldri her, der alle ansatte får dataene
   const { rows } = await p.query("SELECT col, id, data, extract(epoch from updated_at)*1000 AS ts FROM docs WHERE org_id = $1 AND col <> 'pl'", [u.org_id]);
   const out: Record<string, unknown[]> = { waste: [], orders: [], counts: [], config: [], invoices: [], slips: [], adjust: [], audits: [] };
-  for (const r of rows) (out[r.col] ??= []).push({ ...r.data, id: r.id });
+  // Uten Restoq-tilgang (bare P/L eller Bookings): ingen lager-, innkjøps- eller fakturadata
+  if (u.perms.restoq !== "none") for (const r of rows) (out[r.col] ??= []).push({ ...r.data, id: r.id });
   // Status for koblinger til andre systemer (grønt lys i appen). Ingen hemmeligheter sendes.
   const integ = (await p.query("SELECT provider, info, created_at FROM integrations WHERE org_id = $1", [u.org_id])).rows;
   const one = (prov: string) => integ.find((r) => r.provider === prov);
@@ -22,6 +25,8 @@ export async function GET(req: Request) {
     accounting: { available: tripletexConfigured(), connected: !!tx, since: tx?.info?.connectedAt ?? null, system: "Tripletex", lastInbox: tx?.info?.lastInbox ?? null, inboxAuto: tx?.info?.inboxAuto !== false },
     pos: { available: false, connected: !!pos, since: pos?.info?.connectedAt ?? null },
     claude: { available: invoiceReaderEnabled(), connected: invoiceReaderEnabled() },
+    // Easytable (bookingsystem): bare for dem som har tilgang til modulen. Bare dagstall – ingen gjesteopplysninger.
+    ...((await canUseEasytable(u)) ? { easytable: await easytableStatus(u.org_id!) } : {}),
   };
-  return json({ docs: out, integrations, me: { name: u.name, email: u.email, role: u.role, canManage: canManage(u), org: u.org_name }, features: { readInvoice: invoiceReaderEnabled() } });
+  return json({ docs: out, integrations, me: { name: u.name, email: u.email, role: u.role, canManage: canManage(u), canWrite: u.perms.restoq === "write", perms: u.perms, org: u.org_name }, features: { readInvoice: invoiceReaderEnabled() } });
 }

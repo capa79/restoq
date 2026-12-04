@@ -7,18 +7,17 @@ export const SESSION_COOKIE = "restoq_session";
 export const SESSION_DAYS = 30;
 
 export type Role = "admin" | "owner" | "staff";
-/** Begrenset tilgang for ansatte: «pl» = bare P/L (lesetilgang), «telling» = bare varetelling (Stock Count) */
-export type Access = "all" | "pl" | "telling";
-/** Rolle fra skjema/API («owner», «staff», «pl», «telling») → tilgang */
-export const accessFromRole = (r: unknown): Access => (r === "pl" ? "pl" : r === "telling" ? "telling" : "all");
+import { permsOf, type Perms } from "./perms";
 
 export type CurrentUser = {
   id: number;
   email: string;
   name: string;
   role: Role;
-  /** «pl» = bare lesetilgang til resultatregnskapet (P/L); «telling» = bare varetelling (Stock Count); «all» = vanlig */
-  access: Access;
+  /** Tilganger satt av kundens administrator (Restoq Se/Registrere, P/L, Bookings, Admin) */
+  perms: Perms;
+  /** Rå tilgangsliste (users.modules) */
+  modules: string[];
   is_root: boolean;
   is_developer: boolean;
   must_change_password: boolean;
@@ -65,7 +64,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (!token) return null;
   const p = await db();
   const { rows } = await p.query(
-    `SELECT u.id, u.email, u.name, u.role, u.access, u.is_root, u.is_developer, u.must_change_password, s.last_seen_at,
+    `SELECT u.id, u.email, u.name, u.role, u.modules, u.is_root, u.is_developer, u.must_change_password, s.last_seen_at,
             COALESCE(CASE WHEN u.role = 'admin' THEN s.acting_org_id ELSE u.org_id END, NULL) AS org_id,
             o.name AS org_name
        FROM sessions s JOIN users u ON u.id = s.user_id
@@ -84,7 +83,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     email: r.email,
     name: r.name,
     role: r.role,
-    access: r.role === "staff" && (r.access === "pl" || r.access === "telling") ? r.access : "all",
+    perms: permsOf(r.role, Array.isArray(r.modules) ? r.modules : []),
+    modules: Array.isArray(r.modules) ? r.modules : [],
     is_root: r.is_root,
     is_developer: r.is_developer || r.role === "admin",
     must_change_password: r.must_change_password,

@@ -3,8 +3,9 @@ const BOOT = (() => { try { const el = document.getElementById('boot'); return e
 const MODE_API = !!BOOT; // restoq.no: data via egen server. Ellers prototype (Claude-artifact eller lokalt).
 /** Bruker med bare lesetilgang til resultatregnskapet (P/L): ser bare P/L-fanen */
 const PL_ONLY = !!(BOOT && BOOT.plOnly);
-/** Bruker med bare varetelling (Stock Count): ser bare Varetelling, kan telle og ta varer ut av sortimentet */
-const COUNT_ONLY = !!(BOOT && BOOT.countOnly) && !PL_ONLY;
+/** Tilganger fra tilgangstabellen: Restoq (none/read/write), P/L, Bookings, Admin. Uten server (prototype): alt. */
+const PERMS = (BOOT && BOOT.perms) || {restoq: 'write', pl: true, bookings: true, admin: true};
+const NO_RESTOQ = MODE_API && PERMS.restoq === 'none';
 const SEED = (() => { try { const el = document.getElementById('seed'); return el ? JSON.parse(el.textContent) : null; } catch(e){ return null; } })() || {items:[], weeks:[], suppliers:[]};
 const BASE_ITEMS = SEED.items;
 /* Anbefalt bestillingsfrekvens per lagertype (dager mellom hver gang varetypen fylles opp) */
@@ -189,6 +190,7 @@ function integrationList(){
   out.push({key: 'accounting', name: 'Regnskap', what: ac.system || 'Tripletex', state: ac.connected ? 'ok' : ac.available ? 'off' : 'na', note: ac.connected ? 'Koblet til' : ac.available ? 'Ikke koblet til' : 'Venter på godkjent integrasjon'});
   const pos = I.pos || {};
   out.push({key: 'pos', name: 'Kassesystem', what: 'Salg fra kassen', state: pos.connected ? 'ok' : 'na', note: pos.connected ? 'Koblet til' : 'Kommer'});
+  if (I.easytable){ const et = I.easytable; out.push({key: 'easytable', name: 'Easytable', what: 'Bookinger', state: et.connected ? (et.error ? 'err' : (et.lastSync && (Date.now() - new Date(et.lastSync)) > 36 * 36e5 ? 'warn' : 'ok')) : 'off', note: et.connected ? (et.error ? et.error : et.lastSync ? `Hentet ${ago(et.lastSync)}` : 'Koblet til') : 'Ikke koblet til'}); }
   const cl = I.claude || {};
   out.push({key: 'claude', name: 'Fakturalesing', what: 'Claude', state: cl.connected ? 'ok' : 'na', note: cl.connected ? 'Aktiv' : 'Ikke aktivert'});
   // Det som er live først, det som ikke er live alltid lengst til høyre
@@ -205,7 +207,7 @@ let plandayAutoTried = false, inboxAutoTried = false;
 async function apiLoad(first){
   try {
     const j = await api('GET', '/api/data');
-    applyDocs(j.docs); S.me = j.me; S.features = j.features || {}; S.integrations = j.integrations || {}; S.canManage = !!j.me.canManage; S.mode = 'shared'; S.ready = true;
+    applyDocs(j.docs); S.me = j.me; S.features = j.features || {}; S.integrations = j.integrations || {}; S.canManage = !!j.me.canManage; S.canWrite = j.me.canWrite !== false; S.mode = 'shared'; S.ready = true;
   } catch(e){ if (e && e.code === 'auth') return; S.mode = 'error'; S.ready = true; }
   const acI = (S.integrations || {}).accounting;
   if (!inboxAutoTried && acI && acI.connected && acI.inboxAuto !== false && (!acI.lastInbox || Date.now() - new Date(acI.lastInbox) > 12 * 36e5)){ inboxAutoTried = true; api('POST', '/api/tripletex/inbox', {}).then(r => { if (r && (r.imported || r.linked)){ toast(`${r.imported} nye fakturaer fra bilagsmottaket i regnskapet.`); apiLoad(false); } }).catch(() => {}); }
@@ -406,25 +408,34 @@ function coverBar(r){
 const TABS = [
   ['oversikt','Oversikt','<path d="M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z"/>'],
   ['bestill','Bestill','<path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 5H21l-2 8H7.4l-.4 2H19v2H4.6l1.6-8L4 3H1V1h4.2z"/>'],
-  ['mottak','Varemottak','<path d="M20 8h-3V4H3a2 2 0 0 0-2 2v11h2a3 3 0 0 0 6 0h6a3 3 0 0 0 6 0h2v-5zM6 18.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm13.5-9 2 2.5H17V9.5zM18 18.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/>'],
-  ['svinn','Avskrivning','<path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/>'],
-  ['varer','Varer','<path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/>'],
   ['leverandorer','Leverandører','<path d="M4 4h16v2H4zm16 3H4l-1 5v2h1v6h10v-6h4v6h2v-6h1v-2zm-8 11H6v-4h6z"/>'],
-  ['faktura','Faktura','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.5L18.5 9zM8 13h8v2H8zm0 4h8v2H8z"/>'],
+  ['varer','Varer','<path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/>'],
+  ['faktura','Varekontroll','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.5L18.5 9zM8 13h8v2H8zm0 4h8v2H8z"/>'],
+  // Avskrivning, Varetelling og P/L helt til høyre, Booking (Easytable) sist
+  ['svinn','Avskrivning','<path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/>'],
   ['telling','Varetelling','<path d="M19 3h-4.2A3 3 0 0 0 12 1a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm-2 14-4-4 1.4-1.4L10 14.2l6.6-6.6L18 9z"/>'],
   // P/L-analyse: tilleggsmodul, bare for kundens administrator (koden lastes fra /app/pl-modul.js)
   ['pl','P/L','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
-].filter(t => (t[0] !== 'faktura' || MODE_API) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!COUNT_ONLY || t[0] === 'telling'));
-let view = PL_ONLY ? 'pl' : COUNT_ONLY ? 'telling' : (location.hash || '#oversikt').slice(1);
-if (!TABS.find(t => t[0] === view) && !['oppsett', 'leverandorer', 'komigang'].includes(view)) view = 'oversikt';
-function go(v){ if (PL_ONLY) v = 'pl'; if (COUNT_ONLY) v = 'telling'; view = v; if (location.hash !== '#'+v) history.replaceState(null,'','#'+v); $('#main').scrollTop = 0; render(); }
+  // Easytable (bookingsystem): tilleggsmodul per kunde – bare for brukere med tilgang
+  ['booking','Booking','<path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14zM7 11h5v5H7z"/>'],
+].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] === 'pl' || t[0] === 'booking'));
+/** Varemottak ligger nå som egen fane inne i Varekontroll; gamle lenker til #mottak åpner den. */
+let KTAB0 = null;
+const viewOf = v => { if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } return v; };
+const takeKtab = () => { if (KTAB0){ UI.kTab = KTAB0; KTAB0 = null; } };
+/** Sider brukeren kan åpne: fanene + innstillinger o.l. (ikke uten Restoq-tilgang) */
+const allowedView = v => TABS.some(t => t[0] === v) || (!NO_RESTOQ && ['oppsett', 'leverandorer', 'komigang', 'revisjon'].includes(v));
+const firstView = () => (TABS[0] && TABS[0][0]) || 'oversikt';
+let view = PL_ONLY ? 'pl' : viewOf((location.hash || '#oversikt').slice(1));
+if (!allowedView(view)) view = firstView();
+function go(v){ if (PL_ONLY) v = 'pl'; v = viewOf(v); takeKtab(); if (!allowedView(v)) v = firstView(); view = v; if (location.hash !== '#'+v) history.replaceState(null,'','#'+v); $('#main').scrollTop = 0; render(); }
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('#hHome'); if (!a) return; e.preventDefault(); try { if (typeof closeModal === 'function') closeModal(); if (typeof closeDrawer === 'function') closeDrawer(); } catch(_){} go('oversikt'); });
-window.addEventListener('hashchange', () => { const v = PL_ONLY ? 'pl' : COUNT_ONLY ? 'telling' : location.hash.slice(1); if (v && v !== view){ view = v; render(); } });
+window.addEventListener('hashchange', () => { let v = PL_ONLY ? 'pl' : viewOf(location.hash.slice(1)); takeKtab(); if (v && !allowedView(v)) v = firstView(); if (v && v !== view){ view = v; render(); } });
 if ($('#btnSettings')) $('#btnSettings').onclick = () => go('oppsett');
 
 /* ---------- UI-tilstand (ikke lagret delt) ---------- */
 const UI = { sup:'SG', delivery:null, draft:{}, showAll:false, ordSearch:'',
-  cStore:'Kjøl', cSearch:'', cOnlyOpen:false, cClean:false,
+  cStore:'Kjøl', cSearch:'', cOnlyOpen:false, cClean:false, kTab: 'mottak',
   wItem:null, wSearch:'', wQty:'', wReason:REASONS[0], wDate:null, wComment:'',
   vSearch:'', vSup:'', vStore:'', vStatus:'', vSort:'cover', vDir:1, vActive:true };
 try { const d = JSON.parse(localStorage.getItem('ac-dispo-draft')); if (d) UI.draft = d; } catch(e){}
@@ -442,13 +453,13 @@ function render(){
   const nB = C.items.filter(r => r.status === 'bestill').length;
   renderTabs(nB);
   const ae = document.activeElement; const keep = ae && ae.id ? {id:ae.id, s:ae.selectionStart, e:ae.selectionEnd} : null;
-  ({oversikt:vOversikt, bestill:vBestill, mottak:vMottak, telling:vTelling, svinn:vSvinn, varer:vVarer, faktura:vFaktura, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vOversikt)();
+  ({oversikt:vOversikt, bestill:vBestill, mottak:vVarekontroll, telling:vTelling, booking:vBooking, svinn:vSvinn, varer:vVarer, faktura:vVarekontroll, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vOversikt)();
   if (keep){ const el = document.getElementById(keep.id); if (el && el !== document.activeElement){ el.focus(); try { if (keep.s != null) el.setSelectionRange(keep.s, keep.e); } catch(e){} } }
 }
 const nInv = () => S.invoices.filter(i => ['kontroll','avvik'].includes(i.status)).length;
 function renderTabs(nB){
   const openO = S.orders.filter(o => o.status === 'bestilt').length;
-  $('#tabs').innerHTML = TABS.map(([k,l,p]) => `<button class="${view===k?'on':''}" data-go="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" fill="currentColor">${p}</svg>${l}${k==='oversikt'&&nB?`<span class="badge">${nB}</span>`:''}${k==='mottak'&&openO?`<span class="badge" style="background:var(--blue)">${openO}</span>`:''}${k==='faktura'&&nInv()?`<span class="badge" style="background:var(--amber)">${nInv()}</span>`:''}</button>`).join('');
+  $('#tabs').innerHTML = TABS.map(([k,l,p]) => `<button class="${view===k?'on':''}" data-go="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" fill="currentColor">${p}</svg>${l}${k==='oversikt'&&nB?`<span class="badge">${nB}</span>`:''}${k==='faktura'&&MODE_API&&nInv()?`<span class="badge" style="background:var(--amber)">${nInv()}</span>`:k==='faktura'&&openO?`<span class="badge" style="background:var(--blue)">${openO}</span>`:''}</button>`).join('');
   // Valgt fane synlig når fanelinja kan rulles (smale skjermer)
   const on = $('#tabs .on'); if (on && $('#tabs').scrollWidth > $('#tabs').clientWidth) on.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
@@ -676,7 +687,7 @@ function vMottak(){
   const set = SET(); const items = Object.fromEntries(C.items.map(r => [r.id, r]));
   const open = S.orders.filter(o => o.status === 'bestilt').sort((a,b) => a.deliveryDate < b.deliveryDate ? -1 : 1);
   const hist = S.orders.filter(o => o.status !== 'bestilt').sort((a,b) => (b.deliveryDate||'') < (a.deliveryDate||'') ? -1 : 1).slice(0,25);
-  let h = `<div><h2>Varemottak</h2><div class="muted">Sjekk varene mot bestillingen, juster antall ved avvik og trykk «Registrer mottatt».</div></div>` + roNote();
+  let h = `<div><h3>Varemottak</h3><div class="muted">Sjekk varene mot bestillingen, juster antall ved avvik og trykk «Registrer mottatt».</div></div>` + roNote();
   if (!open.length) h += `<div class="card empty">Ingen åpne bestillinger. Bestillinger du lagrer under «Bestill» dukker opp her.</div>`;
   open.forEach(o => {
     const late = o.deliveryDate < C.today, isOpen = openOrderId === o.id;
@@ -769,7 +780,7 @@ function vTelling(){
     h += `<div class="sticky-foot"><div class="footbar"><div class="num"><b>${nDone}</b> av ${items.length} varer talt</div><div style="flex:1"></div><button class="btn primary lg" id="cFinish" ${ro()}>Fullfør telling</button></div></div>`;
   }
   if (done.length){
-    h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Tidligere tellinger</h3></div><table><thead><tr><th>Dato</th><th class="n">Varer talt</th><th class="n">Teoretisk verdi</th><th class="n">Faktisk verdi</th><th class="n">Avvik</th><th>Signert av</th><th></th></tr></thead><tbody>${done.map((c,ix) => { const its = getItems(); const n = its.filter(i => c.lines[i.id] && c.lines[i.id].q != null && c.lines[i.id].q !== '').length; const v = its.reduce((s,i) => s + (c.lines[i.id] && c.lines[i.id].q ? c.lines[i.id].q*(i.price||0) : 0), 0); return `<tr><td>${fmtDL(c.date)}</td><td class="n">${n}</td><td class="n">${c.signed && c.signed.theoValue != null ? kr(c.signed.theoValue) : '–'}</td><td class="n">${kr(c.signed && c.signed.actualValue != null ? c.signed.actualValue : v)}</td><td class="n">${c.signed && c.signed.theoValue != null ? `<span class="${c.signed.diff < -0.5 ? 'neg' : c.signed.diff > 0.5 ? 'pos' : ''}">${c.signed.diff > 0 ? '+' : ''}${kr(c.signed.diff)}</span>` : '–'}</td><td class="small">${c.signed ? `<button class="linkbtn" data-csig="${esc(c.id)}"><span translate="no">${esc(c.signed.name)}</span> · ${fmtD(c.signed.at.slice(0,10))}</button>` : '<span class="muted">Ikke signert</span>'}</td><td class="n">${ix===0&&!draft?`<button class="btn sm" data-reopen="${c.id}" ${ro()}>Åpne for retting</button>`:''}<button class="btn sm" data-cdl="${c.id}">Last ned</button></td></tr>`; }).join('')}</tbody></table></div>`;
+    h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Tidligere tellinger</h3></div><table><thead><tr><th>Dato</th><th class="n">Varer talt</th><th class="n">Teoretisk verdi</th><th class="n">Faktisk verdi</th><th class="n">Avvik</th><th>Signert av</th><th></th></tr></thead><tbody>${done.map((c,ix) => { const its = getItems(); const n = its.filter(i => c.lines[i.id] && c.lines[i.id].q != null && c.lines[i.id].q !== '').length; const v = its.reduce((s,i) => s + (c.lines[i.id] && c.lines[i.id].q ? c.lines[i.id].q*(i.price||0) : 0), 0); return `<tr><td>${fmtDL(c.date)}</td><td class="n">${n}</td><td class="n">${c.signed && c.signed.theoValue != null ? kr(c.signed.theoValue) : '–'}</td><td class="n">${kr(c.signed && c.signed.actualValue != null ? c.signed.actualValue : v)}</td><td class="n">${c.signed && c.signed.theoValue != null ? `<span class="${c.signed.diff < -0.5 ? 'neg' : c.signed.diff > 0.5 ? 'pos' : ''}">${c.signed.diff > 0 ? '+' : ''}${kr(c.signed.diff)}</span>` : '–'}</td><td class="small">${c.signed ? `<button class="linkbtn" data-csig="${esc(c.id)}"><span translate="no">${esc(c.signed.name)}</span> · ${fmtD(c.signed.at.slice(0,10))}</button>` : '<span class="muted">Ikke signert</span>'}</td><td class="n">${ix===0&&!draft?`<button class="btn sm" data-reopen="${c.id}" ${roM()} title="Bare administrator kan endre en fullført telling">Åpne for retting</button>`:''}<button class="btn sm" data-cdl="${c.id}">Last ned</button></td></tr>`; }).join('')}</tbody></table></div>`;
   }
   $('#view').innerHTML = h;
   const sheetBtn = $('#cSheet'); if (sheetBtn) sheetBtn.onclick = () => download(`telleliste-${C.today}.csv`, csv([['Lager','Kategori','Leverandør','Varenr','Vare','Enhet','Antall','Tidligste utløpsdato'], ...[...items].sort((a,b)=>STORES.indexOf(a.stor)-STORES.indexOf(b.stor)||a.cat.localeCompare(b.cat,'nb')||a.name.localeCompare(b.name,'nb')).map(i => [i.stor,i.cat,i.sup,i.no,i.name,i.unit,'',''])]));
@@ -1559,6 +1570,7 @@ function vOppsett(){
     <div class="grid g4" style="align-items:end"><label class="f">Uke starter (mandag)<input type="date" id="wkFrom" value="${addDays(C.today, -((pd(C.today).getDay()+6)%7) - 7)}"></label><label class="f">Salg mat (kr eks. mva)<input type="text" inputmode="numeric" id="wkSales"></label><label class="f">Salg totalt (kr eks. mva)<input type="text" inputmode="numeric" id="wkTotal" placeholder="valgfritt"></label><button class="btn" id="wkAdd">Legg til uke</button></div>
     <div class="tblwrap" style="max-height:300px"><table><thead><tr><th>Uke</th><th>Fra</th><th class="n">Salg mat</th><th class="n">Salg totalt</th><th class="n">Andel mat</th><th></th></tr></thead><tbody>${weeks.map(w => { const pt = w.total == null ? pdWeek(w.from) : null; const tot = w.total ?? pt; return `<tr><td>${w.wk}</td><td>${fmtDL(w.from)}</td><td class="n">${kr(w.sales)}</td><td class="n">${tot != null ? kr(tot) + (pt != null ? ' <span class="isub">Planday</span>' : '') : '–'}</td><td class="n">${tot ? nf0.format(Math.round(w.sales / tot * 100)) + ' %' : '–'}</td><td class="n"><button class="btn sm danger" data-wkdel="${w.from}">Slett</button></td></tr>`; }).join('')}</tbody></table></div></div>`;
   h += `<div class="row" style="justify-content:flex-end"><button class="btn primary lg" id="sSave" ${roM()}>Lagre innstillinger</button></div>`;
+  if (MODE_API && S.canManage && (S.integrations || {}).easytable) h += `<div class="card grid" style="gap:10px" id="etCard"><h3 class="row" style="gap:8px">${dotHtml(S.integrations.easytable.connected ? (S.integrations.easytable.error ? 'err' : 'ok') : 'off')}<span>Easytable (bookingsystem)</span></h3><div id="etBox"></div></div>`;
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="pdCard"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Planday</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'planday'))}</h3><div class="small muted">Omsetningsplan (budsjett) og faktisk omsetning per dag hentes fra Planday og vises i kalenderen på Oversikt.</div><div id="pdBody" class="muted small">Henter status …</div></div>`;
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="ttxCard"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Regnskap</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'accounting'))}</h3><div class="small muted">Regnskapssystem: Tripletex</div><div id="ttxBody" class="muted small">Henter status …</div></div>
     <div class="card grid" style="gap:12px" id="keysCard"><div class="row between"><h3>API-nøkler</h3><button class="btn sm" id="kAdd">+ Ny API-nøkkel</button></div><div class="small muted">For skannere, EDI og andre systemer som skal registrere fakturaer og pakksedler i Restoq. Se <a href="/api-dokumentasjon" target="_blank" rel="noopener">API-dokumentasjonen</a>.</div><div id="keysList" class="muted small">Henter …</div></div>`;
@@ -1580,6 +1592,7 @@ function vOppsett(){
   if ($('#usersCard')) loadUsers();
   if ($('#ttxCard')) loadTtx();
   if ($('#pdCard')) loadPlanday();
+  if ($('#etCard')) drawEasytable();
   if ($('#keysCard')) loadKeys();
   $('#wkAdd').onclick = async () => { const f = $('#wkFrom').value, v = num($('#wkSales').value.replace(/\s/g,'')), t = num(($('#wkTotal').value || '').replace(/\s/g,'')); if (!f || !v){ toast('Fyll inn dato og salg mat.'); return; } if (t != null && t < v){ toast('Salg totalt kan ikke være lavere enn salg mat.'); return; } const s = read(); s.weeks = s.weeks.filter(w => w.from !== f); s.weeks.push({wk:isoWeek(pd(f)), from:f, sales:v, ...(t != null ? {total:t} : {})}); await saveSettings(s); toast('Uka er lagt til.'); };
   document.querySelectorAll('[data-wkdel]').forEach(b => b.onclick = async () => { const s = read(); s.weeks = s.weeks.filter(w => w.from !== b.dataset.wkdel); await saveSettings(s); });
@@ -2208,16 +2221,49 @@ async function wzRun(){
   } catch(e){ b.disabled = false; b.textContent = 'Legg inn'; toast(e.message || 'Noe gikk galt.'); }
 }
 
+/** Kolonnene i tilgangstabellen. P/L og Bookings vises bare når modulen er slått på for kunden. */
+const permCols = () => [
+  ['rse', 'Se', 'Restoq'], ['rreg', 'Registrere', 'Restoq'],
+  ...(BOOT && BOOT.plModule ? [['pl', 'Se', 'P/L']] : []),
+  ...(BOOT && BOOT.easytableModule ? [['bk', 'Se', 'Bookings']] : []),
+  ['adm', '', 'Admin'],
+];
+/** Avkrysninger → tilganger (Registrere gir også Se; Admin gir alt) */
+const permsFromBoxes = get => ({restoq: get('rreg') ? 'write' : get('rse') ? 'read' : 'none', pl: !!get('pl'), bookings: !!get('bk'), admin: !!get('adm')});
+const boxOn = (p, k) => k === 'rse' ? p.restoq !== 'none' : k === 'rreg' ? p.restoq === 'write' : k === 'pl' ? p.pl : k === 'bk' ? p.bookings : p.admin;
+function permHead(){
+  const cols = permCols(); const groups = [];
+  cols.forEach(c => { const g = groups[groups.length - 1]; if (g && g.name === c[2]) g.n++; else groups.push({name: c[2], n: 1}); });
+  return `<tr><th rowspan="2">Bruker</th>${groups.map(g => `<th colspan="${g.n}" class="pm-group">${esc(g.name)}</th>`).join('')}<th rowspan="2">Sist innlogget</th><th rowspan="2"></th></tr>
+    <tr>${cols.map(c => `<th class="pm-c">${esc(c[1])}</th>`).join('')}</tr>`;
+}
 async function loadUsers(){
   const box = $('#usersList'); if (!box) return;
   try {
     const j = await api('GET', '/api/users');
     box.className = '';
-    box.innerHTML = `<table><thead><tr><th>Navn</th><th>E-post</th><th>Rolle</th><th>Sist innlogget</th><th></th></tr></thead><tbody>${j.users.map(u => `<tr><td><span translate="no">${esc(u.name||'–')}</span>${u.me?' <span class="small muted">(deg)</span>':''}</td><td translate="no">${esc(u.email)}</td><td>${u.me ? (u.role==='owner'?'Administrator':'Ansatt') : (r => `<select data-urole-set="${u.id}" style="width:auto;min-height:36px;padding:4px 8px"><option value="owner" ${r==='owner'?'selected':''}>Administrator</option><option value="staff" ${r==='staff'?'selected':''}>Ansatt</option>${BOOT && BOOT.pl || r==='pl' ? `<option value="pl" ${r==='pl'?'selected':''}>Ansatt – P/L</option>` : ''}<option value="telling" ${r==='telling'?'selected':''}>Ansatt – Varetelling</option></select>`)(u.role === 'owner' ? 'owner' : u.access === 'pl' ? 'pl' : u.access === 'telling' ? 'telling' : 'staff')}${u.must_change_password?' <span class="pill p-tell">invitert</span>':''}</td><td>${u.last_login_at?fmtDL(String(u.last_login_at).slice(0,10)):'–'}</td><td class="n">${u.me?'':`<button class="btn sm" data-upw="${u.id}" data-uemail="${esc(u.email)}">Sett passord</button> <button class="btn sm" data-ureset="${esc(u.email)}" data-uname="${esc(u.name)}" data-urole="${u.role === 'staff' && (u.access === 'pl' || u.access === 'telling') ? u.access : u.role}">Send midlertidig</button> <button class="btn sm danger" data-udel="${u.id}">Fjern</button>`}</td></tr>`).join('')}</tbody></table>`;
+    const cols = permCols();
+    box.innerHTML = `<div class="small muted" style="margin-bottom:8px">Kryss av hva hver bruker skal ha tilgang til. <b>Se</b> = lese, <b>Registrere</b> = bestille, ta imot varer, telle og avskrive. <b>Admin</b> har alt, og er den eneste som endrer brukere, oppsett og beholdning manuelt. Endringer gjelder med en gang.</div>
+      <div class="tblwrap"><table class="permtbl"><thead>${permHead()}</thead><tbody>${j.users.map(u => `<tr data-urow="${u.id}">
+        <td><div class="iname" translate="no">${esc(u.name || '–')}${u.me ? ' <span class="small muted">(deg)</span>' : ''}</div><div class="isub" translate="no">${esc(u.email)}${u.must_change_password ? ' · <span class="pill p-tell">invitert</span>' : ''}</div></td>
+        ${cols.map(c => `<td class="pm-c"><input type="checkbox" data-pk="${c[0]}" ${boxOn(u.perms, c[0]) ? 'checked' : ''} ${u.perms.admin && c[0] !== 'adm' ? 'disabled' : ''} ${u.me && c[0] === 'adm' ? 'disabled title="Du kan ikke fjerne din egen administratortilgang"' : ''} aria-label="${esc(c[2] + (c[1] ? ' ' + c[1] : ''))}"></td>`).join('')}
+        <td class="small">${u.last_login_at ? fmtDL(String(u.last_login_at).slice(0, 10)) : '–'}</td>
+        <td class="n">${u.me ? '' : `<button class="btn sm" data-upw="${u.id}" data-uemail="${esc(u.email)}">Sett passord</button> <button class="btn sm" data-ureset="${esc(u.email)}" data-uname="${esc(u.name)}">Send midlertidig</button> <button class="btn sm danger" data-udel="${u.id}">Fjern</button>`}</td></tr>`).join('')}</tbody></table></div>`;
+    box.querySelectorAll('[data-urow]').forEach(row => row.querySelectorAll('[data-pk]').forEach(cb => cb.onchange = async () => {
+      const k = cb.dataset.pk; const q = key => row.querySelector(`[data-pk="${key}"]`);
+      if (k === 'rreg' && cb.checked && q('rse')) q('rse').checked = true;   // Registrere gir også Se
+      if (k === 'rse' && !cb.checked && q('rreg')) q('rreg').checked = false; // uten Se, ingen Registrere
+      const perms = permsFromBoxes(key => q(key) && q(key).checked);
+      try {
+        const r = await api('PATCH', '/api/users/' + row.dataset.urow, {perms});
+        toast('Tilgangene er lagret.');
+        if (k === 'adm') loadUsers();
+        else row.querySelectorAll('[data-pk]').forEach(x => { x.checked = boxOn(r.perms, x.dataset.pk); });
+      } catch(e){ toast(e.message || 'Kunne ikke lagre.'); loadUsers(); }
+    }));
     box.querySelectorAll('[data-udel]').forEach(b => b.onclick = () => confirmBox('Fjerne brukeren?', 'Brukeren mister tilgangen med en gang.', 'Fjern', async () => { try { await api('DELETE', '/api/users/' + b.dataset.udel); } catch(e){ toast(e.message || 'Kunne ikke fjerne.'); } loadUsers(); }));
-    box.querySelectorAll('[data-ureset]').forEach(b => b.onclick = () => inviteUser({email:b.dataset.ureset, name:b.dataset.uname, role:b.dataset.urole}));
+    box.querySelectorAll('[data-ureset]').forEach(b => b.onclick = () => inviteUser({email: b.dataset.ureset, name: b.dataset.uname}));
     box.querySelectorAll('[data-upw]').forEach(b => b.onclick = () => setPasswordModal(b.dataset.upw, b.dataset.uemail));
-    box.querySelectorAll('[data-urole-set]').forEach(s => s.onchange = async () => { try { await api('PATCH', '/api/users/' + s.dataset.uroleSet, {role: s.value}); toast(s.value === 'owner' ? 'Brukeren er nå administrator.' : s.value === 'pl' ? 'Brukeren har nå bare tilgang til P/L.' : s.value === 'telling' ? 'Brukeren har nå bare tilgang til varetellingen.' : 'Brukeren er nå ansatt.'); } catch(e){ toast(e.message || 'Kunne ikke endre rollen.'); } loadUsers(); });
   } catch(e){ box.textContent = 'Kunne ikke hente brukerne.'; }
   const add = $('#uAdd'); if (add) add.onclick = () => inviteUser(null);
 }
@@ -2243,16 +2289,27 @@ function setPasswordModal(id, email){
   });
 }
 function inviteUser(pre){
-  modal(`<h3>${pre ? 'Nytt passord' : 'Legg til ansatt'}</h3>
+  const cols = permCols();
+  const def = {restoq: 'write', pl: false, bookings: false, admin: false};
+  modal(`<h3>${pre ? 'Nytt passord' : 'Legg til bruker'}</h3>
     <div class="grid g2"><label class="f">Navn<input type="text" id="iuName" value="${esc(pre?.name||'')}"></label><label class="f">E-post<input type="text" id="iuEmail" inputmode="email" value="${esc(pre?.email||'')}" ${pre?'readonly':''}></label></div>
-    <label class="f">Rolle<select id="iuRole"><option value="staff" ${pre?.role!=='owner'&&pre?.role!=='pl'&&pre?.role!=='telling'?'selected':''}>Ansatt – teller, bestiller, varemottak og avskrivning</option>${BOOT && BOOT.pl ? `<option value="pl" ${pre?.role==='pl'?'selected':''}>Ansatt – P/L: ser bare resultatregnskapet (lesetilgang), ingen tilgang til bestilling eller lager</option>` : ''}<option value="telling" ${pre?.role==='telling'?'selected':''}>Ansatt – Varetelling: ser bare varetellingen, kan telle og ta varer ut av sortimentet</option><option value="owner" ${pre?.role==='owner'?'selected':''}>Administrator – kan også legge til og fjerne brukere og endre alt i systemet</option></select></label>
+    ${pre ? '<div class="small muted">Brukeren beholder tilgangene sine og får et nytt midlertidig passord.</div>' : `<div><div class="small" style="font-weight:600;margin-bottom:6px">Tilganger</div><div class="tblwrap"><table class="permtbl" id="iuPerms"><thead><tr>${(() => { const g = []; cols.forEach(c => { const x = g[g.length - 1]; if (x && x.name === c[2]) x.n++; else g.push({name: c[2], n: 1}); }); return g.map(x => `<th colspan="${x.n}" class="pm-group">${esc(x.name)}</th>`).join(''); })()}</tr><tr>${cols.map(c => `<th class="pm-c">${esc(c[1])}</th>`).join('')}</tr></thead><tbody><tr>${cols.map(c => `<td class="pm-c"><input type="checkbox" data-ik="${c[0]}" ${boxOn(def, c[0]) ? 'checked' : ''} aria-label="${esc(c[2] + (c[1] ? ' ' + c[1] : ''))}"></td>`).join('')}</tr></tbody></table></div></div>`}
     <div class="small muted">Brukeren får et midlertidig passord på e-post og velger eget ved første innlogging. Har de Google-konto på samme adresse, kan de også logge inn med Google.</div><div id="iuRes"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Lukk</button><button class="btn primary" id="iuOk">${pre ? 'Lag nytt passord' : 'Legg til'}</button></div>`, m => {
+    const q = k => m.querySelector(`[data-ik="${k}"]`);
+    m.querySelectorAll('[data-ik]').forEach(cb => cb.onchange = () => {
+      const k = cb.dataset.ik;
+      if (k === 'rreg' && cb.checked && q('rse')) q('rse').checked = true;
+      if (k === 'rse' && !cb.checked && q('rreg')) q('rreg').checked = false;
+      if (k === 'adm') m.querySelectorAll('[data-ik]').forEach(x => { if (x.dataset.ik !== 'adm'){ if (cb.checked) x.checked = true; x.disabled = cb.checked; } });
+    });
     m.querySelector('#iuOk').onclick = async () => {
       const b = m.querySelector('#iuOk'); b.disabled = true;
       try {
-        const r = await api('POST', '/api/users', {email:m.querySelector('#iuEmail').value, name:m.querySelector('#iuName').value, role:m.querySelector('#iuRole').value});
-        m.querySelector('#iuRes').innerHTML = r.emailed ? '<div class="note good">E-post med innlogging er sendt.</div>' : `<div class="note warn">E-post er ikke satt opp. Gi brukeren dette midlertidige passordet: <b class="num" style="font-size:18px">${esc(r.tempPassword)}</b> (gjelder i 7 dager).</div>`;
+        const body = {email: m.querySelector('#iuEmail').value, name: m.querySelector('#iuName').value};
+        if (!pre) body.perms = permsFromBoxes(k => q(k) && q(k).checked);
+        const r = await api('POST', '/api/users', body);
+        m.querySelector('#iuRes').innerHTML = r.emailed ? '<div class="note good">E-post med innlogging er sendt.</div>' : `<div class="note warn">E-post er ikke satt opp. Gi brukeren dette midlertidige passordet: <b class="num" style="font-size:18px">${esc(r.tempPassword)}</b></div>`;
         b.classList.add('hide'); loadUsers();
       } catch(e){ m.querySelector('#iuRes').innerHTML = `<div class="note bad">${esc(e.message || 'Noe gikk galt.')}</div>`; b.disabled = false; }
     };
@@ -2262,6 +2319,42 @@ function inviteUser(pre){
 const INV_STATUS = {kontroll:['Til kontroll','p-tell'], avvik:['Avvik','p-bestill'], matchet:['Matchet','p-ok'], godkjent:['Godkjent','p-ok'], sendt:['Sendt til regnskap','p-behov'], betalt:['Til betaling','p-behov'], avvist:['Avvist','p-behov']};
 const invPill = s => `<span class="pill ${(INV_STATUS[s]||['',''])[1]}">${esc((INV_STATUS[s]||[s])[0])}</span>`;
 UI.fStatus = 'aktive';
+/** Varekontroll: varemottak og kontroll av faktura mot pakkseddel og bestilling, som to faner på samme side. */
+function vVarekontroll(){
+  const tab = MODE_API ? (UI.kTab === 'faktura' ? 'faktura' : 'mottak') : 'mottak';
+  if (tab === 'mottak') vMottak(); else vFaktura();
+  const openO = S.orders.filter(o => o.status === 'bestilt').length;
+  const nav = `<div class="kv-nav"><h2>Varekontroll</h2>${MODE_API ? `<div class="chips" role="tablist" aria-label="Varekontroll"><button class="chip ${tab==='mottak'?'on':''}" role="tab" aria-selected="${tab==='mottak'}" data-ktab="mottak">Varemottak${openO ? ` <span class="num muted">${openO}</span>` : ''}</button><button class="chip ${tab==='faktura'?'on':''}" role="tab" aria-selected="${tab==='faktura'}" data-ktab="faktura">Fakturaer og pakksedler${nInv() ? ` <span class="num muted">${nInv()}</span>` : ''}</button></div>` : ''}</div>`;
+  $('#view').insertAdjacentHTML('afterbegin', nav);
+  document.querySelectorAll('[data-ktab]').forEach(b => b.onclick = () => { UI.kTab = b.dataset.ktab; $('#main').scrollTop = 0; render(); });
+}
+/** Booking (Easytable): gjester per dag fra bookingsystemet. Bare dagstall – ingen gjesteopplysninger. */
+function vBooking(){
+  const et = (S.integrations || {}).easytable || {};
+  let h = `<div class="row between"><div><h2>Booking</h2><div class="muted">Bookinger fra Easytable: antall gjester per dag, så dere ser travle dager og store selskaper i tide.</div></div>${et.connected ? `<button class="btn" id="etSync" ${ro()}>Hent nå</button>` : ''}</div>`;
+  if (!et.connected){
+    h += `<div class="card grid" style="gap:10px"><h3 class="row" style="gap:8px">${dotHtml('off')}<span>Easytable er ikke koblet til</span></h3>
+      <div class="small muted">${S.canManage ? 'Koble til under Innstillinger → Easytable. Du trenger place token (og API-nøkkel) fra Easytable.' : 'Administratoren kobler til Easytable under Innstillinger.'}</div>
+      ${S.canManage ? '<div><button class="btn primary" id="etGoSet">Koble til Easytable</button></div>' : ''}</div>`;
+    $('#view').innerHTML = h;
+    const gs = $('#etGoSet'); if (gs) gs.onclick = () => go('oppsett');
+    return;
+  }
+  const today = C.today; const days = (et.days || []).filter(d => d.d >= today);
+  const sum = (arr, k) => arr.reduce((t, d) => t + (d[k] || 0), 0);
+  const w1 = days.slice(0, 7), w2 = days.slice(7, 14);
+  const big = days.filter(d => d.large > 0).slice(0, 6);
+  const max = Math.max(1, ...days.slice(0, 14).map(d => d.guests));
+  if (et.error) h += `<div class="note warn"><div><b>Siste henting feilet:</b> <span>${esc(et.error)}</span></div></div>`;
+  h += `<div class="grid g3"><div class="tile"><span class="lbl">Gjester neste 7 dager</span><span class="big">${nf0.format(sum(w1, 'guests'))}</span><span class="small muted">${nf0.format(sum(w1, 'bookings'))} bookinger</span></div>
+    <div class="tile"><span class="lbl">Uka etter</span><span class="big">${nf0.format(sum(w2, 'guests'))}</span><span class="small muted">${nf0.format(sum(w2, 'bookings'))} bookinger</span></div>
+    <div class="tile ${big.length ? 'amber' : ''}"><span class="lbl">Store selskaper (${et.largeParty || 8}+)</span><span class="big">${nf0.format(sum(days, 'large'))}</span><span class="small muted">neste 4 uker</span></div></div>`;
+  if (big.length) h += `<div class="note info"><div><b>Store selskaper:</b> ${big.map(d => `<span>${fmtDL(d.d)}</span> (${d.large} × ${d.largest}${d.large > 1 ? '+' : ''} <span>pers.</span>)`).join(' · ')}</div></div>`;
+  h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Neste 14 dager</h3></div><table><thead><tr><th>Dag</th><th class="n">Gjester</th><th class="n">Lunsj</th><th class="n">Kveld</th><th class="n">Bookinger</th><th style="width:35%"></th></tr></thead><tbody>${days.slice(0, 14).map(d => `<tr${d.d === today ? ' class="today"' : ''}><td>${fmtDL(d.d)}</td><td class="n"><b>${nf0.format(d.guests)}</b></td><td class="n">${nf0.format(d.lunch)}</td><td class="n">${nf0.format(d.dinner)}</td><td class="n">${nf0.format(d.bookings)}${d.large ? ` <span class="pill p-snart">${d.large} stort</span>` : ''}</td><td><div class="bar"><span style="width:${d.guests / max * 100}%;background:var(--blue)"></span></div></td></tr>`).join('')}</tbody></table></div>`;
+  h += `<div class="small muted">Hentes automatisk to ganger om dagen${et.lastSync ? ' · sist ' + new Date(et.lastSync).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'}) : ''}. Restoq lagrer bare antall gjester og bookinger per dag – ikke navn eller kontaktinfo.</div>`;
+  $('#view').innerHTML = h;
+  const sb = $('#etSync'); if (sb) sb.onclick = async () => { sb.disabled = true; try { const r = await api('POST', '/api/easytable/sync', {}); S.integrations.easytable = r; toast('Bookingene er hentet.'); render(); } catch(e){ toast(e.message || 'Kunne ikke hente.'); sb.disabled = false; } };
+}
 function vFaktura(){
   const set = SET();
   const list = [...S.invoices].sort((a,b) => (b.invoiceDate||'').localeCompare(a.invoiceDate||'') || (b.createdAt||'').localeCompare(a.createdAt||''));
@@ -2269,8 +2362,8 @@ function vFaktura(){
   const rows = list.filter(i => f === 'alle' ? true : f === 'aktive' ? ['kontroll','avvik','matchet','godkjent'].includes(i.status) : i.status === f);
   const cnt = s => S.invoices.filter(i => i.status === s).length;
   const sumOpen = S.invoices.filter(i => ['kontroll','avvik','matchet','godkjent'].includes(i.status)).reduce((s,i) => s + (i.amount || i.amountExVat || 0), 0);
-  let h = `<div class="row between"><div><h2>Fakturaer og pakksedler</h2><div class="muted">Fakturaen kontrolleres mot bestilling og varemottak før den godkjennes, sendes til regnskap for bokføring og legges til betaling.</div></div>
-    <div class="row"><button class="btn" id="slipNew" ${ro()}>+ Pakkseddel</button><button class="btn primary" id="invNew" ${ro()}>+ Registrer faktura</button>${S.canManage ? '<button class="btn" id="ttxInbox" title="Henter nye leverandørfakturaer fra bilagsmottaket i regnskapet">Hent fra bilagsmottak</button><button class="btn" id="ttxSync">Hent fra regnskap</button>' : ''}${S.canManage && S.integrations?.accounting?.connected && ACC().accounts.length ? (n => `<button class="btn primary" id="batchPost" ${n ? '' : 'disabled'}>Kontér og send (${n})</button>`)(S.invoices.filter(i => canPost(i) && !(i.ttx || {}).posting).length) : ''}</div></div>`;
+  let h = `<div class="row between"><div><h3>Fakturaer og pakksedler</h3><div class="muted">Ta bilde av pakkseddelen når varene kommer. Restoq leser fakturaen, henter vareinfo og betingelser og kontrollerer den mot pakkseddel og bestilling, så avvik fanges opp før fakturaen godkjennes og bokføres.</div></div>
+    <div class="row"><button class="btn ${S.canManage ? '' : 'primary'}" id="slipNew" ${ro()}>📷 Last opp pakkseddel</button><button class="btn ${S.canManage ? 'primary' : ''}" id="invNew" ${ro()}>+ Registrer faktura</button>${S.canManage ? '<button class="btn" id="ttxInbox" title="Henter nye leverandørfakturaer fra bilagsmottaket i regnskapet">Hent fra bilagsmottak</button><button class="btn" id="ttxSync">Hent fra regnskap</button>' : ''}${S.canManage && S.integrations?.accounting?.connected && ACC().accounts.length ? (n => `<button class="btn primary" id="batchPost" ${n ? '' : 'disabled'}>Kontér og send (${n})</button>`)(S.invoices.filter(i => canPost(i) && !(i.ttx || {}).posting).length) : ''}</div></div>`;
   h += `<div class="grid g4"><button class="tile blue" data-fs="kontroll"><span class="lbl">Til kontroll</span><span class="big">${cnt('kontroll')}</span><span class="small muted">mangler bestilling</span></button>
     <button class="tile red" data-fs="avvik"><span class="lbl">Avvik</span><span class="big">${cnt('avvik')}</span><span class="small muted">mengde eller pris stemmer ikke</span></button>
     <button class="tile green" data-fs="matchet"><span class="lbl">Klar til godkjenning</span><span class="big">${cnt('matchet')}</span><span class="small muted">stemmer med varemottak</span></button>
@@ -2563,6 +2656,23 @@ function accountMapModal(){
       const s2 = JSON.parse(JSON.stringify(SET())); s2.accounting = {...(s2.accounting || {}), map: out}; await saveSettings(s2); closeModal(); toast('Kontoene er lagret.'); loadTtx();
     };
   });
+}
+/** Innstillinger → Easytable: koble til med place token (og API-nøkkel), hent nå, koble fra. Hvem som ser Booking, velges under Brukere. */
+function drawEasytable(){
+  const box = $('#etBox'); if (!box) return; const et = S.integrations.easytable || {};
+  if (!et.connected){
+    box.innerHTML = `<div class="small muted">Henter antall bookinger og gjester per dag, så dere ser travle dager og store selskaper i tide. Hvem som ser «Booking» i menyen, velger du under Brukere.</div>
+      <ol class="small" style="margin:0;padding-left:18px"><li>Send en e-post til Easytables kundeservice fra kontoen deres og be om <b>API-nøkkel og place token</b> til Restoq (lesetilgang til bookinger).</li><li>Lim inn nøklene her og trykk «Koble til».</li></ol>
+      <div class="grid g2"><label class="f">Place token<input type="text" id="etPlace" autocomplete="off" placeholder="Fra Easytable"></label>${et.serverKey ? '' : '<label class="f">API-nøkkel<input type="text" id="etKey" autocomplete="off" placeholder="Fra Easytable"></label>'}</div>
+      <div class="row"><button class="btn primary" id="etOn">Koble til</button><span class="small muted" id="etMsg"></span></div>`;
+    const on = $('#etOn'); on.onclick = async () => { on.disabled = true; $('#etMsg').textContent = 'Sjekker nøklene hos Easytable …'; try { const r = await api('POST', '/api/easytable', {placeToken: $('#etPlace').value, apiKey: $('#etKey') ? $('#etKey').value : ''}); S.integrations.easytable = r; toast('Easytable er koblet til.'); render(); } catch(e){ $('#etMsg').textContent = e.message || 'Kunne ikke koble til.'; on.disabled = false; } };
+    return;
+  }
+  box.innerHTML = `<div class="note ${et.error ? 'warn' : 'good'}"><div><span>Koblet til Easytable${et.since ? ' siden ' + fmtDL(String(et.since).slice(0, 10)) : ''}.</span>${et.lastSync ? ` <span>Sist hentet ${new Date(et.lastSync).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}.</span>` : ''}${et.error ? ` <b>${esc(et.error)}</b>` : ''}</div></div>
+    <div class="row"><button class="btn" id="etNow">Hent nå</button><button class="btn" id="etSee">Se bookinger</button><button class="btn danger" id="etOff">Koble fra</button></div>`;
+  $('#etNow').onclick = async () => { try { S.integrations.easytable = await api('POST', '/api/easytable/sync', {}); toast('Bookingene er hentet.'); render(); } catch(e){ toast(e.message || 'Kunne ikke hente.'); } };
+  $('#etSee').onclick = () => go('booking');
+  $('#etOff').onclick = () => confirmBox('Koble fra Easytable?', 'Restoq slutter å hente bookinger. Dere kan koble til igjen senere.', 'Koble fra', async () => { try { await api('DELETE', '/api/easytable'); S.integrations.easytable = {available: true, connected: false, serverKey: et.serverKey, days: []}; render(); } catch(e){ toast(e.message || 'Kunne ikke koble fra.'); } });
 }
 async function loadPlanday(){
   const box = $('#pdBody'); if (!box) return;

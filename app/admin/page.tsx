@@ -15,6 +15,7 @@ import { aiTranslateEnabled } from "@/lib/ai-translate";
 import { kindLabel } from "@/lib/feedback";
 import { getBrand } from "@/lib/brand";
 import { BrandEditor } from "./brand-editor";
+import { permsLabel, permsOf } from "@/lib/perms";
 
 export const metadata = { title: "Admin – Restoq", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -259,6 +260,15 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
           </div>
           <button className={org.modules?.pl !== false ? "btn line sm" : "btn dark sm"}>{org.modules?.pl !== false ? "Slå av" : "Slå på"}</button>
         </form>
+        <form action={setModuleAction} className="row" style={{ alignItems: "center", gap: 12, marginTop: 14 }}>
+          <input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="module" value="easytable" />
+          <input type="hidden" name="on" value={org.modules?.easytable === true ? "0" : "1"} />
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <b>Easytable (bookingsystem)</b> {org.modules?.easytable === true ? <span className="pill g">På</span> : <span className="pill a">Av</span>}
+            <div className="small muted">Kobling til bookingsystemet Easytable, med egen «Booking»-fane i menyen. Kundens administratorer ser den alltid; de gir ansatte tilgang i tilgangstabellen (Innstillinger → Brukere). Av som standard.</div>
+          </div>
+          <button className={org.modules?.easytable === true ? "btn line sm" : "btn dark sm"}>{org.modules?.easytable === true ? "Slå av" : "Slå på"}</button>
+        </form>
       </div>
       <BrandEditor orgId={id} orgName={org.name} back={back} brand={brand} slug={org.slug ?? ""} website={org.website} hasHero={hasHero} />
       <div className="card">
@@ -267,7 +277,7 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
           <input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} />
           <label className="f" style={{ flex: 2, minWidth: 200 }}>E-post<input name="email" type="email" required /></label>
           <label className="f" style={{ flex: 1, minWidth: 140 }}>Navn<input name="name" /></label>
-          <label className="f" style={{ minWidth: 130 }}>Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt</option><option value="owner">Administrator</option><option value="pl">Ansatt – P/L</option><option value="telling">Ansatt – Varetelling (Stock Count)</option></select></label>
+          <label className="f" style={{ minWidth: 130 }}>Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt – Restoq</option><option value="les">Ansatt – Restoq (bare se)</option><option value="owner">Administrator</option><option value="pl">Ansatt – bare P/L</option></select></label>
           <button className="btn dark">Legg til bruker</button>
         </form>
         <UserList users={users} orgs={orgs} back={back} meId={meId} />
@@ -281,11 +291,11 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
   );
 }
 
-type URow = { id: number; email: string; name: string; role: string; access: string; is_root: boolean; is_developer: boolean; must_change_password: boolean; google: boolean; org_id: number | null; org: string | null; created_at: Date; last_login_at: Date | null; sessions: number };
+type URow = { id: number; email: string; name: string; role: string; modules: string[] | null; is_root: boolean; is_developer: boolean; must_change_password: boolean; google: boolean; org_id: number | null; org: string | null; created_at: Date; last_login_at: Date | null; sessions: number };
 async function userRows(where: string, args: unknown[]): Promise<URow[]> {
   const p = await db();
   return (await p.query(
-    `SELECT u.id, u.email, u.name, u.role, u.access, u.is_root, u.is_developer, u.must_change_password, (u.google_sub IS NOT NULL) AS google, u.org_id, o.name AS org, u.created_at, u.last_login_at,
+    `SELECT u.id, u.email, u.name, u.role, u.modules, u.is_root, u.is_developer, u.must_change_password, (u.google_sub IS NOT NULL) AS google, u.org_id, o.name AS org, u.created_at, u.last_login_at,
             (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND s.expires_at > now()) AS sessions
        FROM users u LEFT JOIN orgs o ON o.id = u.org_id
       ${where ? "WHERE " + where : ""} ORDER BY o.name NULLS FIRST, CASE u.role WHEN 'admin' THEN 0 WHEN 'owner' THEN 1 ELSE 2 END, u.name, u.email LIMIT 500`,
@@ -307,7 +317,7 @@ function UserList({ users, orgs, back, meId }: { users: URow[]; orgs: { id: numb
               <span className="uname"><b>{u.name || u.email}</b>{u.name ? <span className="small muted"> · {u.email}</span> : null}</span>
               <span className="row" style={{ gap: 6 }}>
                 <span className={`tag ${u.role === "admin" ? "k-feil" : u.role === "owner" ? "s-planlagt" : ""}`}>{u.is_root ? "Hovedadmin" : ROLE[u.role]}</span>
-                {u.is_developer && u.role !== "admin" ? <span className="tag k-forslag">Utvikler</span> : null}{u.role === "staff" && u.access === "pl" ? <span className="tag">Bare P/L</span> : null}{u.role === "staff" && u.access === "telling" ? <span className="tag">Bare varetelling</span> : null}
+                {u.is_developer && u.role !== "admin" ? <span className="tag k-forslag">Utvikler</span> : null}{u.role === "staff" ? <span className="tag">{permsLabel(permsOf(u.role, u.modules))}</span> : null}
                 {u.must_change_password ? <span className="tag s-ny">Venter på nytt passord</span> : null}
                 {u.google ? <span className="tag">Google</span> : null}
               </span>
@@ -321,7 +331,7 @@ function UserList({ users, orgs, back, meId }: { users: URow[]; orgs: { id: numb
                 {u.role === "admin" ? <div className="small muted" style={{ alignSelf: "end" }}>Administrator i Restoq</div> : (
                   <>
                     <label className="f">Kunde<select name="org" defaultValue={u.org_id ?? ""}><option value="">Ingen (bare utviklersiden)</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
-                    <label className="f">Rolle hos kunden<select name="role" defaultValue={u.role === "staff" && (u.access === "pl" || u.access === "telling") ? u.access : u.role}><option value="pl">Ansatt – P/L (bare lesetilgang til resultatregnskapet)</option><option value="telling">Ansatt – Varetelling / Stock Count (bare varetellingen)</option><option value="staff">Ansatt</option><option value="owner">Administrator (kan endre brukere og alt annet)</option></select></label>
+                    <label className="f">Rolle hos kunden<select name="role" defaultValue="keep"><option value="keep">Behold tilgangene ({u.role === "owner" ? "administrator" : permsLabel(permsOf(u.role, u.modules))})</option><option value="owner">Administrator (alt, også brukere og oppsett)</option><option value="staff">Ansatt – Restoq (se og registrere)</option><option value="les">Ansatt – Restoq (bare se)</option><option value="pl">Ansatt – bare P/L</option></select></label>
                   </>
                 )}
                 <div className="row" style={{ alignItems: "end" }}><button className="btn dark sm">Lagre</button></div>
@@ -386,7 +396,7 @@ async function Users({ sp, meId }: { sp: SP; meId: number }) {
           <form action={addUserAction} className="fbform" style={{ gridTemplateColumns: "1fr 1fr" }}>
             <input type="hidden" name="back" value={back} />
             <label className="f">Kunde<select name="org" required>{orgs.rows.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
-            <label className="f">Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt</option><option value="owner">Administrator</option><option value="pl">Ansatt – P/L</option><option value="telling">Ansatt – Varetelling (Stock Count)</option></select></label>
+            <label className="f">Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt – Restoq</option><option value="les">Ansatt – Restoq (bare se)</option><option value="owner">Administrator</option><option value="pl">Ansatt – bare P/L</option></select></label>
             <label className="f">E-post<input name="email" type="email" required /></label>
             <label className="f">Navn<input name="name" /></label>
             <div className="row"><button className="btn dark sm">Legg til</button></div>

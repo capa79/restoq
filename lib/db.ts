@@ -197,6 +197,14 @@ ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_by TEXT NOT NULL DEFAULT '';
 -- Tilleggsmoduler per kunde, f.eks. {"pl": true} for P/L-analyse (slås på i /admin)
 ALTER TABLE orgs ADD COLUMN IF NOT EXISTS modules JSONB NOT NULL DEFAULT '{}';
+-- Tilleggsmoduler den enkelte brukeren har fått tilgang til av kundens administrator, f.eks. {easytable}
+ALTER TABLE users ADD COLUMN IF NOT EXISTS modules TEXT[] NOT NULL DEFAULT '{}';
+-- Tilgangstabell (v2): ansatte uten merket «v2» får tilganger som tilsvarer den gamle rollen.
+-- «pl» = bare P/L; «telling» (bare varetelling) og vanlig ansatt = Restoq Se + Registrere. Bookings beholdes.
+UPDATE users SET modules = ARRAY(SELECT DISTINCT x FROM unnest(
+    modules || ARRAY['v2'] || CASE WHEN access = 'pl' THEN ARRAY['pl'] ELSE ARRAY['restoq:read','restoq:write'] END) AS x),
+  access = 'all'
+ WHERE role = 'staff' AND NOT ('v2' = ANY(modules));
 CREATE TABLE IF NOT EXISTS audit (
   id BIGSERIAL PRIMARY KEY,
   actor TEXT,

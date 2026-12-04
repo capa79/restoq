@@ -2,14 +2,14 @@ import { audit, db } from "@/lib/db";
 import { apiUser, ID_RE, json } from "@/lib/api-auth";
 
 /**
- * Ta en vare ut av sortimentet (eller inn igjen). Brukes fra varetellingen, også av ansatte med bare
- * varetelling (Stock Count) – derfor et eget, smalt API i stedet for å gi dem skrivetilgang til hele vareoppsettet.
+ * Ta en vare ut av sortimentet (eller inn igjen). Brukes fra varetellingen av ansatte med Restoq «Registrere» –
+ * derfor et eget, smalt API i stedet for å gi dem skrivetilgang til hele vareoppsettet (som bare administrator har).
  * Varen slettes ikke: den skjules fra telling og bestilling, mens tidligere tellinger, fakturaer og P/L beholdes.
  */
 export async function POST(req: Request) {
   const u = await apiUser(req, true);
   if (u instanceof Response) return u;
-  if (u.access === "pl") return json({ error: "Du har ikke tilgang til varene." }, 403);
+  if (u.perms.restoq !== "write") return json({ error: "Du har ikke tilgang til å endre varene." }, 403);
   const b = await req.json().catch(() => ({}));
   const id = String(b.id ?? "");
   const out = b.out !== false;
