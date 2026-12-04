@@ -5,6 +5,7 @@ import { ttx } from "../tripletex";
 import { db } from "../db";
 import { GROUP_BY_ID, groupForAccount } from "./groups";
 import { balanceAt } from "./balance";
+import { brregRegnskap, type BrregYear } from "../brreg-regnskap";
 
 type PlSum = { driftsinntekter: number; salg: number; ebitda: number; ebit: number; finansinntekt: number; finanskostnad: number; resultatForSkatt: number };
 type BalSum = { eiendeler: number; omlop: number; kortsiktig: number; egenkapital: number; gjeld: number };
@@ -13,6 +14,10 @@ export type KeyFigures = {
   values: Record<string, (number | null)[]>;
   ratings: Record<"likviditet" | "lonnsomhet" | "soliditet", (string | null)[]>;
   pl: PlSum[]; balance: BalSum[]; balanceStart: (BalSum | null)[];
+  /** Kilde per periode: «brreg» = innsendt årsregnskap (som Proff), «tripletex» = regnskapet i Tripletex */
+  sources: ("brreg" | "tripletex")[];
+  /** Avvik mellom Tripletex og årsregnskapet for fjoråret (driftsinntekter), når det er stort */
+  mismatch?: { year: number; tripletex: number; brreg: number } | null;
   fetchedAt: string;
 };
 
@@ -64,8 +69,32 @@ const rate = (v: number | null, steps: [number, number, number, number]) =>
 export async function keyFigures(orgId: number, today: string): Promise<KeyFigures> {
   const y = Number(today.slice(0, 4));
   const prevEnd = `${y - 1}-12-31`, prevStart = `${y - 1}-01-01`, prev2End = `${y - 2}-12-31`;
-  const [plPrev, plCur] = [await plSum(orgId, prevStart, prevEnd), await plSum(orgId, `${y}-01-01`, today)];
-  const b2 = await balSum(orgId, prev2End), b1 = await balSum(orgId, prevEnd), b0 = await balSum(orgId, today);
+  const [plPrevTtx, plCur] = [await plSum(orgId, prevStart, prevEnd), await plSum(orgId, `${y}-01-01`, today)];
+  let b2 = await balSum(orgId, prev2End), b1 = await balSum(orgId, prevEnd);
+  const b0 = await balSum(orgId, today);
+  // Fjoråret: bruk innsendt årsregnskap fra Brønnøysund når det finnes (samme tall som Proff), ellers Tripletex
+  const orow = (await (await db()).query("SELECT orgnr, name FROM orgs WHERE id = $1", [orgId])).rows[0] ?? {};
+  let orgnr = String(orow.orgnr ?? "").replace(/\D/g, "");
+  // Mangler organisasjonsnummer: slå opp på navnet i Enhetsregisteret (bare ved ett eksakt treff)
+  if (!/^\d{9}$/.test(orgnr) && orow.name) {
+    const r = await fetch(`https://data.brreg.no/enhetsregisteret/api/enheter?navn=${encodeURIComponent(String(orow.name))}&size=20`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    const j = r?.ok ? await r.json().catch(() => null) : null;
+    const hits = ((j?._embedded?.enheter ?? []) as { organisasjonsnummer: string; navn: string }[]).filter((e) => e.navn.toLowerCase() === String(orow.name).toLowerCase());
+    if (hits.length === 1) orgnr = hits[0].organisasjonsnummer;
+  }
+  const br = await brregRegnskap(orgnr).catch(() => [] as BrregYear[]);
+  const fy = br.find((x) => x.year === y - 1), fy0 = br.find((x) => x.year === y - 2);
+  let plPrev = plPrevTtx; let srcPrev: "brreg" | "tripletex" = "tripletex"; let mismatch: KeyFigures["mismatch"] = null;
+  const fromBrreg = (x: BrregYear): BalSum => ({ eiendeler: x.eiendeler ?? 0, omlop: x.omlop ?? 0, kortsiktig: x.kortsiktig ?? 0, egenkapital: x.egenkapital ?? 0, gjeld: x.gjeld ?? 0 });
+  if (fy && fy.driftsresultat != null && fy.driftsinntekter != null) {
+    srcPrev = "brreg";
+    // Årsregnskapet viser ikke avskrivningene for små foretak; de hentes fra Tripletex (EBITDA = driftsresultat + avskrivninger)
+    const avskr = plPrevTtx.ebit - plPrevTtx.ebitda; // negativ
+    plPrev = { driftsinntekter: fy.driftsinntekter, salg: fy.salg ?? fy.driftsinntekter, ebit: fy.driftsresultat, ebitda: fy.driftsresultat - avskr, finansinntekt: fy.finansinntekt ?? 0, finanskostnad: fy.finanskostnad ?? 0, resultatForSkatt: fy.resultatForSkatt ?? fy.driftsresultat };
+    b1 = fromBrreg(fy);
+    if (fy0) b2 = fromBrreg(fy0);
+    if (Math.abs(plPrevTtx.driftsinntekter - fy.driftsinntekter) > Math.max(50_000, Math.abs(fy.driftsinntekter) * 0.05)) mismatch = { year: y - 1, tripletex: Math.round(plPrevTtx.driftsinntekter), brreg: Math.round(fy.driftsinntekter) };
+  }
   const avg = (a: number | undefined, b: number | undefined) => (a == null ? b ?? null : b == null ? a : (a + b) / 2);
   const pct = (a: number | null, b: number | null) => (a == null || b == null || !b ? null : Math.round((a / b) * 1000) / 10);
   const r1 = (v: number | null) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
@@ -97,7 +126,7 @@ export async function keyFigures(orgId: number, today: string): Promise<KeyFigur
       { key: String(y - 1), label: String(y - 1), from: prevStart, to: prevEnd, months: 12 },
       { key: `${y}-ytd`, label: `Hittil ${y}`, from: `${y}-01-01`, to: today, months },
     ],
-    values, ratings, pl: [plPrev, plCur], balance: [b1, b0].map((b) => b ?? { eiendeler: 0, omlop: 0, kortsiktig: 0, egenkapital: 0, gjeld: 0 }), balanceStart: [b2, b1],
+    values, ratings, sources: [srcPrev, "tripletex"], mismatch, pl: [plPrev, plCur], balance: [b1, b0].map((b) => b ?? { eiendeler: 0, omlop: 0, kortsiktig: 0, egenkapital: 0, gjeld: 0 }), balanceStart: [b2, b1],
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -108,7 +137,7 @@ export async function cachedKeyFigures(orgId: number, today: string, fresh = fal
   if (!fresh) {
     const r = (await p.query("SELECT data FROM docs WHERE org_id = $1 AND col = 'plkey' AND id = 'siste'", [orgId])).rows[0];
     const d = r?.data as KeyFigures | undefined;
-    if (d && d.balanceStart && d.periods?.[1]?.to === today && Date.now() - Date.parse(d.fetchedAt) < 6 * 3600_000) return d;
+    if (d && d.sources && d.periods?.[1]?.to === today && Date.now() - Date.parse(d.fetchedAt) < 6 * 3600_000) return d;
   }
   const d = await keyFigures(orgId, today);
   await p.query(
