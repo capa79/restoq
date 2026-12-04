@@ -584,7 +584,6 @@ function vDispo(){
   </div>`;
   h += integrationsStrip();
   h += calHtml();
-  h += supRankHtml(set, act, openO);
   // går tom først
   const crit = act.filter(r => r.status==='bestill' || r.status==='snart').sort((a,b) => (a.cover??999)-(b.cover??999)).slice(0,12);
   h += `<div class="grid g2"><div class="card flush"><div style="padding:14px 16px 6px"><h3>Går tom først</h3><div class="small muted">Beregnet beholdning inkl. åpne bestillinger</div></div>`;
@@ -592,6 +591,7 @@ function vDispo(){
   h += `</div><div class="card flush"><div style="padding:14px 16px 6px"><h3>Bruk først (svinnrisiko)</h3><div class="small muted">Eldste pakning går ut før lageret er brukt opp</div></div>`;
   h += wr.length ? `<table><thead><tr><th>Vare</th><th class="n">Har</th><th>Går ut</th></tr></thead><tbody>${wr.sort((a,b)=>a.daysToExp-b.daysToExp).map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub">Bruk i dagens rett/personalmat · bestill mindre neste gang</div></td><td class="n">${q(r.stockNow)} ${esc(r.unit)}</td><td><b>${fmtD(r.expiry)}</b> <span class="small muted">(${r.daysToExp} d)</span></td></tr>`).join('')}</tbody></table>` : `<div class="empty">Ingen varer med svinnrisiko. Datoene hentes fra «tidligste utløpsdato» i varetellingen.</div>`;
   h += `</div></div>`;
+  h += supRankHtml(set, act, openO);
   if (nT.length && C.cur) h += `<div class="note info">${nT.length} aktive varer mangler telling og står som «Tell». Tell dem neste gang, eller sett dem til «Ved behov» under Varer.</div>`;
   $('#view').innerHTML = h; bindSetupChecklist($('#view'));
   document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { const f = b.dataset.filter; UI.vStatus = f; UI.vSup=''; UI.vStore=''; UI.vSearch=''; go('varer'); });
@@ -772,7 +772,7 @@ function supRankHtml(set, act, openO){
   const byErr = [...st].filter(x => x.errors > 0).sort((a,b) => b.errRate - a.errRate || b.errors - a.errors).slice(0, N);
   // leverandører med varer som må bestilles nå – ikke la dette forsvinne sammen med de gamle kortene
   const urgent = st.map(x => ({x, n: act.filter(r => r.sup === x.code && r.status === 'bestill').length})).filter(u => u.n).sort((a,b) => b.n - a.n);
-  let h = `<div class="row between" style="margin-top:4px"><div><h3>Leverandører</h3><div class="small muted">Siste ${SUP_RANK_DAYS} dager · ${st.length} leverandører${hasVol ? ' · innkjøp ' + kr(totVol) + ' eks. mva' : ''}</div></div><button class="btn sm" data-go="leverandorer">Alle leverandører</button></div>`;
+  let h = `<div class="row between" style="margin-top:4px"><div><h3>Leverandøroversikt</h3><div class="small muted">Siste ${SUP_RANK_DAYS} dager · ${st.length} leverandører${hasVol ? ' · innkjøp ' + kr(totVol) + ' eks. mva' : ''}</div></div><button class="btn sm" data-go="leverandorer">Alle leverandører</button></div>`;
   if (urgent.length) h += `<div class="note warn small"><div><b>Må bestilles nå:</b> ${urgent.map(u => `<button class="btn sm" data-go="bestill" data-sup="${esc(u.x.code)}"><span translate="no">${esc(u.x.name)}</span> (${u.n})</button>`).join(' ')}</div></div>`;
   if (openO.length) h += `<div class="small muted">Åpne ordre: ${[...new Set(openO.map(o => o.sup))].map(c => { const os = openO.filter(o => o.sup === c); return `<span translate="no">${esc(set.suppliers[c]?.name?.replace(/ (AS|ASA)$/,'') || c)}</span> ${os.map(o => fmtD(o.deliveryDate)).join(', ')}`; }).join(' · ')}</div>`;
   h += `<div class="grid g3 rk-grid">`;
