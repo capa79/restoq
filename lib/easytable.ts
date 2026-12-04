@@ -50,12 +50,33 @@ async function call(sec: Secret, path: string, query: Record<string, string>) {
   throw new EasytableError(`Easytable svarte ${r.status}${why ? `: ${why}` : ""}.`, r.status);
 }
 
-type RawBooking = { date?: string; arrival?: string; persons?: number; status?: string; walkin?: boolean };
+type RawBooking = { date?: string; arrival?: string; persons?: number; status?: string | number; walkin?: boolean };
 const CANCELLED = /cancel|annul|avbest|afbest|slett|delet|no.?show|rejected|declined/i;
+/** Easytable: status 1 = aktiv, 2 = avbestilt, 3 = ikke møtt (no-show). Tekst godtas også. */
+const STATUS_TXT: Record<string, string> = { "1": "Aktiv", "2": "Avbestilt", "3": "Ikke møtt" };
+const isCancelled = (st: unknown) => { const v = String(st ?? "").trim(); return v === "2" || v === "3" || CANCELLED.test(v); };
+/** Dato fra Easytable til YYYY-MM-DD, uansett om den kommer som 2026-12-04, 2026/12/04, 2026-12-04T00:00:00 eller 04.12.2026 */
+export const etDate = (v: unknown) => {
+  const t = String(v ?? "").trim();
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(t);
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(t);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return "";
+};
+/** Bookinglisten i svaret (bookings / Bookings / data) */
+const etList = (j: unknown): Record<string, unknown>[] => {
+  if (Array.isArray(j)) return j as Record<string, unknown>[];
+  const o = (j ?? {}) as Record<string, unknown>;
+  for (const k of ["bookings", "Bookings", "data", "items"]) if (Array.isArray(o[k])) return o[k] as Record<string, unknown>[];
+  return [];
+};
+/** Gjør nøklene små (Easytable kan svare med «Date», «Persons» osv.) */
+const lc = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.charAt(0).toLowerCase() + k.slice(1), v]));
 
 /** Bookinger for perioden, summert per dag. Ingen personopplysninger tas vare på. */
 async function fetchDays(sec: Secret, from: string, to: string): Promise<EtDay[]> {
-  let j: { bookings?: RawBooking[] };
+  let j: unknown;
   // Dokumentasjonen krever YYYY/MM/DD; prøv ISO-format bare hvis det avvises som feil input
   const slash = (d: string) => d.replace(/-/g, "/");
   try {
@@ -66,9 +87,10 @@ async function fetchDays(sec: Secret, from: string, to: string): Promise<EtDay[]
   }
   const byDay = new Map<string, EtDay>();
   for (let d = from; d <= to; d = addDays(d, 1)) byDay.set(d, { d, bookings: 0, guests: 0, lunch: 0, dinner: 0, large: 0, largest: 0 });
-  for (const b of j.bookings ?? []) {
-    if (b.status && CANCELLED.test(b.status)) continue;
-    const d = String(b.date ?? "").slice(0, 10).replace(/\//g, "-");
+  for (const raw of etList(j)) {
+    const b = lc(raw) as RawBooking;
+    if (isCancelled(b.status)) continue;
+    const d = etDate(b.date);
     const day = byDay.get(d);
     if (!day) continue;
     const n = Math.max(0, Math.round(Number(b.persons) || 0));
@@ -97,6 +119,8 @@ const hhmm = (s: string) => { const m = /(\d{1,2})[:.](\d{2})/.exec(s); return m
 const plusMin = (t: string, min: number) => { if (!t) return ""; const [h, m] = t.split(":").map(Number); const x = h * 60 + m + min; return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
 const clean = (v: unknown, n = 300) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
+/** Formen på siste svar (uten personopplysninger), til feilsøking */
+export const lastShape = new Map<number, { keys: string[]; count: number; dateSample: string[]; statusSample: string[] }>();
 // Easytable tillater ett periodekall annethvert sekund: kort minnebuffer per kunde og dag
 const dayCache = new Map<string, { at: number; list: Promise<EtBooking[]> }>();
 const DAY_TTL = 90_000;
@@ -110,19 +134,21 @@ export async function easytableDay(orgId: number, date: string, fresh = false): 
   const list = (async () => {
     const x = await load(orgId);
     if (!x) throw new EasytableError("Easytable er ikke koblet til.");
-    const j = (await call(x.sec, "/v2/bookings/period", { fromDate: date.replace(/-/g, "/"), toDate: date.replace(/-/g, "/") })) as { bookings?: RawFull[] };
-    return (j.bookings ?? [])
-      .filter((b) => String(b.date ?? "").slice(0, 10).replace(/\//g, "-") === date)
+    const j = await call(x.sec, "/v2/bookings/period", { fromDate: date.replace(/-/g, "/"), toDate: date.replace(/-/g, "/") });
+    const raw = etList(j).map((r) => lc(r) as RawFull);
+    lastShape.set(orgId, { keys: Object.keys((j ?? {}) as object).slice(0, 10), count: raw.length, dateSample: raw.slice(0, 3).map((b) => String(b.date ?? "").slice(0, 25)), statusSample: [...new Set(raw.map((b) => String(b.status ?? "")))].slice(0, 6) });
+    return raw
+      .filter((b) => !b.date || etDate(b.date) === date)
       .map((b): EtBooking => {
         const time = hhmm(String(b.arrival ?? ""));
         const minutes = Math.max(0, Math.round(Number(b.duration) || 0));
         return {
           id: Number(b.bookingID) || 0, time, minutes, end: plusMin(time, minutes || 120),
           name: clean(b.name, 80), company: clean(b.companyName, 80), persons: Math.max(0, Math.round(Number(b.persons) || 0)),
-          tables: (b.tables ?? []).map((t) => clean(t?.tableName, 20)).filter(Boolean), room: clean(b.room, 40),
-          status: clean(b.status, 30), cancelled: !!(b.status && CANCELLED.test(b.status)), walkin: !!b.walkin, web: !!b.webBooking,
+          tables: (b.tables ?? []).map((t) => clean(t?.tableName ?? (t as Record<string, unknown> | null)?.TableName, 20)).filter(Boolean), room: clean(b.room, 40),
+          status: STATUS_TXT[String(b.status ?? "").trim()] ?? clean(b.status, 30), cancelled: isCancelled(b.status), walkin: !!b.walkin, web: !!b.webBooking,
           arrived: Number(b.arrived) > 0, note: clean(b.note), guestNote: clean(b.guestNote || b.customerNote),
-          tags: (b.tags ?? []).map((t) => clean(t?.text, 30)).filter(Boolean), event: clean(b.eventName, 60),
+          tags: (b.tags ?? []).map((t) => clean(t?.text ?? (t as Record<string, unknown> | null)?.Text, 30)).filter(Boolean), event: clean(b.eventName, 60),
         };
       })
       .sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
