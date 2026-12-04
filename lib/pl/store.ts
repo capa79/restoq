@@ -44,14 +44,16 @@ export async function plEnabled(orgId: number): Promise<boolean> {
 }
 
 /** Brukeren har tilgang til P/L-modulen: administrator hos kunden, og modulen er slått på for kunden. */
-export async function canUsePl(u: Pick<CurrentUser, "role" | "org_id">): Promise<boolean> {
-  return u.role === "owner" && !!u.org_id && (await plEnabled(u.org_id));
+export async function canUsePl(u: Pick<CurrentUser, "role" | "org_id" | "access">): Promise<boolean> {
+  return (u.role === "owner" || u.access === "pl") && !!u.org_id && (await plEnabled(u.org_id));
 }
 
 export async function plUser(req: Request, write = false): Promise<CurrentUser | NextResponse> {
   const u = await apiUser(req, write);
   if (u instanceof Response) return u;
   if (!(await canUsePl(u))) return json({ error: "Fant ikke siden." }, 404);
+  // Brukere med bare P/L-tilgang kan lese, ikke endre (apiUser stopper også alt annet enn GET)
+  if (write && u.role !== "owner") return json({ error: "Bare administrator kan endre resultatregnskapet." }, 403);
   return u;
 }
 

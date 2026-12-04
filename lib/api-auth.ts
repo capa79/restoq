@@ -18,6 +18,13 @@ export async function apiUser(req: Request, write = false): Promise<CurrentUser 
   if (!u) return json({ error: "Du er logget ut. Logg inn på nytt." }, 401);
   if (u.must_change_password) return json({ error: "Velg eget passord først." }, 403);
   if (!u.org_id) return json({ error: "Ingen kunde er valgt." }, 400);
+  if (u.access === "pl" && !plOnlyAllowed(req)) return json({ error: "Du har bare tilgang til resultatregnskapet (P/L)." }, 403);
   return u;
+}
+/** Brukere med bare P/L-tilgang kan lese P/L (og velge språk) – alt annet avvises her, uansett hvilket API som kalles. */
+function plOnlyAllowed(req: Request) {
+  const path = new URL(req.url).pathname;
+  if (path === "/api/lang" || path.startsWith("/api/i18n/")) return true;
+  return req.method === "GET" && (path === "/api/pl" || path.startsWith("/api/pl/"));
 }
 export const canManage = (u: CurrentUser) => u.role === "owner" || u.role === "admin";

@@ -267,7 +267,7 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
           <input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} />
           <label className="f" style={{ flex: 2, minWidth: 200 }}>E-post<input name="email" type="email" required /></label>
           <label className="f" style={{ flex: 1, minWidth: 140 }}>Navn<input name="name" /></label>
-          <label className="f" style={{ minWidth: 130 }}>Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt</option><option value="owner">Administrator</option></select></label>
+          <label className="f" style={{ minWidth: 130 }}>Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt</option><option value="owner">Administrator</option><option value="pl">Ansatt – P/L</option></select></label>
           <button className="btn dark">Legg til bruker</button>
         </form>
         <UserList users={users} orgs={orgs} back={back} meId={meId} />
@@ -281,11 +281,11 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
   );
 }
 
-type URow = { id: number; email: string; name: string; role: string; is_root: boolean; is_developer: boolean; must_change_password: boolean; google: boolean; org_id: number | null; org: string | null; created_at: Date; last_login_at: Date | null; sessions: number };
+type URow = { id: number; email: string; name: string; role: string; access: string; is_root: boolean; is_developer: boolean; must_change_password: boolean; google: boolean; org_id: number | null; org: string | null; created_at: Date; last_login_at: Date | null; sessions: number };
 async function userRows(where: string, args: unknown[]): Promise<URow[]> {
   const p = await db();
   return (await p.query(
-    `SELECT u.id, u.email, u.name, u.role, u.is_root, u.is_developer, u.must_change_password, (u.google_sub IS NOT NULL) AS google, u.org_id, o.name AS org, u.created_at, u.last_login_at,
+    `SELECT u.id, u.email, u.name, u.role, u.access, u.is_root, u.is_developer, u.must_change_password, (u.google_sub IS NOT NULL) AS google, u.org_id, o.name AS org, u.created_at, u.last_login_at,
             (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND s.expires_at > now()) AS sessions
        FROM users u LEFT JOIN orgs o ON o.id = u.org_id
       ${where ? "WHERE " + where : ""} ORDER BY o.name NULLS FIRST, CASE u.role WHEN 'admin' THEN 0 WHEN 'owner' THEN 1 ELSE 2 END, u.name, u.email LIMIT 500`,
@@ -307,7 +307,7 @@ function UserList({ users, orgs, back, meId }: { users: URow[]; orgs: { id: numb
               <span className="uname"><b>{u.name || u.email}</b>{u.name ? <span className="small muted"> · {u.email}</span> : null}</span>
               <span className="row" style={{ gap: 6 }}>
                 <span className={`tag ${u.role === "admin" ? "k-feil" : u.role === "owner" ? "s-planlagt" : ""}`}>{u.is_root ? "Hovedadmin" : ROLE[u.role]}</span>
-                {u.is_developer && u.role !== "admin" ? <span className="tag k-forslag">Utvikler</span> : null}
+                {u.is_developer && u.role !== "admin" ? <span className="tag k-forslag">Utvikler</span> : null}{u.role === "staff" && u.access === "pl" ? <span className="tag">Bare P/L</span> : null}
                 {u.must_change_password ? <span className="tag s-ny">Venter på nytt passord</span> : null}
                 {u.google ? <span className="tag">Google</span> : null}
               </span>
@@ -321,7 +321,7 @@ function UserList({ users, orgs, back, meId }: { users: URow[]; orgs: { id: numb
                 {u.role === "admin" ? <div className="small muted" style={{ alignSelf: "end" }}>Administrator i Restoq</div> : (
                   <>
                     <label className="f">Kunde<select name="org" defaultValue={u.org_id ?? ""}><option value="">Ingen (bare utviklersiden)</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
-                    <label className="f">Rolle hos kunden<select name="role" defaultValue={u.role}><option value="staff">Ansatt</option><option value="owner">Administrator (kan endre brukere og alt annet)</option></select></label>
+                    <label className="f">Rolle hos kunden<select name="role" defaultValue={u.role === "staff" && u.access === "pl" ? "pl" : u.role}><option value="pl">Ansatt – P/L (bare lesetilgang til resultatregnskapet)</option><option value="staff">Ansatt</option><option value="owner">Administrator (kan endre brukere og alt annet)</option></select></label>
                   </>
                 )}
                 <div className="row" style={{ alignItems: "end" }}><button className="btn dark sm">Lagre</button></div>
@@ -386,7 +386,7 @@ async function Users({ sp, meId }: { sp: SP; meId: number }) {
           <form action={addUserAction} className="fbform" style={{ gridTemplateColumns: "1fr 1fr" }}>
             <input type="hidden" name="back" value={back} />
             <label className="f">Kunde<select name="org" required>{orgs.rows.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
-            <label className="f">Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt</option><option value="owner">Administrator</option></select></label>
+            <label className="f">Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt</option><option value="owner">Administrator</option><option value="pl">Ansatt – P/L</option></select></label>
             <label className="f">E-post<input name="email" type="email" required /></label>
             <label className="f">Navn<input name="name" /></label>
             <div className="row"><button className="btn dark sm">Legg til</button></div>
