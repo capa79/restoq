@@ -542,16 +542,7 @@ function vOversikt(){
   </div>`;
   h += integrationsStrip();
   h += calHtml();
-  // leverandørkort
-  h += `<div class="grid g3">` + realSupCodes(set).map(code => {
-    const s = set.suppliers[code]; const lines = act.filter(r => r.sup === code && r.sugg > 0);
-    const tot = lines.reduce((a,r) => a + r.suggNok, 0); const urgent = lines.filter(r => r.status==='bestill').length;
-    const nd = nextDelivery(code, today); const op = openO.filter(o => o.sup === code);
-    return `<div class="card supcard"><div class="row between"><h3 translate="no">${esc(s.name.replace(/ (AS|ASA)$/,''))}</h3><span class="pill p-behov" translate="no">${esc(code)}</span></div>
-      <dl class="kv"><dt>Leverer</dt><dd>${esc(s.days)}</dd><dt>Neste mulige</dt><dd>${fmtDL(nd)}</dd><dt>Forslag nå</dt><dd>${lines.length} varer · ${kr(tot)}</dd>${op.length?`<dt>Åpne ordre</dt><dd>${op.length} (levering ${op.map(o=>fmtD(o.deliveryDate)).join(', ')})</dd>`:''}</dl>
-      ${urgent?`<div class="small" style="color:var(--red);font-weight:600">${urgent} vare${urgent>1?'r':''} må bestilles nå</div>`:''}
-      <button class="btn ${urgent?'primary':''}" data-go="bestill" data-sup="${code}">Åpne bestilling <span translate="no">${esc(code)}</span></button></div>`;
-  }).join('') + `</div>`;
+  h += supRankHtml(set, act, openO);
   // går tom først
   const crit = act.filter(r => r.status==='bestill' || r.status==='snart').sort((a,b) => (a.cover??999)-(b.cover??999)).slice(0,12);
   h += `<div class="grid g2"><div class="card flush"><div style="padding:14px 16px 6px"><h3>Går tom først</h3><div class="small muted">Beregnet beholdning inkl. åpne bestillinger</div></div>`;
@@ -563,6 +554,58 @@ function vOversikt(){
   $('#view').innerHTML = h; bindSetupChecklist($('#view'));
   document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { const f = b.dataset.filter; UI.vStatus = f; UI.vSup=''; UI.vStore=''; UI.vSearch=''; go('varer'); });
   bindItemRows(); bindCal();
+}
+/* Leverandør-topplister på Oversikt: hvem som betyr mest, og hvem som koster mest i gebyrer, frister og feil. */
+const SUP_RANK_DAYS = 90;
+const SUP_FEE_RE = /frakt|pant|gebyr|transport|leveringskost|sm[åa]ordre|tillegg|drivstoff|milj[øo]avgift/i;
+function supStats(set){
+  const from = addDays(C.today, -SUP_RANK_DAYS);
+  const price = Object.fromEntries(C.items.map(r => [r.id, r.price || 0]));
+  const recvBuy = o => o.lines.reduce((a,l) => a + (l.recv != null ? l.recv : l.qty) * (l.price ?? price[l.id] ?? 0), 0);
+  return realSupCodes(set).map(code => {
+    const invs = S.invoices.filter(i => i.supplier === code && i.status !== 'avvist' && (i.invoiceDate || '') >= from);
+    const rcv = S.orders.filter(o => o.sup === code && o.status === 'mottatt' && (o.deliveryDate || '') >= from);
+    const invSum = invs.reduce((t,i) => t + (i.amountExVat ?? i.amount ?? 0), 0);
+    const volume = invs.length ? invSum : rcv.reduce((t,o) => t + recvBuy(o), 0);
+    let fees = 0; invs.forEach(i => (i.lines || []).forEach(l => { if (SUP_FEE_RE.test(l.description || '')) fees += chargeAmount(l) || 0; }));
+    const terms = invs.filter(i => i.invoiceDate && i.dueDate).map(i => daysBetween(i.invoiceDate, i.dueDate)).filter(d => d >= 0 && d < 180);
+    const payDays = terms.length ? Math.round(terms.reduce((a,b) => a + b, 0) / terms.length) : null;
+    const shortRcv = rcv.filter(o => o.lines.some(l => l.recv != null && Math.abs(l.recv - l.qty) > 1e-6)).length;
+    const invDev = invs.filter(i => i.status === 'avvik' || (i.match && (i.match.issues || []).length)).length;
+    const deliveries = Math.max(rcv.length, invs.length);
+    const errors = shortRcv + invDev;
+    return {code, name: set.suppliers[code].name.replace(/ (AS|ASA)$/,''), volume, items: C.items.filter(r => r.sup === code && r.active).length,
+      fees, payDays, nTerms: terms.length, errors, deliveries, errRate: deliveries ? errors / deliveries : 0};
+  });
+}
+function supRankHtml(set, act, openO){
+  const st = supStats(set); if (!st.length) return '';
+  const N = st.length > 6 ? 5 : 3;
+  const pct = (a,b) => b > 0 ? ` · ${nf1.format(a / b * 100)} %` : '';
+  const row = (x, val, sub) => `<li><button class="rk-row" data-go="leverandorer"><span class="rk-name" translate="no">${esc(x.name)}</span><span class="rk-val">${val}</span>${sub ? `<span class="rk-sub">${sub}</span>` : ''}</button></li>`;
+  const card = (title, hint, list, fmt, empty, tone) => `<div class="card rk ${tone || ''}"><div><h3>${title}</h3><div class="small muted">${hint}</div></div>${list.length ? `<ol class="rk-list">${list.map(x => fmt(x)).join('')}</ol>` : `<div class="small muted">${empty}</div>`}</div>`;
+  const hasVol = st.some(x => x.volume > 0);
+  const byVol = [...st].filter(x => x.volume > 0).sort((a,b) => b.volume - a.volume);
+  const totVol = byVol.reduce((t,x) => t + x.volume, 0);
+  const vol = x => row(x, kr(x.volume), `${x.items} varer${pct(x.volume, totVol)}`);
+  const lowVol = [...st].sort((a,b) => a.volume - b.volume).slice(0, N);
+  const byItems = [...st].filter(x => x.items).sort((a,b) => b.items - a.items).slice(0, N);
+  const byFees = [...st].filter(x => x.fees > 0).sort((a,b) => b.fees - a.fees).slice(0, N);
+  const byTerms = [...st].filter(x => x.payDays != null).sort((a,b) => a.payDays - b.payDays).slice(0, N);
+  const byErr = [...st].filter(x => x.errors > 0).sort((a,b) => b.errRate - a.errRate || b.errors - a.errors).slice(0, N);
+  // leverandører med varer som må bestilles nå – ikke la dette forsvinne sammen med de gamle kortene
+  const urgent = st.map(x => ({x, n: act.filter(r => r.sup === x.code && r.status === 'bestill').length})).filter(u => u.n).sort((a,b) => b.n - a.n);
+  let h = `<div class="row between" style="margin-top:4px"><div><h3>Leverandører</h3><div class="small muted">Siste ${SUP_RANK_DAYS} dager · ${st.length} leverandører${hasVol ? ' · innkjøp ' + kr(totVol) + ' eks. mva' : ''}</div></div><button class="btn sm" data-go="leverandorer">Alle leverandører</button></div>`;
+  if (urgent.length) h += `<div class="note warn small"><div><b>Må bestilles nå:</b> ${urgent.map(u => `<button class="btn sm" data-go="bestill" data-sup="${esc(u.x.code)}"><span translate="no">${esc(u.x.name)}</span> (${u.n})</button>`).join(' ')}</div></div>`;
+  if (openO.length) h += `<div class="small muted">Åpne ordre: ${[...new Set(openO.map(o => o.sup))].map(c => { const os = openO.filter(o => o.sup === c); return `<span translate="no">${esc(set.suppliers[c]?.name?.replace(/ (AS|ASA)$/,'') || c)}</span> ${os.map(o => fmtD(o.deliveryDate)).join(', ')}`; }).join(' · ')}</div>`;
+  h += `<div class="grid g3 rk-grid">`;
+  h += card('Høyest volum', 'Innkjøp eks. mva', byVol.slice(0, N), vol, 'Ingen fakturaer eller varemottak i perioden.');
+  h += card('Lavest volum', 'Kandidater til å samle hos andre', hasVol ? lowVol : [], x => row(x, kr(x.volume), `${x.items} varer`), 'Ingen fakturaer eller varemottak i perioden.');
+  h += card('Flest artikler', 'Aktive varer i sortimentet', byItems, x => row(x, `${x.items} varer`, x.volume ? kr(x.volume) : ''), 'Ingen aktive varer.');
+  h += card('Mest gebyrer', 'Frakt, småordre, pant og tillegg på fakturaene', byFees, x => row(x, kr(x.fees), x.volume ? `${nf1.format(x.fees / x.volume * 100)} % av innkjøpet` : ''), 'Ingen gebyrlinjer på fakturaene i perioden.', byFees.length ? 'amber' : '');
+  h += card('Dårligste fakturabetingelser', 'Kortest snittid fra fakturadato til forfall', byTerms, x => row(x, `${x.payDays} dager`, `${x.nTerms} fakturaer`), 'Ingen fakturaer med forfallsdato i perioden.', byTerms.some(x => x.payDays < 14) ? 'amber' : '');
+  h += card('Feilleveranser', 'Avvik i varemottak eller på faktura', byErr, x => row(x, `${x.errors} av ${x.deliveries}`, `${nf0.format(x.errRate * 100)} % av leveransene`), 'Ingen avvik registrert i perioden. 👍', byErr.length ? 'red' : '');
+  return h + `</div>`;
 }
 const greet = () => { const h = new Date().getHours(); return h < 10 ? 'morgen' : h < 17 ? 'dag' : 'kveld'; };
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
