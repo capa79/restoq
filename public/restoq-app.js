@@ -597,6 +597,46 @@ function vDispo(){
   document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { const f = b.dataset.filter; UI.vStatus = f; UI.vSup=''; UI.vStore=''; UI.vSearch=''; go('varer'); });
   bindItemRows(); bindCal();
 }
+/** Månedstall fra alle innleste resultatregnskap: «ÅÅÅÅ-MM» → nøkkeltall. Varekostnaden korrigeres for varelager der det finnes. */
+function plMonths(items){
+  const out = {};
+  // Eldste først, så det nyeste regnskapet vinner når samme måned finnes flere steder
+  for (const it of [...items].reverse()){
+    const rep = it.report; if (!rep) continue;
+    const find = (f) => rep.rows.find(f);
+    const row = { salg: find(r => r.key === 'salg' && r.kind === 'subtotal'), vk: find(r => r.key === 'varekost' && r.kind === 'subtotal'), vkk: find(r => r.kind === 'subtotal' && /korrigert for varelager/i.test(r.label)), lonn: find(r => r.key === 'lonn' && r.kind === 'subtotal'), brutto: find(r => r.key === 'bruttofortjeneste' && r.kind === 'result'), ebitda: find(r => r.key === 'ebitda' && r.kind === 'result'), res: find(r => r.key === 'resultat_for_skatt' && r.kind === 'final') };
+    rep.cols.forEach((c, i) => {
+      if (c.kind !== 'actual' || !/^\d{4}-\d{2}$/.test(c.key)) return;
+      const val = k => row[k] ? row[k].values[i] : null;
+      const vk = val('vk'), vkk = val('vkk'); const adj = vkk != null && vk != null ? vk - vkk : 0;
+      if (val('salg') == null) return;
+      out[c.key] = { salg: val('salg'), varekost: vkk ?? vk, korrigert: vkk != null, lonn: val('lonn'), brutto: val('brutto') != null ? val('brutto') + adj : null, ebitda: val('ebitda') != null ? val('ebitda') + adj : null, res: val('res') != null ? val('res') + adj : null, source: it.name };
+    });
+  }
+  return out;
+}
+function plHomeHtml(items, today){
+  const M = plMonths(items); const keys = Object.keys(M).sort();
+  if (!keys.length) return '<div class="muted small">Ingen resultatregnskap med månedstall er lest inn ennå.</div>';
+  const cur = today.slice(0, 7); const m = M[cur] ? cur : keys[keys.length - 1];
+  const prevYear = k => (+k.slice(0, 4) - 1) + k.slice(4);
+  const sumKeys = ks => { const t = {salg: 0, varekost: 0, lonn: 0, brutto: 0, ebitda: 0, res: 0}; const has = {}; for (const k of ks){ const x = M[k]; if (!x) return null; for (const f in t) if (x[f] != null){ t[f] += x[f]; has[f] = 1; } } for (const f in t) if (!has[f]) t[f] = null; return t; };
+  const ytdKeys = []; for (let i = 1; i <= +m.slice(5); i++) ytdKeys.push(m.slice(0, 5) + String(i).padStart(2, '0'));
+  const A = M[m], B = M[prevYear(m)] || null;
+  const Y = sumKeys(ytdKeys), YB = sumKeys(ytdKeys.map(prevYear));
+  const monthLbl = k => new Intl.DateTimeFormat(CLOCK_LOC[UI_LANG()] || 'nb-NO', {month: 'long', year: 'numeric'}).format(pd(k + '-01'));
+  const pc = (a, s) => a == null || !(s > 0) ? null : a / s * 100;
+  const fmtK = v => v == null ? '<span class="muted">–</span>' : kr(v);
+  const fmtP = v => v == null ? '' : `<div class="small muted">${(Math.round(v * 10) / 10).toLocaleString('nb-NO')} %</div>`;
+  const chg = (a, b, cost) => { if (a == null || b == null || !b) return '<span class="muted">–</span>'; const d = (a - b) / Math.abs(b) * 100; const good = cost ? d <= 0 : d >= 0; return `<span class="${good ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${Math.round(d)} %</span>`; };
+  const rows = [['Salgsinntekter', 'salg', false, false], ['Varekostnad', 'varekost', true, true], ['Bruttofortjeneste', 'brutto', false, true], ['Lønnskostnader', 'lonn', true, true], ['EBITDA', 'ebitda', false, true], ['Resultat før skatt', 'res', false, true]];
+  const cell = (x, f, pct) => x ? `${fmtK(x[f])}${pct ? fmtP(pc(x[f], x.salg)) : ''}` : '<span class="muted">–</span>';
+  const korr = A.korrigert || (B && B.korrigert);
+  return `<div class="bk-wrap"><table class="pl-home"><thead><tr><th></th><th class="n notranslate">${esc(cap(monthLbl(m)))}</th><th class="n notranslate">${esc(cap(monthLbl(prevYear(m))))}</th><th class="n">Endring</th><th class="n">Hittil i år</th><th class="n">Hittil i fjor</th><th class="n">Endring</th></tr></thead><tbody>
+    ${rows.map(([lbl, f, cost, pct]) => `<tr><td>${lbl}</td><td class="n"><b>${cell(A, f, pct)}</b></td><td class="n">${cell(B, f, pct)}</td><td class="n">${chg(A[f], B && B[f], cost)}</td><td class="n"><b>${cell(Y, f, pct)}</b></td><td class="n">${cell(YB, f, pct)}</td><td class="n">${chg(Y && Y[f], YB && YB[f], cost)}</td></tr>`).join('')}
+  </tbody></table></div>
+  <div class="small muted">${m !== cur ? `<span>Siste måned med regnskapstall</span> <span class="notranslate">(${esc(monthLbl(m))})</span><span>.</span> ` : ''}${korr ? '<span>Varekostnaden er korrigert for endring i varelageret, og bruttofortjeneste, EBITDA og resultat er justert tilsvarende.</span> ' : ''}${!B || !YB ? '<span>Les inn fjorårets regnskap i P/L for å sammenligne med i fjor.</span>' : ''}</div>`;
+}
 /* ================= OVERSIKT (hovedsiden) =================
  * Samler det viktigste fra modulene brukeren har tilgang til: Dispo (lager og innkjøp), Staff, Booking og P/L.
  * Har brukeren ikke tilgang til en modul, vises ingenting fra den. */
@@ -675,20 +715,20 @@ function vHome(){
     cards.push(`<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Booking</h3><button class="btn sm" data-go="booking">Åpne Booking</button></div>${body}</div>`);
   }
 
-  // P/L: resultatregnskap
+  // P/L: siste måned mot samme måned i fjor, og hittil i år mot samme periode i fjor
   if (plOn){
     if (!PL_HOME) loadPlHome();
-    const items = (PL_HOME && PL_HOME.items) || [];
-    const last = items[0];
-    const name = last && (last.name || last.title || (last.statement && last.statement.name) || '');
-    cards.push(`<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>P/L</h3><button class="btn sm" data-go="pl">Åpne P/L</button></div>
-      <div class="small">${PL_HOME && PL_HOME.err ? `<span class="muted">${esc(PL_HOME.err)}</span>` : !PL_HOME || PL_HOME.loading ? '<span class="muted">Henter …</span>' : items.length ? `<span>${items.length} resultatregnskap lest inn</span>${name ? ` <span class="muted">· sist:</span> <b class="notranslate">${esc(name)}</b>` : ''}` : '<span class="muted">Ingen resultatregnskap lest inn ennå.</span>'}</div></div>`);
+    let body;
+    if (PL_HOME && PL_HOME.err) body = `<div class="muted small">${esc(PL_HOME.err)}</div>`;
+    else if (!PL_HOME || PL_HOME.loading) body = '<div class="muted small">Henter …</div>';
+    else body = plHomeHtml(PL_HOME.items || [], today);
+    cards.push(`<div class="card grid home-card home-wide" style="gap:12px"><div class="row between"><h3>P/L</h3><button class="btn sm" data-go="pl">Åpne P/L</button></div>${body}</div>`);
   }
 
+  // Kalenderen øverst: bestillingsfrister, leveranser, omsetning og (med Staff-tilgang) timer og effektivitet
+  if (dispoOn) h += calHtml();
   if (!cards.length) h += '<div class="card"><div class="empty">Du har ikke tilgang til noen moduler ennå. Ta kontakt med administratoren.</div></div>';
   h += `<div class="grid home-grid">${cards.join('')}</div>`;
-  // Kalenderen samler bestillingsfrister, leveranser, omsetning og (med Staff-tilgang) timer og effektivitet
-  if (dispoOn) h += calHtml();
   $('#view').innerHTML = h;
   if (dispoOn) bindCal();
 }
