@@ -20,7 +20,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ ar: string }> }
   const sp = new URL(req.url).searchParams;
   const k = sp.get("k") === "1" ? 1 : 1000;
   const opt = { forutsetninger: sp.get("forutsetninger") !== "0" && !!(b.assumptions?.length || b.comment), skriv: sp.get("skriv") === "1" };
-  const { rows, lastYearMonths } = budgetRows(b.lines, await monthlyActuals(u.org_id!), year);
+  const { rows, lastYearMonths, changeMonths } = budgetRows(b.lines, await monthlyActuals(u.org_id!), year);
   const brand = await getBrand(u.org_id!);
   const HEAD = hex(brand.head, "#141A18"), ACC = hex(brand.accent, "#D2372B");
   const logo = typeof brand.logo === "string" && (brand.logo.startsWith("/") || brand.logo.startsWith("data:image/")) ? brand.logo : null;
@@ -29,11 +29,13 @@ export async function GET(req: Request, ctx: { params: Promise<{ ar: string }> }
   const fp = (v: number | null) => (v == null ? "" : `${v < 0 ? "−" : ""}${nf1.format(Math.abs(v))} %`);
   const unit = k === 1000 ? "Beløp i 1 000 kr" : "Beløp i kr";
   const lyLbl = `${year - 1}${lastYearMonths && lastYearMonths < 12 ? ` (${lastYearMonths} mnd)` : ""}`;
-  const head = `<tr><th class="l">${unit}</th>${MONTHS_SHORT.map((m) => `<th>${m}</th>`).join("")}<th class="ytd">Sum ${year}</th><th>${esc(lyLbl)}<br>faktisk</th></tr>`;
+  const chgLbl = changeMonths.length && changeMonths.length < 12 ? `${MONTHS_SHORT[changeMonths[0]]}–${MONTHS_SHORT[changeMonths[changeMonths.length - 1]]}` : `${year} mot ${year - 1}`;
+  const fc = (r: BudgetRow) => { if (r.change == null) return ""; const v = r.change; const good = r.cost ? v < 0 : v > 0; return `<span class="${Math.abs(v) < 0.05 ? "" : good ? "up" : "down"}">${v > 0 ? "+" : v < 0 ? "−" : ""}${nf1.format(Math.abs(v))} ${r.kind === "pct" ? "pp" : "%"}</span>`; };
+  const head = `<tr><th class="l">${unit}</th>${MONTHS_SHORT.map((m) => `<th>${m}</th>`).join("")}<th class="ytd">Sum ${year}</th><th>${esc(lyLbl)}<br>faktisk</th><th>Endring<br>${esc(chgLbl)}</th></tr>`;
   const row = (r: BudgetRow) => {
-    if (r.kind === "section") return `<tr class="sec"><td colspan="15">${esc(r.label)}</td></tr>`;
+    if (r.kind === "section") return `<tr class="sec"><td colspan="16">${esc(r.label)}</td></tr>`;
     const f = r.kind === "pct" ? fp : fa;
-    return `<tr class="${r.kind}"><td class="l">${esc(r.label)}</td>${r.values.map((v) => `<td>${f(v)}</td>`).join("")}<td class="ytd">${f(r.total)}</td><td class="ly">${f(r.lastYear)}</td></tr>`;
+    return `<tr class="${r.kind}"><td class="l">${esc(r.label)}</td>${r.values.map((v) => `<td>${f(v)}</td>`).join("")}<td class="ytd">${f(r.total)}</td><td class="ly">${f(r.lastYear)}</td><td class="chg">${fc(r)}</td></tr>`;
   };
   const q = (o: Record<string, string>) => "?" + new URLSearchParams({ k: String(k), forutsetninger: opt.forutsetninger ? "1" : "0", ...o }).toString();
   const assumptions = opt.forutsetninger ? `<section class="ass"><h3>Forutsetninger</h3>${b.comment ? `<p>${esc(b.comment)}</p>` : ""}<ul>${(b.assumptions ?? []).map((a) => `<li>${esc(a)}</li>`).join("")}</ul>${b.source === "ai" ? `<div class="note">Forslaget er laget av Claude ut fra regnskapet og kan inneholde feil.</div>` : ""}</section>` : "";
@@ -61,6 +63,7 @@ tr.sub td{font-weight:700;background:#f3f3f1}tr.tot td{font-weight:800;backgroun
 tr.res td,tr.fin td{font-weight:800;background:var(--head);color:var(--hi)}tr.res td.ytd,tr.fin td.ytd{background:color-mix(in srgb,var(--acc) 60%,var(--head));color:#fff}
 tr.fin td{border-top:2px solid var(--acc);font-size:1.05em}
 tr.pct td{font-size:.85em;color:#666;font-style:italic;border-bottom-style:dotted}tr.pct td.l{padding-left:16px}
+.up{color:#1a7f45;font-weight:700}.down{color:#c0392b;font-weight:700}tr.res .up,tr.fin .up{color:#8fe3b0}tr.res .down,tr.fin .down{color:#ffb4ab}
 .ass{margin-top:18px;font-size:10pt;break-inside:avoid}.ass h3{font-size:12pt;margin:0 0 6px;color:var(--head);border-bottom:2px solid var(--acc);padding-bottom:3px}.ass .note{color:#777;font-size:9pt;font-style:italic}
 .foot{margin-top:14px;font-size:8.5pt;color:#777}
 @page{size:A4 landscape;margin:9mm}
@@ -71,7 +74,7 @@ tr.pct td{font-size:.85em;color:#666;font-style:italic;border-bottom-style:dotte
 <div class="band"><div><h1>Budsjett ${year}</h1></div>${logo ? `<img src="${esc(logo)}" alt="">` : ""}<div class="sub">${esc(company)} · ${unit} · Prosent av salgsinntektene · Negative tall i parentes · ${b.source === "ai" ? "Forslag fra Claude, justert av administrator" : "Lagt inn av administrator"} · Sist endret ${esc(String(b.updatedAt).slice(0, 10))}</div></div>
 <table><thead>${head}</thead><tbody>${rows.map(row).join("")}</tbody></table>
 ${assumptions}
-<div class="foot">Laget i Restoq ${new Date().toLocaleDateString("nb-NO")} av ${esc(u.name || u.email)}. ${esc(lyLbl)} faktisk er hentet fra regnskapet som er lest inn i P/L.</div>
+<div class="foot">Laget i Restoq ${new Date().toLocaleDateString("nb-NO")} av ${esc(u.name || u.email)}. ${esc(lyLbl)} faktisk er hentet fra regnskapet som er lest inn i P/L. Endringen sammenligner budsjettet med de samme månedene som har faktiske tall i fjor (${esc(chgLbl)}); prosentlinjene viser endring i prosentpoeng (pp).</div>
 </div>
 ${opt.skriv ? `<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),400))</script>` : ""}
 </body></html>`;
