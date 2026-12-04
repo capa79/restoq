@@ -637,9 +637,25 @@ function plHomeHtml(items, today){
   </tbody></table></div>
   <div class="small muted">${m !== cur ? `<span>Siste måned med regnskapstall</span> <span class="notranslate">(${esc(monthLbl(m))})</span><span>.</span> ` : ''}${korr ? '<span>Varekostnaden er korrigert for endring i varelageret, og bruttofortjeneste, EBITDA og resultat er justert tilsvarende.</span> ' : ''}${!B || !YB ? '<span>Les inn fjorårets regnskap i P/L for å sammenligne med i fjor.</span>' : ''}</div>`;
 }
+/** Halvsirkel-måler for en indikator: fem felt fra rødt (ikke tilfredsstillende) til grønt (meget god),
+ *  nål for i år og en liten markør for i fjor. Hvert felt er like bredt; plasseringen innenfor feltet er lineær. */
+function kfGauge(v, prev, steps, prevLabel){
+  const lo = steps[0] - (steps[1] - steps[0]) * 2, hi = steps[3] + (steps[3] - steps[2]) * 2;
+  const edges = [lo, ...steps, hi];
+  const pos = x => { if (x == null || !Number.isFinite(x)) return null; if (x <= lo) return 0; if (x >= hi) return 1; for (let i = 0; i < 5; i++) if (x <= edges[i + 1]) return (i + (x - edges[i]) / (edges[i + 1] - edges[i])) / 5; return 1; };
+  const cx = 70, cy = 66, R = 56, w = 12;
+  const pt = (t, r) => { const a = Math.PI * (1 - t); return [cx + r * Math.cos(a), cy - r * Math.sin(a)]; };
+  const arc = (t0, t1) => { const [x0, y0] = pt(t0, R), [x1, y1] = pt(t1, R); return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${R} ${R} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+  const cols = ['var(--red)', 'color-mix(in srgb,var(--red) 55%,var(--amber))', 'var(--amber)', 'color-mix(in srgb,var(--green) 60%,var(--amber))', 'var(--green)'];
+  const segs = cols.map((c, i) => `<path d="${arc(i / 5 + 0.006, (i + 1) / 5 - 0.006)}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="butt"/>`).join('');
+  const p = pos(v), q = pos(prev);
+  const needle = p == null ? '' : (() => { const [x, y] = pt(p, R - 18); return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="5" fill="var(--ink)"/>`; })();
+  const tick = q == null ? '' : (() => { const [x0, y0] = pt(q, R + w / 2 + 1), [x1, y1] = pt(q, R + w / 2 + 8); return `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="var(--muted)" stroke-width="3" stroke-linecap="round"><title>${esc(prevLabel)}</title></line>`; })();
+  return `<svg class="kf-gauge" viewBox="-8 -10 156 82" role="img" aria-label="Måler: nål = i år, strek utenfor = ${esc(prevLabel)}">${segs}${tick}${needle}</svg>`;
+}
 /* Nøkkeltall som på Proff: indikatorer (likviditet, lønnsomhet, soliditet) og tabell – fra Tripletex via P/L-modulen */
 let KF_HOME = null;
-async function loadKfHome(fresh){ KF_HOME = {...(KF_HOME || {}), loading: true}; try { KF_HOME = {data: await api('GET', '/api/pl/nokkeltall' + (fresh ? '?ny=1' : ''))}; } catch(e){ KF_HOME = {err: e.message || 'Kunne ikke hente nøkkeltallene.'}; } if (view === 'oversikt') render(); }
+async function loadKfHome(fresh){ KF_HOME = {...(KF_HOME || {}), loading: true}; try { KF_HOME = {data: await api('GET', '/api/pl/nokkeltall' + (fresh ? '?ny=1' : ''))}; } catch(e){ KF_HOME = {err: e.message || 'Kunne ikke hente nøkkeltallene.'}; } if (view === 'oversikt' || view === 'pl') render(); }
 function kfHomeHtml(){
   if (!KF_HOME) loadKfHome();
   if (!KF_HOME || KF_HOME.loading && !KF_HOME.data) return '<div class="muted small">Henter nøkkeltall fra Tripletex …</div>';
@@ -648,11 +664,56 @@ function kfHomeHtml(){
   const cls = r => ({'Meget god': 'kf-mg', 'God': 'kf-g', 'Tilfredsstillende': 'kf-t', 'Svak': 'kf-s', 'Ikke tilfredsstillende': 'kf-i'})[r] || '';
   const short = r => r === 'Tilfredsstillende' ? 'Tilfredsst.' : r === 'Ikke tilfredsstillende' ? 'Ikke tilfredsst.' : r;
   const fmtV = (v, unit) => v == null ? '–' : unit === '%' ? `${nf1.format(v)} %` : unit === 'x' ? nf1.format(v) : nf0.format(Math.round(v / 1000));
-  const ind = (title, key, vkey, unit) => { const r = D.ratings[key]; return `<div class="kf-ind"><div class="kf-title">${title}</div><div class="kf-badge ${cls(r[1])}">${r[1] ? short(r[1]) : '–'}</div><div class="kf-v">${fmtV(V[vkey][1], unit)}</div><div class="small muted"><span>${esc(P[0].label)}:</span> <span class="${cls(r[0])}-t">${r[0] ? short(r[0]) : '–'}</span> ${fmtV(V[vkey][0], unit)}</div></div>`; };
+  // Grenser for vurderingene (samme som på serveren): ikke tilfredsst. | svak | tilfredsst. | god | meget god
+  const STEPS = {likviditet: [0.5, 1, 1.5, 2], lonnsomhet: [1, 6, 10, 15], soliditet: [3, 10, 18, 40]};
+  const ind = (title, key, vkey, unit) => { const r = D.ratings[key]; return `<div class="kf-ind click" data-kf="${vkey}" tabindex="0" role="button" aria-label="${title}: vis detaljer"><div class="kf-txt"><div class="kf-title">${title}</div><div class="kf-badge ${cls(r[1])}">${r[1] ? short(r[1]) : '–'}</div><div class="kf-v">${fmtV(V[vkey][1], unit)}</div><div class="small muted"><span>${esc(P[0].label)}:</span> <span class="${cls(r[0])}-t">${r[0] ? short(r[0]) : '–'}</span> ${fmtV(V[vkey][0], unit)}</div></div>${kfGauge(V[vkey][1], V[vkey][0], STEPS[key], P[0].label)}</div>`; };
   const rows = [['Totalrentabilitet i % (Lønnsomhet)', 'totalrentabilitet', '%'], ['Resultat av driften i %', 'driftsmargin', '%'], ['Egenkapitalens rentabilitet før skatt i %', 'ekRentabilitet', '%'], ['Likviditetsgrad 1', 'likviditetsgrad1', 'x'], ['Egenkapital i % (Soliditet)', 'egenkapitalandel', '%'], ['Gjeldsgrad', 'gjeldsgrad', 'x'], ['Driftsinntekter (i 1000)', 'driftsinntekter', 'k'], ['EBITDA (i 1000)', 'ebitda', 'k'], ['Resultat før skatt (i 1000)', 'resultatForSkatt', 'k']];
   return `<div class="grid g3 kf-inds">${ind('Likviditet', 'likviditet', 'likviditetsgrad1', 'x')}${ind('Lønnsomhet', 'lonnsomhet', 'totalrentabilitet', '%')}${ind('Soliditet', 'soliditet', 'egenkapitalandel', '%')}</div>
-    <div class="bk-wrap"><table class="kf-tab"><thead><tr><th>Beløp i 1000</th>${P.map(p => `<th class="n">${esc(p.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(([l, k, u]) => `<tr><td>${l}</td>${V[k].map(v => `<td class="n">${fmtV(v, u)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <div class="small muted"><span>Regnet ut fra Tripletex:</span> <span>${esc(P[0].label)}</span> <span>er hele året,</span> <span>${esc(P[1].label)}</span> <span>er</span> ${fmtD(P[1].from)}–${fmtD(P[1].to)} <span>(ikke omregnet til helt år).</span> <span>Vurderingene følger vanlige tommelfingerregler: likviditetsgrad 1 over 2 er meget god og under 0,5 ikke tilfredsstillende; totalrentabilitet over 15 % er meget god og under 1 % ikke tilfredsstillende; egenkapitalandel over 40 % er meget god og under 3 % ikke tilfredsstillende.</span> <button class="btn sm" id="kfRef">Hent på nytt</button></div>`;
+    <div class="bk-wrap"><table class="kf-tab"><thead><tr><th>Beløp i 1000</th>${P.map(p => `<th class="n">${esc(p.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(([l, k, u]) => `<tr class="click" data-kf="${k}" tabindex="0"><td>${l} <span class="muted">›</span></td>${V[k].map(v => `<td class="n">${fmtV(v, u)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="small muted"><span>Regnet ut fra Tripletex:</span> <span>${esc(P[0].label)}</span> <span>er hele året,</span> <span>${esc(P[1].label)}</span> <span>er</span> ${fmtD(P[1].from)}–${fmtD(P[1].to)} <span>(ikke omregnet til helt år).</span> <span>Vurderingene følger vanlige tommelfingerregler: likviditetsgrad 1 over 2 er meget god og under 0,5 ikke tilfredsstillende; totalrentabilitet over 15 % er meget god og under 1 % ikke tilfredsstillende; egenkapitalandel over 40 % er meget god og under 3 % ikke tilfredsstillende.</span> <span>Trykk på et tall for å se hvordan det er regnet ut.</span> <button class="btn sm" id="kfRef">Hent på nytt</button></div>`;
+}
+/** Bor ned i et nøkkeltall: formel, tallene bak (fra Tripletex) for begge perioder, hva det betyr og vurderingsskala */
+const KF_DEF = {
+  likviditetsgrad1: {t: 'Likviditetsgrad 1', f: 'Omløpsmidler ÷ kortsiktig gjeld', why: 'Viser om bedriften kan betale regningene som forfaller det neste året med pengene og verdiene den har bundet i varelager, fordringer og bank. Under 1 betyr at kortsiktig gjeld er større enn omløpsmidlene.', steps: [0.5, 1, 1.5, 2], unit: 'x',
+    parts: (D, i) => [['Omløpsmidler (varelager, fordringer, bank)', D.balance[i].omlop], ['Kortsiktig gjeld', D.balance[i].kortsiktig]], go: 'balanse'},
+  totalrentabilitet: {t: 'Totalrentabilitet (lønnsomhet)', f: '(Driftsresultat + finansinntekter) ÷ gjennomsnittlig totalkapital', why: 'Viser hvor mye hele kapitalen i bedriften (eiendelene) gir i avkastning, uavhengig av hvordan den er finansiert.', steps: [1, 6, 10, 15], unit: '%',
+    parts: (D, i) => [['Driftsresultat (EBIT)', D.pl[i].ebit], ['Finansinntekter', D.pl[i].finansinntekt], ['Totalkapital ved start', D.balanceStart && D.balanceStart[i] ? D.balanceStart[i].eiendeler : null], ['Totalkapital ved slutt', D.balance[i].eiendeler]], go: 'pl'},
+  driftsmargin: {t: 'Resultat av driften i %', f: 'Driftsresultat (EBIT) ÷ driftsinntekter', why: 'Hvor mange kroner av hver hundrelapp i inntekt som blir igjen etter alle driftskostnader og avskrivninger.', unit: '%',
+    parts: (D, i) => [['Driftsresultat (EBIT)', D.pl[i].ebit], ['Driftsinntekter', D.pl[i].driftsinntekter]], go: 'pl'},
+  ekRentabilitet: {t: 'Egenkapitalens rentabilitet før skatt', f: 'Resultat før skatt ÷ gjennomsnittlig egenkapital', why: 'Avkastningen eierne får på pengene de har i bedriften. Blir misvisende høy eller lav når egenkapitalen er liten eller negativ.', unit: '%',
+    parts: (D, i) => [['Resultat før skatt', D.pl[i].resultatForSkatt], ['Egenkapital ved start', D.balanceStart && D.balanceStart[i] ? D.balanceStart[i].egenkapital : null], ['Egenkapital ved slutt', D.balance[i].egenkapital]], go: 'pl'},
+  egenkapitalandel: {t: 'Egenkapitalandel (soliditet)', f: 'Egenkapital ÷ totalkapital', why: 'Hvor stor del av eiendelene som er finansiert med eiernes penger. Jo høyere, desto bedre tåler bedriften tap.', steps: [3, 10, 18, 40], unit: '%',
+    parts: (D, i) => [['Egenkapital (inkl. resultat som ikke er overført)', D.balance[i].egenkapital], ['Totalkapital (sum eiendeler)', D.balance[i].eiendeler]], go: 'balanse'},
+  gjeldsgrad: {t: 'Gjeldsgrad', f: 'Gjeld ÷ egenkapital', why: 'Hvor mange kroner gjeld bedriften har per krone egenkapital. Høy gjeldsgrad gir høy risiko.', unit: 'x',
+    parts: (D, i) => [['Sum gjeld', D.balance[i].gjeld], ['Egenkapital', D.balance[i].egenkapital]], go: 'balanse'},
+  ebitda: {t: 'EBITDA', f: 'Driftsinntekter − driftskostnader (før av- og nedskrivninger)', why: 'Resultatet fra den daglige driften før avskrivninger, finansposter og skatt.', unit: 'k',
+    parts: (D, i) => [['Driftsinntekter', D.pl[i].driftsinntekter], ['EBITDA', D.pl[i].ebitda], ['Driftsresultat (EBIT)', D.pl[i].ebit]], go: 'pl'},
+  driftsinntekter: {t: 'Driftsinntekter', f: 'Salgsinntekter + andre driftsinntekter', why: 'Alle inntekter fra driften, uten merverdiavgift.', unit: 'k',
+    parts: (D, i) => [['Salgsinntekter', D.pl[i].salg], ['Andre driftsinntekter', D.pl[i].driftsinntekter - D.pl[i].salg]], go: 'pl'},
+  resultatForSkatt: {t: 'Resultat før skatt', f: 'Driftsresultat + finansinntekter − finanskostnader', why: 'Det bedriften har tjent (eller tapt) før skatt.', unit: 'k',
+    parts: (D, i) => [['Driftsresultat (EBIT)', D.pl[i].ebit], ['Finansinntekter', D.pl[i].finansinntekt], ['Finanskostnader', D.pl[i].finanskostnad]], go: 'pl'},
+};
+function kfDrill(key){
+  const D = KF_HOME && KF_HOME.data; const X = KF_DEF[key]; if (!D || !X) return;
+  const P = D.periods; const V = D.values[key];
+  const fv = v => v == null ? '–' : X.unit === '%' ? `${nf1.format(v)} %` : X.unit === 'x' ? nf1.format(v) : kr(v);
+  const labels = ['Ikke tilfredsstillende', 'Svak', 'Tilfredsstillende', 'God', 'Meget god'];
+  const scale = X.steps ? `<div class="grid" style="gap:4px"><b>Vurdering</b>${labels.map((l, i) => `<div class="row between small"><span>${l}</span><span class="muted">${i === 0 ? `under ${nf1.format(X.steps[0])}` : i === 4 ? `${nf1.format(X.steps[3])} eller mer` : `${nf1.format(X.steps[i - 1])} – ${nf1.format(X.steps[i])}`}${X.unit === '%' ? ' %' : ''}</span></div>`).join('')}<div class="small muted">Vanlige tommelfingerregler for norske foretak.</div></div>` : '';
+  const parts = [0, 1].map(i => X.parts(D, i));
+  const html = `<div class="row between"><h3>${X.t}</h3><button class="btn sm" data-close aria-label="Lukk">✕</button></div>
+    <div class="grid g2" style="gap:8px">${P.map((p, i) => `<div class="tile"><span class="lbl">${esc(p.label)}</span><span class="big">${fv(V[i])}</span>${D.ratings[{likviditetsgrad1: 'likviditet', totalrentabilitet: 'lonnsomhet', egenkapitalandel: 'soliditet'}[key]] ? `<span class="small">${esc(D.ratings[{likviditetsgrad1: 'likviditet', totalrentabilitet: 'lonnsomhet', egenkapitalandel: 'soliditet'}[key]][i] || '')}</span>` : ''}</div>`).join('')}</div>
+    <div><b>Slik regnes det ut</b><div class="small">${X.f}</div></div>
+    <table class="kf-tab"><thead><tr><th>Tallene bak (fra Tripletex)</th>${P.map(p => `<th class="n">${esc(p.label)}</th>`).join('')}</tr></thead><tbody>${parts[0].map((r, j) => `<tr><td>${r[0]}</td>${[0, 1].map(i => `<td class="n">${parts[i][j][1] == null ? '–' : kr(parts[i][j][1])}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div><b>Hva det betyr</b><div class="small">${X.why}</div></div>
+    ${scale}
+    <div class="small muted">${esc(P[0].label)}: ${fmtD(P[0].from)}–${fmtD(P[0].to)} · ${esc(P[1].label)}: ${fmtD(P[1].from)}–${fmtD(P[1].to)} (ikke omregnet til helt år).</div>
+    ${MODE_API && BOOT && BOOT.pl ? `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" id="kfGo">${X.go === 'balanse' ? 'Åpne balansen' : 'Åpne resultatregnskapet'}</button></div>` : ''}`;
+  drawer(`<div class="grid" style="gap:14px">${html}</div>`, d => { const g = d.querySelector('#kfGo'); if (g) g.onclick = () => { closeLayer(); if (window.PLS) window.PLS.mode = X.go === 'balanse' ? 'balanse' : null; go('pl'); }; });
+}
+/** Klikk og tastatur på nøkkeltallene (Oversikt og P/L) */
+function bindKf(root){
+  (root || document).querySelectorAll('[data-kf]').forEach(el => { el.onclick = () => kfDrill(el.dataset.kf); el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); kfDrill(el.dataset.kf); } }; });
+  const r = (root || document).querySelector('#kfRef'); if (r) r.onclick = e => { e.stopPropagation(); KF_HOME = null; loadKfHome(true); render(); };
 }
 /* ================= OVERSIKT (hovedsiden) =================
  * Samler det viktigste fra modulene brukeren har tilgang til: Dispo (lager og innkjøp), Staff, Booking og P/L.
@@ -667,8 +728,8 @@ function vHome(){
     <div class="row head-acts">${clockHtml()}</div></div>`;
   if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
   const cards = [];
-  // Nøkkeltall som på Proff (bare for dem med P/L-tilgang)
-  if (plOn) cards.push(`<div class="card grid home-card home-wide" style="gap:12px"><div class="row between"><h3>Nøkkeltall</h3><button class="btn sm" data-go="pl">Åpne P/L</button></div>${kfHomeHtml()}</div>`);
+  // Nøkkeltall som på Proff (bare for dem med P/L-tilgang) – øverst på siden, før kalenderen
+  if (plOn) h += `<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Nøkkeltall</h3><button class="btn sm" data-go="pl">Åpne P/L</button></div>${kfHomeHtml()}</div>`;
 
   // Dispo: lager og innkjøp
   if (dispoOn){
@@ -750,7 +811,7 @@ function vHome(){
   h += `<div class="grid home-grid">${cards.join('')}</div>`;
   $('#view').innerHTML = h;
   if (dispoOn) bindCal();
-  const kr2 = $('#kfRef'); if (kr2) kr2.onclick = () => { KF_HOME = null; loadKfHome(true); render(); };
+  bindKf($('#view'));
 }
 /* Leverandør-topplister på Oversikt: hvem som betyr mest, og hvem som koster mest i gebyrer, frister og feil. */
 const SUP_RANK_DAYS = 90;

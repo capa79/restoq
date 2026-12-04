@@ -12,7 +12,7 @@ export type KeyFigures = {
   periods: { key: string; label: string; from: string; to: string; months: number }[];
   values: Record<string, (number | null)[]>;
   ratings: Record<"likviditet" | "lonnsomhet" | "soliditet", (string | null)[]>;
-  pl: PlSum[]; balance: BalSum[];
+  pl: PlSum[]; balance: BalSum[]; balanceStart: (BalSum | null)[];
   fetchedAt: string;
 };
 
@@ -89,7 +89,7 @@ export async function keyFigures(orgId: number, today: string): Promise<KeyFigur
       { key: String(y - 1), label: String(y - 1), from: prevStart, to: prevEnd, months: 12 },
       { key: `${y}-ytd`, label: `Hittil ${y}`, from: `${y}-01-01`, to: today, months },
     ],
-    values, ratings, pl: [plPrev, plCur], balance: [b1, b0].map((b) => b ?? { eiendeler: 0, omlop: 0, kortsiktig: 0, egenkapital: 0, gjeld: 0 }),
+    values, ratings, pl: [plPrev, plCur], balance: [b1, b0].map((b) => b ?? { eiendeler: 0, omlop: 0, kortsiktig: 0, egenkapital: 0, gjeld: 0 }), balanceStart: [b2, b1],
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -100,7 +100,7 @@ export async function cachedKeyFigures(orgId: number, today: string, fresh = fal
   if (!fresh) {
     const r = (await p.query("SELECT data FROM docs WHERE org_id = $1 AND col = 'plkey' AND id = 'siste'", [orgId])).rows[0];
     const d = r?.data as KeyFigures | undefined;
-    if (d && d.periods?.[1]?.to === today && Date.now() - Date.parse(d.fetchedAt) < 6 * 3600_000) return d;
+    if (d && d.balanceStart && d.periods?.[1]?.to === today && Date.now() - Date.parse(d.fetchedAt) < 6 * 3600_000) return d;
   }
   const d = await keyFigures(orgId, today);
   await p.query(
