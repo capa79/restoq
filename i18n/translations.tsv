@@ -2206,3 +2206,31 @@ Alltid	Always	Immer	Zawsze	Siempre
 Ser Booking	Sees Bookings	Sieht Reservierungen	Widzi rezerwacje	Ve reservas
 Brukeren ser nå Booking (Easytable).	The user now sees Bookings (Easytable).	Der Benutzer sieht jetzt Reservierungen (Easytable).	Użytkownik widzi teraz Rezerwacje (Easytable).	El usuario ahora ve Reservas (Easytable).
 Brukeren ser ikke lenger Booking.	The user no longer sees Bookings.	Der Benutzer sieht keine Reservierungen mehr.	Użytkownik nie widzi już rezerwacji.	El usuario ya no ve Reservas.
+Bookinger fra Easytable: antall gjester per dag, så dere ser travle dager og store selskaper i tide.	Bookings from Easytable: guests per day, so you can see busy days and large parties in good time.	Reservierungen aus Easytable: Gäste pro Tag, damit Sie volle Tage und große Gesellschaften rechtzeitig sehen.	Rezerwacje z Easytable: liczba gości dziennie, aby z wyprzedzeniem widzieć dni o dużym ruchu i duże grupy.	Reservas de Easytable: comensales por día, para ver con antelación los días con más movimiento y los grupos grandes.
+Hent nå	Fetch now	Jetzt abrufen	Pobierz teraz	Obtener ahora
+Easytable er ikke koblet til	Easytable is not connected	Easytable ist nicht verbunden	Easytable nie jest połączony	Easytable no está conectado
+Koble til under Innstillinger → Easytable. Du trenger place token (og API-nøkkel) fra Easytable.	Connect under Settings → Easytable. You need a place token (and API key) from Easytable.	Verbinden unter Einstellungen → Easytable. Sie benötigen einen Place-Token (und API-Schlüssel) von Easytable.	Połącz w Ustawienia → Easytable. Potrzebujesz place token (i klucza API) od Easytable.	Conecta en Ajustes → Easytable. Necesitas un place token (y una clave API) de Easytable.
+Administratoren kobler til Easytable under Innstillinger.	The administrator connects Easytable under Settings.	Der Administrator verbindet Easytable unter Einstellungen.	Administrator łączy Easytable w Ustawieniach.	El administrador conecta Easytable en Ajustes.
+Koble til Easytable	Connect Easytable	Easytable verbinden	Połącz Easytable	Conectar Easytable
+Gjester neste 7 dager	Guests next 7 days	Gäste in den nächsten 7 Tagen	Goście w ciągu 7 dni	Comensales próximos 7 días
+Uka etter	The week after	Die Woche danach	Tydzień później	La semana siguiente
+Store selskaper ({0}+)	Large parties ({0}+)	Große Gesellschaften ({0}+)	Duże grupy ({0}+)	Grupos grandes ({0}+)
+neste 4 uker	next 4 weeks	nächste 4 Wochen	najbliższe 4 tygodnie	próximas 4 semanas
+Store selskaper:	Large parties:	Große Gesellschaften:	Duże grupy:	Grupos grandes:
+Neste 14 dager	Next 14 days	Nächste 14 Tage	Najbliższe 14 dni	Próximos 14 días
+Gjester	Guests	Gäste	Goście	Comensales
+Lunsj	Lunch	Mittag	Lunch	Comida
+Kveld	Evening	Abend	Wieczór	Cena
+Bookinger	Bookings	Reservierungen	Rezerwacje	Reservas
+Siste henting feilet:	Last fetch failed:	Letzter Abruf fehlgeschlagen:	Ostatnie pobieranie nie powiodło się:	La última obtención falló:
+Bookingene er hentet.	The bookings have been fetched.	Die Reservierungen wurden abgerufen.	Rezerwacje zostały pobrane.	Se han obtenido las reservas.
+Easytable er koblet til.	Easytable is connected.	Easytable ist verbunden.	Easytable jest połączony.	Easytable está conectado.
+Henter antall bookinger og gjester per dag, så dere ser travle dager og store selskaper i tide. Hvem som ser «Booking» i menyen, velger du under Brukere.	Fetches the number of bookings and guests per day, so you can see busy days and large parties in good time. You choose who sees “Bookings” in the menu under Users.	Ruft Reservierungen und Gäste pro Tag ab, damit Sie volle Tage und große Gesellschaften rechtzeitig sehen. Wer „Reservierungen“ im Menü sieht, legen Sie unter Benutzer fest.	Pobiera liczbę rezerwacji i gości dziennie, aby z wyprzedzeniem widzieć dni o dużym ruchu i duże grupy. Kto widzi „Rezerwacje” w menu, wybierasz w sekcji Użytkownicy.	Obtiene el número de reservas y comensales por día, para ver con antelación los días con más movimiento y los grupos grandes. Quién ve «Reservas» en el menú lo eliges en Usuarios.
+Lim inn nøklene her og trykk «Koble til».	Paste the keys here and press “Connect”.	Fügen Sie die Schlüssel hier ein und klicken Sie auf „Verbinden“.	Wklej tutaj klucze i naciśnij „Połącz”.	Pega aquí las claves y pulsa «Conectar».
+Sjekker nøklene hos Easytable …	Checking the keys with Easytable …	Schlüssel werden bei Easytable geprüft …	Sprawdzanie kluczy w Easytable …	Comprobando las claves con Easytable…
+Se bookinger	See bookings	Reservierungen ansehen	Zobacz rezerwacje	Ver reservas
+Koble fra Easytable?	Disconnect Easytable?	Easytable trennen?	Odłączyć Easytable?	¿Desconectar Easytable?
+Restoq slutter å hente bookinger. Dere kan koble til igjen senere.	Restoq stops fetching bookings. You can reconnect later.	Restoq ruft keine Reservierungen mehr ab. Sie können sich später wieder verbinden.	Restoq przestanie pobierać rezerwacje. Możecie połączyć się ponownie później.	Restoq deja de obtener reservas. Podéis volver a conectar más adelante.
+Place token	Place token	Place-Token	Place token	Place token
+API-nøkkel	API key	API-Schlüssel	Klucz API	Clave API
+Fra Easytable	From Easytable	Von Easytable	Od Easytable	De Easytable
