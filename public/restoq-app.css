@@ -394,6 +394,6 @@ tr.sel td{background:var(--blue-bg)}
 .plprint-menu a{padding:8px 10px;border-radius:7px;color:inherit;text-decoration:none;font-size:14px}.plprint-menu a:hover{background:var(--grey-bg)}
 .pbtab{font-variant-numeric:tabular-nums}
 .pbtab td,.pbtab th{white-space:nowrap}
-.pbtab .pb-in{width:84px;text-align:right;padding:4px 6px;font-variant-numeric:tabular-nums}
-.pbtab tr.res td,.pbtab tr.fin td{font-weight:700;background:var(--surface2)}
-.pbtab tr.fin td{border-top:2px solid var(--ink)}
+.pbtab .pb-in{width:96px;text-align:right;padding:4px 6px;font-variant-numeric:tabular-nums;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+.pbtab .pb-in:focus{border-color:var(--brand);outline:2px solid color-mix(in srgb,var(--brand) 25%,transparent)}
+.pbtab td{padding:4px 6px}
