@@ -109,3 +109,48 @@ export async function proposeBudget(orgId: number, year: number, input: Budget["
   });
   return { lines: cleanLines(out.lines), assumptions: (out.assumptions ?? []).map((s) => String(s).slice(0, 300)).slice(0, 10), comment: String(out.comment ?? "").slice(0, 600) };
 }
+
+/* ───── Oppstillingen av budsjettet (samme disposisjon som P/L) – brukes av utskrift, Excel og CSV ───── */
+export type BudgetRow = { kind: "section" | "sub" | "tot" | "res" | "fin" | "pct"; label: string; key?: BudgetKey; values: (number | null)[]; total: number | null; lastYear: number | null };
+export const MONTHS_SHORT = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"];
+
+export function budgetRows(L: Record<BudgetKey, number[]>, actuals: Record<string, Partial<Record<BudgetKey, number>>>, year: number): { rows: BudgetRow[]; lastYearMonths: number } {
+  const sum = (a: number[]) => a.reduce((t, x) => t + (x || 0), 0);
+  const zip = (f: (i: number) => number) => Array.from({ length: 12 }, (_, i) => f(i));
+  const brutto = zip((i) => L.salg[i] - L.varekost[i]);
+  const opex = zip((i) => L.lonn[i] + L.lokaler[i] + L.other_opex[i]);
+  const ebitda = zip((i) => brutto[i] + L.annen_inntekt[i] - opex[i]);
+  const ebit = zip((i) => ebitda[i] - L.avskrivning[i]);
+  const res = zip((i) => ebit[i] + L.netto_finans[i]);
+  // Fjorårets faktiske tall (måneder som finnes)
+  const lyMonths = Array.from({ length: 12 }, (_, i) => actuals[`${year - 1}-${String(i + 1).padStart(2, "0")}`]).filter(Boolean) as Partial<Record<BudgetKey, number>>[];
+  const ly = (f: (a: Partial<Record<BudgetKey, number>>) => number) => (lyMonths.length ? lyMonths.reduce((t, a) => t + f(a), 0) : null);
+  const g = (a: Partial<Record<BudgetKey, number>>, k: BudgetKey) => a[k] ?? 0;
+  const lyBr = ly((a) => g(a, "salg") - g(a, "varekost"));
+  const lyOp = ly((a) => g(a, "lonn") + g(a, "lokaler") + g(a, "other_opex"));
+  const lyEb = ly((a) => g(a, "salg") - g(a, "varekost") + g(a, "annen_inntekt") - g(a, "lonn") - g(a, "lokaler") - g(a, "other_opex"));
+  const lyEt = lyEb == null ? null : lyEb - (ly((a) => g(a, "avskrivning")) ?? 0);
+  const lyRes = lyEt == null ? null : lyEt + (ly((a) => g(a, "netto_finans")) ?? 0);
+  const salgT = sum(L.salg), lySalg = ly((a) => g(a, "salg"));
+  const pctOf = (v: number | null, s: number | null) => (v == null || !s ? null : Math.round((v / s) * 1000) / 10);
+  const pctRow = (label: string, vals: number[], tot: number, lyv: number | null): BudgetRow => ({ kind: "pct", label, values: vals.map((v, i) => pctOf(v, L.salg[i])), total: pctOf(tot, salgT), lastYear: pctOf(lyv, lySalg) });
+  const input = (key: BudgetKey, label: string): BudgetRow => ({ kind: "sub", label, key, values: L[key], total: sum(L[key]), lastYear: ly((a) => g(a, key)) });
+  const calc = (kind: BudgetRow["kind"], label: string, vals: number[], lyv: number | null): BudgetRow => ({ kind, label, values: vals, total: sum(vals), lastYear: lyv });
+  const sec = (label: string): BudgetRow => ({ kind: "section", label, values: [], total: null, lastYear: null });
+  const rows: BudgetRow[] = [
+    sec("Driftsinntekter"), input("salg", "Salgsinntekter"),
+    sec("Varekostnad"), input("varekost", "Varekostnad"), pctRow("Varekostnad i % av salg", L.varekost, sum(L.varekost), ly((a) => g(a, "varekost"))),
+    calc("res", "Bruttofortjeneste", brutto, lyBr), pctRow("Bruttomargin", brutto, sum(brutto), lyBr),
+    sec("Andre driftsinntekter"), input("annen_inntekt", "Andre driftsinntekter"),
+    sec("Lønnskostnader"), input("lonn", "Lønnskostnader"), pctRow("Lønnskostnader i % av salg", L.lonn, sum(L.lonn), ly((a) => g(a, "lonn"))),
+    sec("Lokaler"), input("lokaler", "Lokaler"), pctRow("Lokaler i % av salg", L.lokaler, sum(L.lokaler), ly((a) => g(a, "lokaler"))),
+    sec("Andre driftskostnader"), input("other_opex", "Andre driftskostnader"), pctRow("Andre driftskostnader i % av salg", L.other_opex, sum(L.other_opex), ly((a) => g(a, "other_opex"))),
+    calc("tot", "Sum driftskostnader (lønn, lokaler og andre)", opex, lyOp),
+    calc("res", "Resultat før avskrivninger (EBITDA)", ebitda, lyEb), pctRow("EBITDA-margin", ebitda, sum(ebitda), lyEb),
+    sec("Av- og nedskrivninger"), input("avskrivning", "Av- og nedskrivninger"),
+    calc("res", "Driftsresultat (EBIT)", ebit, lyEt), pctRow("EBIT-margin", ebit, sum(ebit), lyEt),
+    sec("Finansposter"), input("netto_finans", "Netto finansposter (inntekter − kostnader)"),
+    calc("fin", "Resultat før skatt", res, lyRes), pctRow("Resultatmargin før skatt", res, sum(res), lyRes),
+  ];
+  return { rows, lastYearMonths: lyMonths.length };
+}

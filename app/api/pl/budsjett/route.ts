@@ -47,6 +47,9 @@ export async function POST(req: Request) {
   }
   const prev = await getBudget(u.org_id!, year);
   const doc: Budget = { ...(prev ?? { source: "manuell" as const }), year, lines: b.lines ? cleanLines(b.lines) : prev?.lines ?? emptyLines(), source: prev?.source ?? "manuell", updatedAt: new Date().toISOString(), updatedBy: by };
+  // Forutsetningene fra AI-forslaget kan fjernes eller endres
+  if (Array.isArray(b.assumptions)) doc.assumptions = (b.assumptions as unknown[]).map((x) => String(x).slice(0, 300)).filter(Boolean).slice(0, 10);
+  if (typeof b.comment === "string") doc.comment = b.comment.slice(0, 600);
   await putBudget(u.org_id!, doc, u.id);
   await audit(u.email, "lagret budsjett", String(year), u.org_id);
   return json({ budget: doc });
