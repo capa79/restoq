@@ -267,7 +267,7 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
           <input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} />
           <label className="f" style={{ flex: 2, minWidth: 200 }}>E-post<input name="email" type="email" required /></label>
           <label className="f" style={{ flex: 1, minWidth: 140 }}>Navn<input name="name" /></label>
-          <label className="f" style={{ minWidth: 130 }}>Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt</option><option value="owner">Administrator</option><option value="pl">Bare P/L</option></select></label>
+          <label className="f" style={{ minWidth: 130 }}>Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt</option><option value="owner">Administrator</option><option value="pl">Ansatt – P/L</option></select></label>
           <button className="btn dark">Legg til bruker</button>
         </form>
         <UserList users={users} orgs={orgs} back={back} meId={meId} />
@@ -321,7 +321,7 @@ function UserList({ users, orgs, back, meId }: { users: URow[]; orgs: { id: numb
                 {u.role === "admin" ? <div className="small muted" style={{ alignSelf: "end" }}>Administrator i Restoq</div> : (
                   <>
                     <label className="f">Kunde<select name="org" defaultValue={u.org_id ?? ""}><option value="">Ingen (bare utviklersiden)</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
-                    <label className="f">Rolle hos kunden<select name="role" defaultValue={u.role === "staff" && u.access === "pl" ? "pl" : u.role}><option value="pl">Bare P/L (lesetilgang til resultatregnskapet)</option><option value="staff">Ansatt</option><option value="owner">Administrator (kan endre brukere og alt annet)</option></select></label>
+                    <label className="f">Rolle hos kunden<select name="role" defaultValue={u.role === "staff" && u.access === "pl" ? "pl" : u.role}><option value="pl">Ansatt – P/L (bare lesetilgang til resultatregnskapet)</option><option value="staff">Ansatt</option><option value="owner">Administrator (kan endre brukere og alt annet)</option></select></label>
                   </>
                 )}
                 <div className="row" style={{ alignItems: "end" }}><button className="btn dark sm">Lagre</button></div>
@@ -386,7 +386,7 @@ async function Users({ sp, meId }: { sp: SP; meId: number }) {
           <form action={addUserAction} className="fbform" style={{ gridTemplateColumns: "1fr 1fr" }}>
             <input type="hidden" name="back" value={back} />
             <label className="f">Kunde<select name="org" required>{orgs.rows.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
-            <label className="f">Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt</option><option value="owner">Administrator</option><option value="pl">Bare P/L</option></select></label>
+            <label className="f">Rolle<select name="role" defaultValue="staff"><option value="staff">Ansatt</option><option value="owner">Administrator</option><option value="pl">Ansatt – P/L</option></select></label>
             <label className="f">E-post<input name="email" type="email" required /></label>
             <label className="f">Navn<input name="name" /></label>
             <div className="row"><button className="btn dark sm">Legg til</button></div>
