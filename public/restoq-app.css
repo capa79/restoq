@@ -383,3 +383,7 @@ tr.sel td{background:var(--blue-bg)}
 /* Oversikt (hovedsiden): ett kort per modul */
 .home-grid{gap:14px}
 .home-tiles .tile .big{font-size:26px}
+.home-wide{grid-column:1/-1}
+.pl-home{width:100%;min-width:640px;font-variant-numeric:tabular-nums}
+.pl-home td,.pl-home th{white-space:nowrap}
+.pl-home .pos{color:var(--green);font-weight:600}.pl-home .neg{color:var(--red);font-weight:600}
