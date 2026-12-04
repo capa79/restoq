@@ -717,6 +717,23 @@ function bindKf(root){
   const dm = (root || document).querySelector('.kf-more'); if (dm) dm.ontoggle = () => { UI.kfOpen = dm.open; const sm = dm.querySelector('summary'); if (sm) sm.textContent = dm.open ? 'Skjul nøkkeltallstabellen' : 'Vis alle nøkkeltall'; };
   const r = (root || document).querySelector('#kfRef'); if (r) r.onclick = e => { e.stopPropagation(); KF_HOME = null; loadKfHome(true); render(); };
 }
+/* Kassen (Katria): i går og i dag, hentet hver natt via innloggingen i hvelvet */
+let KATRIA = null;
+async function loadKatria(){ KATRIA = {loading: true}; try { KATRIA = await api('GET', '/api/katria'); } catch(e){ KATRIA = {err: e.message}; } if (view === 'oversikt') render(); }
+function katriaCardHtml(){
+  if (!KATRIA) loadKatria();
+  if (!KATRIA || KATRIA.loading || KATRIA.err) return '';
+  const days = Object.keys(KATRIA.days || {}).sort();
+  if (!days.length && !KATRIA.lastError) return '';
+  const today = C.today; const yd = addDays(today, -1);
+  const show = days.filter(d => d <= today).slice(-2);
+  const tile = d => { const x = KATRIA.days[d]; const ly = x.netLastYear ? Math.round((x.net / x.netLastYear - 1) * 1000) / 10 : null;
+    return `<div class="tile"><span class="lbl">${d === today ? 'I dag så langt' : d === yd ? 'I går' : fmtD(d)}</span><span class="big">${kr(x.net)}</span><span class="small muted">${x.guests != null ? `${nf0.format(x.guests)} gjester` : ''}${x.tickets != null ? ` · ${nf0.format(x.tickets)} kvitteringer` : ''}</span><span class="small">${x.guests ? `<span>${kr(x.net / x.guests)} per gjest</span>` : ''}${ly != null ? ` · <span class="${ly >= 0 ? 'pos' : 'neg'}">${ly > 0 ? '+' : ''}${nf1.format(ly)} %</span> <span class="muted">mot i fjor</span>` : ''}</span></div>`; };
+  return `<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Kassen (Katria)</h3><span class="small muted">${KATRIA.lastOk ? `hentet ${new Date(KATRIA.lastOk).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}` : ''}</span></div>
+    ${KATRIA.lastError ? `<div class="note warn small"><div><b>Siste henting feilet:</b> ${esc(KATRIA.lastError)}</div></div>` : ''}
+    ${show.length ? `<div class="grid g2 home-tiles">${show.reverse().map(tile).join('')}</div>` : ''}
+    <div class="small muted">Netto salg (eks. mva og rabatter) fra kassasystemet. Hentes automatisk hver natt.</div></div>`;
+}
 /* ================= OVERSIKT (hovedsiden) =================
  * Samler det viktigste fra modulene brukeren har tilgang til: Dispo (lager og innkjøp), Staff, Booking og P/L.
  * Har brukeren ikke tilgang til en modul, vises ingenting fra den. */
@@ -805,6 +822,8 @@ function vHome(){
     cards.push(`<div class="card grid home-card home-wide" style="gap:12px"><div class="row between"><h3>P/L</h3><button class="btn sm" data-go="pl">Åpne P/L</button></div>${body}</div>`);
   }
 
+  // Kassetall fra Katria (administrator og P/L-tilgang)
+  if (MODE_API && (PERMS.admin || plOn)) h += katriaCardHtml();
   // Kalenderen øverst: bestillingsfrister, leveranser, omsetning og (med Staff-tilgang) timer og effektivitet
   if (dispoOn) h += calHtml();
   if (!cards.length) h += '<div class="card"><div class="empty">Du har ikke tilgang til noen moduler ennå. Ta kontakt med administratoren.</div></div>';
@@ -3123,9 +3142,10 @@ async function drawVault(){
   const box = $('#vaultBox'); if (!box) return;
   if (!VAULT){ try { VAULT = (await api('GET', '/api/hvelv')).items || []; } catch(e){ box.innerHTML = `<div class="note bad small"><div>${esc(e.message || 'Kunne ikke hente hvelvet.')}</div></div>`; return; } }
   const kindLbl = k => k === 'katria' ? 'Kassasystem (Katria)' : 'Annet';
-  box.innerHTML = `${VAULT.length ? `<table><thead><tr><th>Navn</th><th>Type</th><th>Brukernavn</th><th>Passord</th><th>Sist brukt</th><th></th></tr></thead><tbody>${VAULT.map(v => `<tr><td><b translate="no">${esc(v.name)}</b>${v.url ? `<div class="small muted" translate="no">${esc(v.url)}</div>` : ''}</td><td>${kindLbl(v.kind)}</td><td translate="no">${esc(v.userHint)}</td><td>●●●●●●●● <span class="small muted">lagret</span></td><td class="small">${v.lastUsedAt ? `${new Date(v.lastUsedAt).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}${v.lastResult ? `<div class="muted">${esc(v.lastResult)}</div>` : ''}` : '<span class="muted">aldri</span>'}</td><td class="nowrap"><button class="btn sm" data-vedit="${v.id}">Endre</button> <button class="btn sm" data-vdel="${v.id}">Slett</button></td></tr>`).join('')}</tbody></table>` : '<div class="small muted">Ingen innlogginger lagret ennå.</div>'}
+  box.innerHTML = `${VAULT.length ? `<table><thead><tr><th>Navn</th><th>Type</th><th>Brukernavn</th><th>Passord</th><th>Sist brukt</th><th></th></tr></thead><tbody>${VAULT.map(v => `<tr><td><b translate="no">${esc(v.name)}</b>${v.url ? `<div class="small muted" translate="no">${esc(v.url)}</div>` : ''}</td><td>${kindLbl(v.kind)}</td><td translate="no">${esc(v.userHint)}</td><td>●●●●●●●● <span class="small muted">lagret</span></td><td class="small">${v.lastUsedAt ? `${new Date(v.lastUsedAt).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}${v.lastResult ? `<div class="muted">${esc(v.lastResult)}</div>` : ''}` : '<span class="muted">aldri</span>'}</td><td class="nowrap">${v.kind === 'katria' ? `<button class="btn sm primary" data-vrun="${v.id}">Hent nå</button> ` : ''}<button class="btn sm" data-vedit="${v.id}">Endre</button> <button class="btn sm" data-vdel="${v.id}">Slett</button></td></tr>`).join('')}</tbody></table>` : '<div class="small muted">Ingen innlogginger lagret ennå.</div>'}
     <div><button class="btn" id="vAdd">+ Legg til innlogging</button></div>`;
   $('#vAdd').onclick = () => vaultForm(null);
+  box.querySelectorAll('[data-vrun]').forEach(b => b.onclick = async () => { b.disabled = true; b.innerHTML = '<span class="spin"></span> Henter …'; try { const r = await api('POST', '/api/katria', {}); toast(`Hentet fra Katria: ${r.days.map(d => `${fmtD(d.date)} ${kr(d.net)}`).join(' · ')}`); KATRIA = r.doc; } catch(e){ toast(e.message || 'Hentingen fra Katria feilet.'); } VAULT = null; drawVault(); });
   box.querySelectorAll('[data-vedit]').forEach(b => b.onclick = () => vaultForm(VAULT.find(v => v.id === b.dataset.vedit)));
   box.querySelectorAll('[data-vdel]').forEach(b => b.onclick = () => { const v = VAULT.find(x => x.id === b.dataset.vdel); confirmBox('Slette innloggingen?', `«${v.name}» slettes fra hvelvet, og automatisk henting som bruker den stopper.`, 'Slett', async () => { await api('DELETE', '/api/hvelv?id=' + v.id); VAULT = null; drawVault(); toast('Innloggingen er slettet.'); }); });
 }

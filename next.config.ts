@@ -11,6 +11,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Nettleseren som brukes til å hente tall fra Katria skal ikke pakkes av Next
+  serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core"],
   experimental: { serverActions: { bodySizeLimit: "6mb" } },
   // Klikkbar prototype av den nye oppstarten (fiktive testdata, ingenting sendes): restoq.no/test
   async rewrites() {
