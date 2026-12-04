@@ -2324,3 +2324,6 @@ Effektivitet faktisk (kr/t)	Efficiency, actual (NOK/h)	Effizienz tatsächlich (N
 Omsetning (planlagt og faktisk) kommer fra Planday	Revenue (planned and actual) comes from Planday	Umsatz (geplant und tatsächlich) kommt aus Planday	Obrót (planowany i rzeczywisty) pochodzi z Planday	La facturación (planificada y real) viene de Planday
 sist hentet {0}	last fetched {0}	zuletzt abgerufen {0}	ostatnio pobrano {0}	última obtención {0}
 Effektivitet = omsetning delt på planlagte timer.	Efficiency = revenue divided by planned hours.	Effizienz = Umsatz geteilt durch geplante Stunden.	Wydajność = obrót podzielony przez zaplanowane godziny.	Eficiencia = facturación dividida por horas planificadas.
+{0} kr/t	{0} NOK/h	{0} NOK/Std.	{0} NOK/godz.	{0} NOK/h
+(plan)	(plan)	(Plan)	(plan)	(plan)
+t = planlagte timer, kr/t = omsetning per planlagte time (Staff)	h = planned hours, NOK/h = revenue per planned hour (Staff)	Std. = geplante Stunden, NOK/Std. = Umsatz pro geplanter Stunde (Personal)	godz. = zaplanowane godziny, NOK/godz. = obrót na zaplanowaną godzinę (Personel)	h = horas planificadas, NOK/h = facturación por hora planificada (Personal)

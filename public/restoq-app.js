@@ -503,26 +503,36 @@ function calHtml(){
   const hasRev = Object.values(ev).some(e => e.plan != null || e.actual != null);
   const pl = set.planday || {}; const connected = !!(S.planday && S.planday.syncedAt);
   const kk = v => v == null ? '' : nf0.format(Math.round(v / 100) * 100) + ' kr';
+  // Staff (bare med Staff-tilgang): planlagte timer og effektivitet (omsetning per planlagte time) per dag fra Planday
+  const staffOn = !!(MODE_API && BOOT && BOOT.staff);
+  const sk = from + ':' + to; const sd = staffOn ? STD[sk] : null;
+  if (staffOn && (!sd || (!sd.data && !sd.loading && !sd.err) || (sd.at && Date.now() - sd.at > 10 * 6e4 && !sd.loading))) loadStaff(from, to);
+  const stMin = {}; if (sd && sd.data) for (const x of sd.data.shifts || []) if (x.employeeId) stMin[x.date] = (stMin[x.date] || 0) + x.minutes;
+  const effOf = (rev, m) => m ? rev / (m / 60) : null;
   const weekNo = d => { const t = pd(d); const x = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - dn + 3); const fy = new Date(Date.UTC(x.getUTCFullYear(), 0, 4)); return 1 + Math.round(((x - fy) / 864e5 - 3 + ((fy.getUTCDay() + 6) % 7)) / 7); };
   let h = `<div class="card cal"><div class="row between"><div><h3>Kalender</h3><div class="small muted">Bestillingsfrister og leveranser${hasRev || connected ? ', og omsetning fra Planday (plan og faktisk)' : ''}.</div></div>
     <div class="row" style="gap:6px"><button class="btn sm" data-calnav="-1" aria-label="Forrige">‹</button><button class="btn sm" data-calnav="0">I dag</button><button class="btn sm" data-calnav="1" aria-label="Neste">›</button><span class="segsm">${[1, 2, 4].map(n => `<button class="btn sm ${weeks === n ? 'on' : ''}" data-calweeks="${n}">${n === 1 ? '1 uke' : n + ' uker'}</button>`).join('')}</span>${connected ? `<button class="btn sm" id="calSync" title="Hent omsetning og plan fra Planday">↻ Planday</button>` : ''}</div></div>
     <div class="calgrid"><div class="calhead">${[1,2,3,4,5,6,0].map(d => `<div>${cap(WD[d])}</div>`).join('')}</div>`;
   for (let w = 0; w < weeks; w++){
-    const ws = addDays(from, w * 7); let wPlan = 0, wAct = 0, wPlanAct = 0, wHasP = false, wHasA = false;
+    const ws = addDays(from, w * 7); let wPlan = 0, wAct = 0, wPlanAct = 0, wHasP = false, wHasA = false, wMin = 0, wMinA = 0;
     h += `<div class="calweek"><div class="calwn">Uke ${weekNo(ws)}</div>`;
     for (let i = 0; i < 7; i++){
       const d = addDays(ws, i); const e = ev[d] || {del: [], ord: []}; const past = d < today;
       if (e.plan != null){ wPlan += e.plan; wHasP = true; } if (e.actual != null){ wAct += e.actual; wHasA = true; if (e.plan != null) wPlanAct += e.plan; }
       const pct = e.plan && e.actual != null ? Math.round((e.actual / e.plan - 1) * 100) : null;
+      const m = stMin[d] || 0; wMin += m; if (e.actual != null) wMinA += m;
+      const eff = m ? (e.actual != null ? effOf(e.actual, m) : e.plan != null ? effOf(e.plan, m) : null) : null;
+      const staffLine = staffOn && sd && sd.data && m ? `<div class="cd-staff" title="Planlagte timer fra Planday${eff != null ? ' · omsetning per planlagte time' : ''}"><span>${hrs(m)} t</span>${eff != null ? ` · <span>${nf0.format(Math.round(eff))} kr/t</span>${e.actual == null ? ' <span class="muted">(plan)</span>' : ''}` : ''}</div>` : '';
       h += `<div class="calday ${d === today ? 'today' : ''} ${past ? 'past' : ''}"><div class="cd-h"><span class="cd-wd">${cap(WD[pd(d).getDay()])}</span> <b>${pd(d).getDate()}.</b>${pd(d).getDate() === 1 || (w === 0 && i === 0) ? ` <span class="muted small">${['jan','feb','mar','apr','mai','jun','jul','aug','sep','okt','nov','des'][pd(d).getMonth()]}</span>` : ''}</div>
         ${e.actual != null || e.plan != null ? `<div class="cd-rev">${e.plan != null ? `<div class="muted"><span>Plan</span> <span>${kk(e.plan)}</span></div>` : ''}${e.actual != null ? `<div><span>Faktisk</span> <b>${kk(e.actual)}</b>${pct != null ? ` <span class="${pct < 0 ? 'neg' : 'pos'}">${pct > 0 ? '+' : ''}${pct} %</span>` : ''}</div>` : ''}</div>` : ''}
+        ${staffLine}
         ${e.ord.map(o => `<button class="cchip ord" data-go="bestill" data-sup="${esc(o.sup)}" title="Bestill innen denne dagen for levering ${fmtD(o.del)}">🛒 Bestill <span translate="no">${esc(o.sup)}</span></button>`).join('')}
         ${e.del.map(x => `<span class="cchip del ${x.kind}" title="${x.kind === 'bestilt' ? 'Bestilt levering' : x.kind === 'mottatt' ? 'Mottatt' : 'Mulig leveringsdag'}">${x.kind === 'mottatt' ? '✓' : '📦'} <span translate="no">${esc(x.sup)}</span></span>`).join('')}
       </div>`;
     }
-    h += `${wHasP || wHasA ? `<div class="calwsum small"><span>Uke ${weekNo(ws)}</span>: ${wHasP ? `<span>Plan</span> <span>${kk(wPlan)}</span>` : ''}${wHasA ? `${wHasP ? ' · ' : ''}<span>Faktisk</span> <b>${kk(wAct)}</b>` : ''}${wHasP && wHasA && wPlanAct ? ` · <span>${wAct >= wPlanAct ? '+' : ''}${Math.round((wAct / wPlanAct - 1) * 100)} %</span> <span>mot plan</span>${wPlanAct < wPlan ? ' <span>hittil</span>' : ''}` : ''}</div>` : ''}</div>`;
+    h += `${wHasP || wHasA ? `<div class="calwsum small"><span>Uke ${weekNo(ws)}</span>: ${wHasP ? `<span>Plan</span> <span>${kk(wPlan)}</span>` : ''}${wHasA ? `${wHasP ? ' · ' : ''}<span>Faktisk</span> <b>${kk(wAct)}</b>` : ''}${wHasP && wHasA && wPlanAct ? ` · <span>${wAct >= wPlanAct ? '+' : ''}${Math.round((wAct / wPlanAct - 1) * 100)} %</span> <span>mot plan</span>${wPlanAct < wPlan ? ' <span>hittil</span>' : ''}` : ''}${staffOn && wMin ? ` · <span>${hrs(wMin)} t</span>${wHasA && wMinA ? ` · <span>${nf0.format(Math.round(wAct / (wMinA / 60)))} kr/t</span>` : wHasP ? ` · <span>${nf0.format(Math.round(wPlan / (wMin / 60)))} kr/t</span> <span class="muted">(plan)</span>` : ''}` : ''}</div>` : ''}</div>`;
   }
-  h += `</div><div class="small muted callegend"><span class="cchip ord">🛒 Bestill</span><span>siste dag å bestille til neste levering</span> · <span class="cchip del bestilt">📦</span><span>bestilt levering</span> · <span class="cchip del mulig">📦</span><span>mulig leveringsdag</span> · <span class="cchip del mottatt">✓</span><span>mottatt</span>${connected ? ` · <span>Planday hentet</span> <span translate="no">${new Date(S.planday.syncedAt).toLocaleString('nb-NO', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}</span>` : S.canManage ? ' · <a href="#oppsett">Koble til Planday</a> <span>for omsetningsplan og faktisk omsetning</span>' : ''}</div></div>`;
+  h += `</div><div class="small muted callegend"><span class="cchip ord">🛒 Bestill</span><span>siste dag å bestille til neste levering</span> · <span class="cchip del bestilt">📦</span><span>bestilt levering</span> · <span class="cchip del mulig">📦</span><span>mulig leveringsdag</span> · <span class="cchip del mottatt">✓</span><span>mottatt</span>${staffOn ? ' · <span>t = planlagte timer, kr/t = omsetning per planlagte time (Staff)</span>' : ''}${connected ? ` · <span>Planday hentet</span> <span translate="no">${new Date(S.planday.syncedAt).toLocaleString('nb-NO', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}</span>` : S.canManage ? ' · <a href="#oppsett">Koble til Planday</a> <span>for omsetningsplan og faktisk omsetning</span>' : ''}</div></div>`;
   return h;
 }
 function bindCal(){
@@ -2472,7 +2482,7 @@ async function loadStaff(from, to){
   STD[k] = {...(c || {}), loading: true, err: null};
   try { const r = await api('GET', `/api/planday/skift?fra=${from}&til=${to}`); STD[k] = {data: r, at: Date.now()}; }
   catch(e){ STD[k] = {...(c || {}), loading: false, err: e.message || 'Kunne ikke hente vaktplanen.'}; }
-  if (view === 'staff') render();
+  if (view === 'staff' || view === 'oversikt') render();
 }
 const hrs = m => { const h = m / 60; return (Math.round(h * 10) / 10).toLocaleString('nb-NO'); };
 const stColor = x => x.color || 'var(--blue)';

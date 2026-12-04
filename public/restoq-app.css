@@ -373,3 +373,4 @@ tr.sel td{background:var(--blue-bg)}
 .st-grid tr.st-sum1 td{border-top:2px solid var(--ink)}
 .st-grid tr.st-sum td.st-emp{background:var(--surface2);font-weight:600}
 .st-daysum{margin-top:12px;min-width:0;width:auto}
+.cd-staff{font-size:12px;margin-top:3px;padding-top:3px;border-top:1px dashed var(--line);font-variant-numeric:tabular-nums}
