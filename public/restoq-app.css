@@ -400,3 +400,14 @@ tr.sel td{background:var(--blue-bg)}
 .pbtab .pbup{color:var(--green);font-weight:700}.pbtab .pbdown{color:var(--red);font-weight:700}
 .pltab tr.res .pbup,.pltab tr.fin .pbup{color:#8fe3b0}.pltab tr.res .pbdown,.pltab tr.fin .pbdown{color:#ffb4ab}.pltab tr.res .muted,.pltab tr.fin .muted{color:inherit;opacity:.7}
 .pltab tr.res td.pbchg,.pltab tr.fin td.pbchg{font-weight:800}
+/* Utskrift av balansen (og andre sider) fra appen: bare innholdet */
+@media print{
+  header,#tabs,nav,.subnav,.pltools,#pbBack,#balPer,#balRef,.toast{display:none!important}
+  body,#main{background:#fff!important;overflow:visible!important;height:auto!important}
+  #main{position:static!important;padding:0!important}
+  .tblwrap{max-height:none!important;overflow:visible!important}
+  .pltab thead th{position:static!important}.pltab td:first-child{position:static!important}
+  .card{box-shadow:none!important;break-inside:avoid}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  @page{size:A4 portrait;margin:10mm}
+}
