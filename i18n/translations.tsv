@@ -2455,3 +2455,28 @@ Egenkapitalen inkluderer resultatet som ikke er overført ennå (resultatkontoen
 Bilag som ikke er bokført i Tripletex, er ikke med.	Vouchers not yet posted in Tripletex are not included.	Nicht in Tripletex gebuchte Belege sind nicht enthalten.	Dokumenty niezaksięgowane w Tripletex nie są uwzględnione.	No se incluyen los comprobantes no contabilizados en Tripletex.
 Balansen går ikke opp – sjekk Tripletex.	The balance sheet does not balance – check Tripletex.	Die Bilanz geht nicht auf – prüfen Sie Tripletex.	Bilans się nie zgadza – sprawdź Tripletex.	El balance no cuadra: revisa Tripletex.
 Koble til Tripletex under Innstillinger for å hente balansen.	Connect Tripletex under Settings to fetch the balance sheet.	Verbinden Sie Tripletex unter Einstellungen, um die Bilanz abzurufen.	Połącz Tripletex w Ustawieniach, aby pobrać bilans.	Conecta Tripletex en Ajustes para obtener el balance.
+Likviditet	Liquidity	Liquidität	Płynność	Liquidez
+Lønnsomhet	Profitability	Rentabilität	Rentowność	Rentabilidad
+Soliditet	Solvency	Solvenz	Wypłacalność	Solvencia
+Meget god	Very good	Sehr gut	Bardzo dobra	Muy buena
+God	Good	Gut	Dobra	Buena
+Tilfredsst.	Satisfactory	Befriedigend	Zadowalająca	Satisfactoria
+Svak	Weak	Schwach	Słaba	Débil
+Ikke tilfredsst.	Unsatisfactory	Unbefriedigend	Niezadowalająca	Insatisfactoria
+Beløp i 1000	Amounts in 1,000	Beträge in 1.000	Kwoty w tys.	Importes en miles
+Hittil {0}	Year to date {0}	Bisher {0}	Od początku {0}	En lo que va de {0}
+Totalrentabilitet i % (Lønnsomhet)	Return on assets % (Profitability)	Gesamtkapitalrendite % (Rentabilität)	Rentowność aktywów % (Rentowność)	Rentabilidad total % (Rentabilidad)
+Resultat av driften i %	Operating margin %	Betriebsergebnis %	Marża operacyjna %	Margen operativo %
+Egenkapitalens rentabilitet før skatt i %	Return on equity before tax %	Eigenkapitalrendite vor Steuern %	Rentowność kapitału przed opodatkowaniem %	Rentabilidad del patrimonio antes de impuestos %
+Egenkapital i % (Soliditet)	Equity ratio % (Solvency)	Eigenkapitalquote % (Solvenz)	Kapitał własny % (Wypłacalność)	Patrimonio % (Solvencia)
+Gjeldsgrad	Debt ratio	Verschuldungsgrad	Wskaźnik zadłużenia	Ratio de endeudamiento
+Driftsinntekter (i 1000)	Operating income (in 1,000)	Betriebserträge (in 1.000)	Przychody operacyjne (tys.)	Ingresos de explotación (miles)
+EBITDA (i 1000)	EBITDA (in 1,000)	EBITDA (in 1.000)	EBITDA (tys.)	EBITDA (miles)
+Resultat før skatt (i 1000)	Earnings before tax (in 1,000)	Ergebnis vor Steuern (in 1.000)	Wynik przed opodatkowaniem (tys.)	Resultado antes de impuestos (miles)
+Henter nøkkeltall fra Tripletex …	Fetching key figures from Tripletex …	Kennzahlen werden aus Tripletex abgerufen …	Pobieranie wskaźników z Tripletex …	Obteniendo indicadores de Tripletex …
+Koble til Tripletex for å se nøkkeltallene.	Connect Tripletex to see the key figures.	Verbinden Sie Tripletex, um die Kennzahlen zu sehen.	Połącz Tripletex, aby zobaczyć wskaźniki.	Conecta Tripletex para ver los indicadores.
+Regnet ut fra Tripletex:	Calculated from Tripletex:	Aus Tripletex berechnet:	Obliczone z Tripletex:	Calculado a partir de Tripletex:
+er hele året,	is the full year,	ist das ganze Jahr,	to cały rok,	es el año completo,
+er	is	ist	to	es
+(ikke omregnet til helt år).	(not annualised).	(nicht auf das Jahr hochgerechnet).	(nieprzeliczone na cały rok).	(no anualizado).
+Vurderingene følger vanlige tommelfingerregler: likviditetsgrad 1 over 2 er meget god og under 0,5 ikke tilfredsstillende; totalrentabilitet over 15 % er meget god og under 1 % ikke tilfredsstillende; egenkapitalandel over 40 % er meget god og under 3 % ikke tilfredsstillende.	Ratings follow common rules of thumb: current ratio above 2 is very good and below 0.5 unsatisfactory; return on assets above 15 % is very good and below 1 % unsatisfactory; equity ratio above 40 % is very good and below 3 % unsatisfactory.	Die Bewertungen folgen gängigen Faustregeln: Liquidität über 2 ist sehr gut, unter 0,5 unbefriedigend; Gesamtkapitalrendite über 15 % sehr gut, unter 1 % unbefriedigend; Eigenkapitalquote über 40 % sehr gut, unter 3 % unbefriedigend.	Oceny wg typowych reguł: płynność powyżej 2 bardzo dobra, poniżej 0,5 niezadowalająca; rentowność aktywów powyżej 15 % bardzo dobra, poniżej 1 % niezadowalająca; kapitał własny powyżej 40 % bardzo dobry, poniżej 3 % niezadowalający.	Las valoraciones siguen reglas generales: liquidez por encima de 2 muy buena y por debajo de 0,5 insatisfactoria; rentabilidad total por encima del 15 % muy buena y por debajo del 1 % insatisfactoria; patrimonio por encima del 40 % muy bueno y por debajo del 3 % insatisfactorio.
