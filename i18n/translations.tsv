@@ -2365,3 +2365,32 @@ Siste måned med regnskapstall	Latest month with accounting figures	Letzter Mona
 Varekostnaden er korrigert for endring i varelageret, og bruttofortjeneste, EBITDA og resultat er justert tilsvarende.	Cost of goods is adjusted for the change in stock, and gross profit, EBITDA and earnings are adjusted accordingly.	Der Wareneinsatz ist um die Bestandsveränderung korrigiert; Rohertrag, EBITDA und Ergebnis sind entsprechend angepasst.	Koszt towarów skorygowano o zmianę zapasów, a zysk brutto, EBITDA i wynik odpowiednio dostosowano.	El coste de mercancías se ajusta por la variación de existencias, y el beneficio bruto, el EBITDA y el resultado se ajustan en consecuencia.
 Les inn fjorårets regnskap i P/L for å sammenligne med i fjor.	Import last year's accounts in P/L to compare with last year.	Lesen Sie die Vorjahreszahlen in P/L ein, um mit dem Vorjahr zu vergleichen.	Wczytaj zeszłoroczne sprawozdanie w P/L, aby porównać z zeszłym rokiem.	Importa las cuentas del año pasado en P/L para comparar.
 Ingen resultatregnskap med månedstall er lest inn ennå.	No income statement with monthly figures has been imported yet.	Noch keine GuV mit Monatszahlen eingelesen.	Nie wczytano jeszcze rachunku wyników z danymi miesięcznymi.	Aún no se ha importado ninguna cuenta de resultados con cifras mensuales.
+Budsjett {0}	Budget {0}	Budget {0}	Budżet {0}	Presupuesto {0}
+Skriv ut / PDF ▾	Print / PDF ▾	Drucken / PDF ▾	Drukuj / PDF ▾	Imprimir / PDF ▾
+Bare P/L-tabellen	Only the P/L table	Nur die GuV-Tabelle	Tylko tabela P/L	Solo la tabla P/L
+P/L-tabellen og nøkkeltall	P/L table and key figures	GuV-Tabelle und Kennzahlen	Tabela P/L i wskaźniki	Tabla P/L e indicadores
+Med kommentarer, uten spørsmål	With comments, without questions	Mit Kommentaren, ohne Fragen	Z komentarzami, bez pytań	Con comentarios, sin preguntas
+Alt: kommentarer og oppfølgingsspørsmål	Everything: comments and follow-up questions	Alles: Kommentare und Rückfragen	Wszystko: komentarze i pytania	Todo: comentarios y preguntas de seguimiento
+‹ Resultatregnskap	‹ Income statement	‹ GuV	‹ Rachunek wyników	‹ Cuenta de resultados
+Legg inn selv	Enter it yourself	Selbst eingeben	Wprowadź samodzielnie	Introducirlo tú mismo
+La AI lage forslag	Let AI make a proposal	KI einen Vorschlag machen lassen	Niech AI przygotuje propozycję	Que la IA haga una propuesta
+Start med tomt budsjett	Start with an empty budget	Mit leerem Budget beginnen	Zacznij od pustego budżetu	Empezar con un presupuesto vacío
+Start med fjorårets tall	Start with last year's figures	Mit Vorjahreszahlen beginnen	Zacznij od zeszłorocznych danych	Empezar con las cifras del año pasado
+Lag forslag	Make proposal	Vorschlag erstellen	Utwórz propozycję	Crear propuesta
+Forventet salgsvekst (%)	Expected sales growth (%)	Erwartetes Umsatzwachstum (%)	Oczekiwany wzrost sprzedaży (%)	Crecimiento de ventas esperado (%)
+Prisøkning kostnader (%)	Cost price increase (%)	Kostensteigerung (%)	Wzrost kosztów (%)	Aumento de costes (%)
+Andre forhold (valgfritt)	Other factors (optional)	Weitere Faktoren (optional)	Inne czynniki (opcjonalnie)	Otros factores (opcional)
+Lagre budsjett	Save budget	Budget speichern	Zapisz budżet	Guardar presupuesto
+Nytt AI-forslag	New AI proposal	Neuer KI-Vorschlag	Nowa propozycja AI	Nueva propuesta de IA
+AI-forslag	AI proposal	KI-Vorschlag	Propozycja AI	Propuesta de IA
+Lagt inn manuelt	Entered manually	Manuell eingegeben	Wprowadzono ręcznie	Introducido manualmente
+Ikke lagret	Not saved	Nicht gespeichert	Niezapisane	No guardado
+Forutsetninger i forslaget	Assumptions in the proposal	Annahmen im Vorschlag	Założenia propozycji	Supuestos de la propuesta
+Kroner (eks. mva)	NOK (excl. VAT)	NOK (ohne MwSt.)	NOK (bez VAT)	NOK (sin IVA)
+Sum {0}	Total {0}	Summe {0}	Suma {0}	Total {0}
+Med nøkkeltall	With key figures	Mit Kennzahlen	Ze wskaźnikami	Con indicadores
+Henter budsjettet …	Fetching the budget …	Budget wird abgerufen …	Pobieranie budżetu …	Obteniendo el presupuesto …
+Budsjettforslaget er klart.	The budget proposal is ready.	Der Budgetvorschlag ist fertig.	Propozycja budżetu jest gotowa.	La propuesta de presupuesto está lista.
+Lage nytt AI-forslag?	Make a new AI proposal?	Neuen KI-Vorschlag erstellen?	Utworzyć nową propozycję AI?	¿Crear una nueva propuesta de IA?
+Det nye forslaget erstatter budsjettet som er lagret nå.	The new proposal replaces the budget saved now.	Der neue Vorschlag ersetzt das aktuell gespeicherte Budget.	Nowa propozycja zastąpi zapisany budżet.	La nueva propuesta sustituye al presupuesto guardado.
+Lag nytt forslag	Make new proposal	Neuen Vorschlag erstellen	Utwórz nową propozycję	Crear nueva propuesta

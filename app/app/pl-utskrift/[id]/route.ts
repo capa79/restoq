@@ -7,7 +7,7 @@ import { commentSections, flagText } from "@/lib/pl/comments";
 
 // Utskriftsvennlig side for resultatregnskapet (P/L) – skriv ut eller lagre som PDF fra nettleseren.
 // Samme oppstilling som i appen, i kundens farger, med kommentarene (og rettelsene) etterpå.
-// Bare kundens administrator. ?k=1000, ?kontoer=0/1, ?kommentarer=0/1, ?oppfolging=0/1, ?skriv=1 åpner utskriftsdialogen.
+// Bare kundens administrator. ?k=1000, ?kontoer=0/1, ?nokkeltall=0/1, ?kommentarer=0/1, ?oppfolging=0/1, ?skriv=1 åpner utskriftsdialogen.
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const hex = (c: string, fb: string) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c : fb);
 const ink = (h: string) => { const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16); return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? "#141A18" : "#FFFFFF"; };
@@ -24,7 +24,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const sp = new URL(req.url).searchParams;
   const st = doc.statement; const rep = buildReport(st, computeStatement(st), doc.stock);
   const k = sp.get("k") === "1" ? 1 : sp.get("k") === "1000" ? 1000 : rep.cols.length > 6 ? 1000 : 1;
-  const opt = { kontoer: sp.get("kontoer") === "1", kommentarer: sp.get("kommentarer") !== "0", oppfolging: sp.get("oppfolging") !== "0", skriv: sp.get("skriv") === "1" };
+  const opt = { kontoer: sp.get("kontoer") === "1", nokkeltall: sp.get("nokkeltall") !== "0", kommentarer: sp.get("kommentarer") !== "0", oppfolging: sp.get("oppfolging") !== "0", skriv: sp.get("skriv") === "1" };
   const brand = await getBrand(u.org_id!);
   const HEAD = hex(brand.head, "#141A18"), ACC = hex(brand.accent, "#D2372B");
   const logo = typeof brand.logo === "string" && (brand.logo.startsWith("/") || brand.logo.startsWith("data:image/")) ? brand.logo : null;
@@ -54,7 +54,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       ${secs.map((s) => `<h3>${esc(s.title)}</h3>${s.entries.map((e) => `<div class="c">${e.label ? `<div class="cl">${esc(e.label)}</div>` : ""}<div class="ct">${esc(e.text)}</div>${e.sub ? `<div class="cs">${esc(e.sub)}</div>` : ""}${flagText(e.flag) ? `<div class="cf">${esc(flagText(e.flag))}</div>` : ""}${e.followUps.map((f) => `<div class="fu"><b>Oppfølging (${esc(f.by)}):</b> ${esc(f.q)}<br><span>${esc(f.a)}</span></div>`).join("")}</div>`).join("")}`).join("")}</section>`;
   }
 
-  const q = (o: Record<string, string>) => "?" + new URLSearchParams({ k: String(k), kontoer: opt.kontoer ? "1" : "0", kommentarer: opt.kommentarer ? "1" : "0", oppfolging: opt.oppfolging ? "1" : "0", ...o }).toString();
+  const q = (o: Record<string, string>) => "?" + new URLSearchParams({ k: String(k), kontoer: opt.kontoer ? "1" : "0", nokkeltall: opt.nokkeltall ? "1" : "0", kommentarer: opt.kommentarer ? "1" : "0", oppfolging: opt.oppfolging ? "1" : "0", ...o }).toString();
   const toggle = (key: keyof typeof opt, label: string) => `<a class="opt ${opt[key] ? "on" : ""}" href="${q({ [key]: opt[key] ? "0" : "1" })}">${opt[key] ? "✓ " : ""}${label}</a>`;
 
   const html = `<!DOCTYPE html><html lang="nb"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -91,12 +91,12 @@ h3{font-size:12pt;margin:16px 0 6px;color:var(--head);border-bottom:2px solid va
 @page{size:A4 landscape;margin:9mm}
 @media print{body{background:#fff}.tools{display:none}.page{box-shadow:none;margin:0;max-width:none;padding:0}.comments{break-before:page}.kpi{break-inside:avoid}thead{display:table-header-group}tr{break-inside:avoid}}
 </style></head><body>
-<div class="tools"><button onclick="window.print()">Skriv ut / lagre som PDF</button>${toggle("kontoer", "Med kontoer")}${toggle("kommentarer", "Med kommentarer")}${opt.kommentarer ? toggle("oppfolging", "Med oppfølgingsspørsmål") : ""}<a class="opt ${k === 1000 ? "on" : ""}" href="${q({ k: k === 1000 ? "1" : "1000" })}">${k === 1000 ? "✓ " : ""}Tusen kr</a><span class="hint">Velg «Lagre som PDF» i utskriftsvinduet for å få en PDF.</span></div>
+<div class="tools"><button onclick="window.print()">Skriv ut / lagre som PDF</button>${toggle("kontoer", "Med kontoer")}${toggle("nokkeltall", "Med nøkkeltall")}${toggle("kommentarer", "Med kommentarer")}${opt.kommentarer ? toggle("oppfolging", "Med oppfølgingsspørsmål") : ""}<a class="opt ${k === 1000 ? "on" : ""}" href="${q({ k: k === 1000 ? "1" : "1000" })}">${k === 1000 ? "✓ " : ""}Tusen kr</a><span class="hint">Velg «Lagre som PDF» i utskriftsvinduet for å få en PDF.</span></div>
 <div class="page">
 <div class="band"><div><h1>Resultatregnskap · ${esc(per)}</h1></div>${logo ? `<img src="${esc(logo)}" alt="">` : ""}<div class="sub">${esc(company)} · ${k === 1000 ? "Beløp i 1 000 kr" : "Beløp i kr"} · Prosent av salgsinntektene (netto) · Negative tall i parentes · Kilde: ${esc(doc.source.type === "tripletex" ? "Tripletex" : doc.source.fileName ?? "fil")}</div></div>
 ${bad.length ? `<div class="warn">${bad.length} sum${bad.length === 1 ? "" : "mer"} i originaldokumentet stemmer ikke med summen av linjene. Sjekk tallene før de brukes.</div>` : ""}
 <table><thead>${head}</thead><tbody>${stmt}</tbody></table>
-<div class="kpi"><div class="band"><h2>Nøkkeltall</h2></div><table><thead>${head.replace(k === 1000 ? "Beløp i 1 000 kr" : "Beløp i kr", "")}</thead><tbody>${kpi}</tbody></table></div>
+${opt.nokkeltall ? `<div class="kpi"><div class="band"><h2>Nøkkeltall</h2></div><table><thead>${head.replace(k === 1000 ? "Beløp i 1 000 kr" : "Beløp i kr", "")}</thead><tbody>${kpi}</tbody></table></div>` : ""}
 ${comments}
 <div class="foot">Laget i Restoq ${new Date().toLocaleDateString("nb-NO")} av ${esc(u.name || u.email)}. Tallene er regnet ut fra kontolinjene i regnskapet.</div>
 </div>
