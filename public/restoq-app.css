@@ -129,6 +129,9 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--surface2)}
   header.top{padding:8px 12px;gap:8px} header.top .brand{display:none}
   .sync span{display:none} .iconbtn .lbl{display:none}
   main{padding:14px 12px 100px} nav.tabs button{font-size:11px;padding:6px 2px}
+  /* Mange faner: fanelinja kan dras sideveis på smale skjermer, så navnene ikke blir kuttet */
+  nav.tabs{justify-content:flex-start;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch} nav.tabs::-webkit-scrollbar{display:none}
+  nav.tabs button{flex:1 0 auto;min-width:64px;padding:6px 6px}
   .seg button{min-width:0;flex-basis:100%}
 }
 .fbfloat{position:fixed;right:16px;bottom:96px;z-index:25;background:var(--head);color:var(--head-ink);border:0;border-radius:99px;padding:10px 16px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.2);cursor:pointer;min-height:44px}
