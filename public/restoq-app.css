@@ -374,3 +374,12 @@ tr.sel td{background:var(--blue-bg)}
 .st-grid tr.st-sum td.st-emp{background:var(--surface2);font-weight:600}
 .st-daysum{margin-top:12px;min-width:0;width:auto}
 .cd-staff{font-size:12px;margin-top:3px;padding-top:3px;border-top:1px dashed var(--line);font-variant-numeric:tabular-nums}
+/* Dispo: egen meny over innholdet */
+.wrap.subnav{flex-direction:row;gap:6px;flex-wrap:wrap;margin:0 auto 14px}
+.subnav[hidden]{display:none}
+.subnav .num{font-size:12px;font-weight:700;background:var(--red);color:#fff;border-radius:9px;padding:0 6px;margin-left:2px}
+.subnav .num.amber{background:var(--amber)}
+.subnav .chip.on .num{background:var(--head-ink);color:var(--head)}
+/* Oversikt (hovedsiden): ett kort per modul */
+.home-grid{gap:14px}
+.home-tiles .tile .big{font-size:26px}
