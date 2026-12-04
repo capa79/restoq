@@ -1815,6 +1815,8 @@ function vOppsett(){
     <div class="grid g4" style="align-items:end"><label class="f">Uke starter (mandag)<input type="date" id="wkFrom" value="${addDays(C.today, -((pd(C.today).getDay()+6)%7) - 7)}"></label><label class="f">Salg mat (kr eks. mva)<input type="text" inputmode="numeric" id="wkSales"></label><label class="f">Salg totalt (kr eks. mva)<input type="text" inputmode="numeric" id="wkTotal" placeholder="valgfritt"></label><button class="btn" id="wkAdd">Legg til uke</button></div>
     <div class="tblwrap" style="max-height:300px"><table><thead><tr><th>Uke</th><th>Fra</th><th class="n">Salg mat</th><th class="n">Salg totalt</th><th class="n">Andel mat</th><th></th></tr></thead><tbody>${weeks.map(w => { const pt = w.total == null ? pdWeek(w.from) : null; const tot = w.total ?? pt; return `<tr><td>${w.wk}</td><td>${fmtDL(w.from)}</td><td class="n">${kr(w.sales)}</td><td class="n">${tot != null ? kr(tot) + (pt != null ? ' <span class="isub">Planday</span>' : '') : '–'}</td><td class="n">${tot ? nf0.format(Math.round(w.sales / tot * 100)) + ' %' : '–'}</td><td class="n"><button class="btn sm danger" data-wkdel="${w.from}">Slett</button></td></tr>`; }).join('')}</tbody></table></div></div>`;
   h += `<div class="row" style="justify-content:flex-end"><button class="btn primary lg" id="sSave" ${roM()}>Lagre innstillinger</button></div>`;
+  // Hvelv: innlogginger (f.eks. til kassasystemet) som Restoq bruker til automatisk henting – bare administrator
+  if (MODE_API && PERMS.admin) h += `<div class="card grid" style="gap:10px" id="vaultCard"><h3 class="row" style="gap:8px">🔒 <span>Hvelv (innlogginger)</span></h3><div class="small muted">Lagre innlogginger Restoq skal bruke til å hente tall automatisk, f.eks. fra kassasystemet. Brukernavn og passord krypteres og vises aldri igjen etter at de er lagret – heller ikke for administrator. Bruk gjerne en egen bruker med bare lesetilgang i kassasystemet.</div><div id="vaultBox"><span class="spin"></span></div></div>`;
   if (MODE_API && S.canManage && (S.integrations || {}).easytable) h += `<div class="card grid" style="gap:10px" id="etCard"><h3 class="row" style="gap:8px">${dotHtml(S.integrations.easytable.connected ? (S.integrations.easytable.error ? 'err' : 'ok') : 'off')}<span>Easytable (bookingsystem)</span></h3><div id="etBox"></div></div>`;
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="pdCard"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Planday</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'planday'))}</h3><div class="small muted">Omsetningsplan (budsjett) og faktisk omsetning per dag hentes fra Planday og vises i kalenderen på Oversikt.</div><div id="pdBody" class="muted small">Henter status …</div></div>`;
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="ttxCard"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Regnskap</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'accounting'))}</h3><div class="small muted">Regnskapssystem: Tripletex</div><div id="ttxBody" class="muted small">Henter status …</div></div>
@@ -1838,6 +1840,7 @@ function vOppsett(){
   if ($('#ttxCard')) loadTtx();
   if ($('#pdCard')) loadPlanday();
   if ($('#etCard')) drawEasytable();
+  if ($('#vaultCard')) drawVault();
   if ($('#keysCard')) loadKeys();
   $('#wkAdd').onclick = async () => { const f = $('#wkFrom').value, v = num($('#wkSales').value.replace(/\s/g,'')), t = num(($('#wkTotal').value || '').replace(/\s/g,'')); if (!f || !v){ toast('Fyll inn dato og salg mat.'); return; } if (t != null && t < v){ toast('Salg totalt kan ikke være lavere enn salg mat.'); return; } const s = read(); s.weeks = s.weeks.filter(w => w.from !== f); s.weeks.push({wk:isoWeek(pd(f)), from:f, sales:v, ...(t != null ? {total:t} : {})}); await saveSettings(s); toast('Uka er lagt til.'); };
   document.querySelectorAll('[data-wkdel]').forEach(b => b.onclick = async () => { const s = read(); s.weeks = s.weeks.filter(w => w.from !== b.dataset.wkdel); await saveSettings(s); });
@@ -3114,6 +3117,38 @@ function accountMapModal(){
   });
 }
 /** Innstillinger → Easytable: koble til med place token (og API-nøkkel), hent nå, koble fra. Hvem som ser Booking, velges under Brukere. */
+/* ===== Hvelv: innlogginger (bare administrator). Passord sendes aldri tilbake fra serveren. ===== */
+let VAULT = null;
+async function drawVault(){
+  const box = $('#vaultBox'); if (!box) return;
+  if (!VAULT){ try { VAULT = (await api('GET', '/api/hvelv')).items || []; } catch(e){ box.innerHTML = `<div class="note bad small"><div>${esc(e.message || 'Kunne ikke hente hvelvet.')}</div></div>`; return; } }
+  const kindLbl = k => k === 'katria' ? 'Kassasystem (Katria)' : 'Annet';
+  box.innerHTML = `${VAULT.length ? `<table><thead><tr><th>Navn</th><th>Type</th><th>Brukernavn</th><th>Passord</th><th>Sist brukt</th><th></th></tr></thead><tbody>${VAULT.map(v => `<tr><td><b translate="no">${esc(v.name)}</b>${v.url ? `<div class="small muted" translate="no">${esc(v.url)}</div>` : ''}</td><td>${kindLbl(v.kind)}</td><td translate="no">${esc(v.userHint)}</td><td>●●●●●●●● <span class="small muted">lagret</span></td><td class="small">${v.lastUsedAt ? `${new Date(v.lastUsedAt).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}${v.lastResult ? `<div class="muted">${esc(v.lastResult)}</div>` : ''}` : '<span class="muted">aldri</span>'}</td><td class="nowrap"><button class="btn sm" data-vedit="${v.id}">Endre</button> <button class="btn sm" data-vdel="${v.id}">Slett</button></td></tr>`).join('')}</tbody></table>` : '<div class="small muted">Ingen innlogginger lagret ennå.</div>'}
+    <div><button class="btn" id="vAdd">+ Legg til innlogging</button></div>`;
+  $('#vAdd').onclick = () => vaultForm(null);
+  box.querySelectorAll('[data-vedit]').forEach(b => b.onclick = () => vaultForm(VAULT.find(v => v.id === b.dataset.vedit)));
+  box.querySelectorAll('[data-vdel]').forEach(b => b.onclick = () => { const v = VAULT.find(x => x.id === b.dataset.vdel); confirmBox('Slette innloggingen?', `«${v.name}» slettes fra hvelvet, og automatisk henting som bruker den stopper.`, 'Slett', async () => { await api('DELETE', '/api/hvelv?id=' + v.id); VAULT = null; drawVault(); toast('Innloggingen er slettet.'); }); });
+}
+function vaultForm(v){
+  modal(`<h3>${v ? 'Endre innlogging' : 'Ny innlogging'}</h3>
+    <form id="vForm" class="grid" style="gap:10px" autocomplete="off">
+      <label class="f">Navn<input name="name" required maxlength="80" value="${esc(v ? v.name : 'Katria')}" placeholder="F.eks. Katria"></label>
+      <label class="f">Type<select name="kind"><option value="katria" ${!v || v.kind === 'katria' ? 'selected' : ''}>Kassasystem (Katria)</option><option value="annet" ${v && v.kind === 'annet' ? 'selected' : ''}>Annet</option></select></label>
+      <label class="f">Adresse til innloggingssiden<input name="url" inputmode="url" value="${esc(v ? v.url : '')}" placeholder="https://…"></label>
+      <label class="f">Brukernavn${v ? ` <span class="small muted">(tomt = behold ${esc(v.userHint)})</span>` : ''}<input name="username" autocomplete="off" ${v ? '' : 'required'}></label>
+      <label class="f">Passord${v ? ' <span class="small muted">(tomt = behold det lagrede)</span>' : ''}<input name="password" type="password" autocomplete="new-password" ${v ? '' : 'required'}></label>
+      <label class="f">Notat (valgfritt)<input name="note" maxlength="500" value="${esc(v ? v.note : '')}"></label>
+      <div class="small muted">Lagres kryptert. Restoq viser aldri brukernavnet eller passordet igjen.</div>
+      <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-close>Avbryt</button><button class="btn primary" type="submit">Lagre</button></div>
+    </form>`, m => {
+    m.querySelector('#vForm').onsubmit = async e => {
+      e.preventDefault(); const f = new FormData(e.target); const body = Object.fromEntries(f.entries()); if (v) body.id = v.id;
+      const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
+      try { await api('POST', '/api/hvelv', body); e.target.reset(); closeModal(); VAULT = null; drawVault(); toast('Innloggingen er lagret i hvelvet.'); }
+      catch(err){ toast(err.message || 'Kunne ikke lagre.'); btn.disabled = false; }
+    };
+  });
+}
 function drawEasytable(){
   const box = $('#etBox'); if (!box) return; const et = S.integrations.easytable || {};
   if (!et.connected){
