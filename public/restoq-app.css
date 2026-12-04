@@ -436,3 +436,5 @@ tr.sel td{background:var(--blue-bg)}
 .kf-tab{width:100%;font-variant-numeric:tabular-nums}.kf-tab td,.kf-tab th{white-space:nowrap}.kf-tab td:first-child{white-space:normal}
 .kf-ind.click{cursor:pointer}.kf-ind.click:hover{border-color:var(--brand)}
 .kf-tab tr.click{cursor:pointer}.kf-tab tr.click:hover td{background:var(--grey-bg)}
+.kf-more>summary{list-style:none;display:inline-flex}.kf-more>summary::-webkit-details-marker{display:none}
+.kf-more[open]>summary{margin-bottom:10px}

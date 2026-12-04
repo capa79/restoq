@@ -656,7 +656,7 @@ function kfGauge(v, prev, steps, prevLabel){
 /* Nøkkeltall som på Proff: indikatorer (likviditet, lønnsomhet, soliditet) og tabell – fra Tripletex via P/L-modulen */
 let KF_HOME = null;
 async function loadKfHome(fresh){ KF_HOME = {...(KF_HOME || {}), loading: true}; try { KF_HOME = {data: await api('GET', '/api/pl/nokkeltall' + (fresh ? '?ny=1' : ''))}; } catch(e){ KF_HOME = {err: e.message || 'Kunne ikke hente nøkkeltallene.'}; } if (view === 'oversikt' || view === 'pl') render(); }
-function kfHomeHtml(){
+function kfHomeHtml(collapsible){
   if (!KF_HOME) loadKfHome();
   if (!KF_HOME || KF_HOME.loading && !KF_HOME.data) return '<div class="muted small">Henter nøkkeltall fra Tripletex …</div>';
   if (KF_HOME.err) return `<div class="muted small">${esc(KF_HOME.err)}</div>`;
@@ -669,8 +669,8 @@ function kfHomeHtml(){
   const ind = (title, key, vkey, unit) => { const r = D.ratings[key]; return `<div class="kf-ind click" data-kf="${vkey}" tabindex="0" role="button" aria-label="${title}: vis detaljer"><div class="kf-txt"><div class="kf-title">${title}</div><div class="kf-badge ${cls(r[1])}">${r[1] ? short(r[1]) : '–'}</div><div class="kf-v">${fmtV(V[vkey][1], unit)}</div><div class="small muted"><span>${esc(P[0].label)}:</span> <span class="${cls(r[0])}-t">${r[0] ? short(r[0]) : '–'}</span> ${fmtV(V[vkey][0], unit)}</div></div>${kfGauge(V[vkey][1], V[vkey][0], STEPS[key], P[0].label)}</div>`; };
   const rows = [['Totalrentabilitet i % (Lønnsomhet)', 'totalrentabilitet', '%'], ['Resultat av driften i %', 'driftsmargin', '%'], ['Egenkapitalens rentabilitet før skatt i %', 'ekRentabilitet', '%'], ['Likviditetsgrad 1', 'likviditetsgrad1', 'x'], ['Egenkapital i % (Soliditet)', 'egenkapitalandel', '%'], ['Gjeldsgrad', 'gjeldsgrad', 'x'], ['Driftsinntekter (i 1000)', 'driftsinntekter', 'k'], ['EBITDA (i 1000)', 'ebitda', 'k'], ['Resultat før skatt (i 1000)', 'resultatForSkatt', 'k']];
   return `<div class="grid g3 kf-inds">${ind('Likviditet', 'likviditet', 'likviditetsgrad1', 'x')}${ind('Lønnsomhet', 'lonnsomhet', 'totalrentabilitet', '%')}${ind('Soliditet', 'soliditet', 'egenkapitalandel', '%')}</div>
-    <div class="bk-wrap"><table class="kf-tab"><thead><tr><th>Beløp i 1000</th>${P.map(p => `<th class="n">${esc(p.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(([l, k, u]) => `<tr class="click" data-kf="${k}" tabindex="0"><td>${l} <span class="muted">›</span></td>${V[k].map(v => `<td class="n">${fmtV(v, u)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <div class="small muted"><span>Regnet ut fra Tripletex:</span> <span>${esc(P[0].label)}</span> <span>er hele året,</span> <span>${esc(P[1].label)}</span> <span>er</span> ${fmtD(P[1].from)}–${fmtD(P[1].to)} <span>(ikke omregnet til helt år).</span> <span>Vurderingene følger vanlige tommelfingerregler: likviditetsgrad 1 over 2 er meget god og under 0,5 ikke tilfredsstillende; totalrentabilitet over 15 % er meget god og under 1 % ikke tilfredsstillende; egenkapitalandel over 40 % er meget god og under 3 % ikke tilfredsstillende.</span> <span>Trykk på et tall for å se hvordan det er regnet ut.</span> <button class="btn sm" id="kfRef">Hent på nytt</button></div>`;
+    ${collapsible ? `<details class="kf-more" ${UI.kfOpen ? 'open' : ''}><summary class="btn sm">${UI.kfOpen ? 'Skjul nøkkeltallstabellen' : 'Vis alle nøkkeltall'}</summary>` : ''}<div class="bk-wrap"><table class="kf-tab"><thead><tr><th>Beløp i 1000</th>${P.map(p => `<th class="n">${esc(p.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(([l, k, u]) => `<tr class="click" data-kf="${k}" tabindex="0"><td>${l} <span class="muted">›</span></td>${V[k].map(v => `<td class="n">${fmtV(v, u)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="small muted"><span>Regnet ut fra Tripletex:</span> <span>${esc(P[0].label)}</span> <span>er hele året,</span> <span>${esc(P[1].label)}</span> <span>er</span> ${fmtD(P[1].from)}–${fmtD(P[1].to)} <span>(ikke omregnet til helt år).</span> <span>Vurderingene følger vanlige tommelfingerregler: likviditetsgrad 1 over 2 er meget god og under 0,5 ikke tilfredsstillende; totalrentabilitet over 15 % er meget god og under 1 % ikke tilfredsstillende; egenkapitalandel over 40 % er meget god og under 3 % ikke tilfredsstillende.</span> <span>Trykk på et tall for å se hvordan det er regnet ut.</span> <button class="btn sm" id="kfRef">Hent på nytt</button></div>${collapsible ? '</details>' : ''}`;
 }
 /** Bor ned i et nøkkeltall: formel, tallene bak (fra Tripletex) for begge perioder, hva det betyr og vurderingsskala */
 const KF_DEF = {
@@ -713,6 +713,7 @@ function kfDrill(key){
 /** Klikk og tastatur på nøkkeltallene (Oversikt og P/L) */
 function bindKf(root){
   (root || document).querySelectorAll('[data-kf]').forEach(el => { el.onclick = () => kfDrill(el.dataset.kf); el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); kfDrill(el.dataset.kf); } }; });
+  const dm = (root || document).querySelector('.kf-more'); if (dm) dm.ontoggle = () => { UI.kfOpen = dm.open; const sm = dm.querySelector('summary'); if (sm) sm.textContent = dm.open ? 'Skjul nøkkeltallstabellen' : 'Vis alle nøkkeltall'; };
   const r = (root || document).querySelector('#kfRef'); if (r) r.onclick = e => { e.stopPropagation(); KF_HOME = null; loadKfHome(true); render(); };
 }
 /* ================= OVERSIKT (hovedsiden) =================
@@ -728,8 +729,6 @@ function vHome(){
     <div class="row head-acts">${clockHtml()}</div></div>`;
   if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
   const cards = [];
-  // Nøkkeltall som på Proff (bare for dem med P/L-tilgang) – øverst på siden, før kalenderen
-  if (plOn) h += `<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Nøkkeltall</h3><button class="btn sm" data-go="pl">Åpne P/L</button></div>${kfHomeHtml()}</div>`;
 
   // Dispo: lager og innkjøp
   if (dispoOn){
