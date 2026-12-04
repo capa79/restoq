@@ -2317,3 +2317,10 @@ Timer	Hours	Stunden	Godziny	Horas
 {0} t	{0} h	{0} Std.	{0} godz.	{0} h
 Vaktene hentes direkte fra Planday når du åpner perioden, og lagres ikke i Restoq. Timene er planlagt tid fra start til slutt på vakten (inkludert pauser).	Shifts are fetched directly from Planday when you open the period, and are not stored in Restoq. Hours are planned time from start to end of the shift (including breaks).	Schichten werden beim Öffnen des Zeitraums direkt aus Planday abgerufen und nicht in Restoq gespeichert. Stunden sind die geplante Zeit von Beginn bis Ende der Schicht (inklusive Pausen).	Zmiany są pobierane bezpośrednio z Planday po otwarciu okresu i nie są zapisywane w Restoq. Godziny to planowany czas od początku do końca zmiany (z przerwami).	Los turnos se obtienen directamente de Planday al abrir el periodo y no se guardan en Restoq. Las horas son el tiempo planificado del inicio al fin del turno (incluidas pausas).
 Ledig vakt	Open shift	Offene Schicht	Wolna zmiana	Turno abierto
+Planlagt omsetning	Planned revenue	Geplanter Umsatz	Planowany obrót	Facturación planificada
+Faktisk omsetning	Actual revenue	Tatsächlicher Umsatz	Rzeczywisty obrót	Facturación real
+Effektivitet plan (kr/t)	Efficiency, plan (NOK/h)	Effizienz Plan (NOK/Std.)	Wydajność plan (NOK/godz.)	Eficiencia plan (NOK/h)
+Effektivitet faktisk (kr/t)	Efficiency, actual (NOK/h)	Effizienz tatsächlich (NOK/Std.)	Wydajność rzeczywista (NOK/godz.)	Eficiencia real (NOK/h)
+Omsetning (planlagt og faktisk) kommer fra Planday	Revenue (planned and actual) comes from Planday	Umsatz (geplant und tatsächlich) kommt aus Planday	Obrót (planowany i rzeczywisty) pochodzi z Planday	La facturación (planificada y real) viene de Planday
+sist hentet {0}	last fetched {0}	zuletzt abgerufen {0}	ostatnio pobrano {0}	última obtención {0}
+Effektivitet = omsetning delt på planlagte timer.	Efficiency = revenue divided by planned hours.	Effizienz = Umsatz geteilt durch geplante Stunden.	Wydajność = obrót podzielony przez zaplanowane godziny.	Eficiencia = facturación dividida por horas planificadas.

@@ -6,7 +6,7 @@
 // Restoq leser bare: daglige omsetningsbudsjetter (GET /revenue/v1.0/budgets) og daglig omsetning (GET /revenue/v1.0/revenue).
 import { db } from "./db";
 import { decrypt, encrypt } from "./crypto";
-import { putDoc } from "./invoices";
+import { getDoc, putDoc } from "./invoices";
 
 const API = process.env.PLANDAY_API_BASE || "https://openapi.planday.com";
 const TOKEN_URL = process.env.PLANDAY_TOKEN_URL || "https://id.planday.com/connect/token";
@@ -261,5 +261,9 @@ export async function plandayShifts(orgId: number, from: string, to: string) {
     });
   }
   shifts.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start) || a.employee.localeCompare(b.employee));
-  return { from, to, shifts, missing: meta.missing, departments: info.departments.filter((d) => deps.includes(d.id)).map((d) => d.name) };
+  // Planlagt (budsjett) og faktisk omsetning per dag fra siste henting fra Planday (config/planday)
+  const pd = await getDoc<{ days?: Record<string, { plan?: number; actual?: number }>; syncedAt?: string }>(orgId, "config", "planday");
+  const revenue: Record<string, { plan?: number; actual?: number }> = {};
+  for (const [d, v] of Object.entries(pd?.days ?? {})) if (d >= from && d <= to) revenue[d] = v;
+  return { from, to, shifts, revenue, revenueSyncedAt: pd?.syncedAt ?? null, missing: meta.missing, departments: info.departments.filter((d) => deps.includes(d.id)).map((d) => d.name) };
 }

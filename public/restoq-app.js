@@ -2491,14 +2491,34 @@ function staffRows(shifts){
   return [...groups.entries()].sort((a, b) => a[0] === 'Ledige vakter' ? -1 : b[0] === 'Ledige vakter' ? 1 : a[0] === 'Uten gruppe' ? 1 : b[0] === 'Uten gruppe' ? -1 : nat(a[0], b[0]))
     .map(([g, rows]) => [g, [...rows.values()].sort((a, b) => nat(a.name, b.name))]);
 }
-function staffWeekHtml(shifts, days){
+/** Sum per dag: timer, planlagt og faktisk omsetning, effektivitet (omsetning per planlagte time) */
+function staffSums(shifts, days, rev){
+  return days.map(d => {
+    const m = shifts.filter(x => x.date === d && x.employeeId).reduce((t, x) => t + x.minutes, 0);
+    const r = (rev || {})[d] || {};
+    const h = m / 60;
+    return {d, m, plan: r.plan ?? null, actual: r.actual ?? null, effPlan: h && r.plan != null ? r.plan / h : null, effAct: h && r.actual != null ? r.actual / h : null};
+  });
+}
+const krN = v => v == null ? '<span class="muted">–</span>' : kr(v);
+function staffSumRows(sums, lead, tail){
+  // Totalen for effektivitet bruker bare timene på dager som har omsetning
+  const tot = sums.reduce((a, x) => ({m: a.m + x.m, plan: x.plan == null ? a.plan : (a.plan || 0) + x.plan, actual: x.actual == null ? a.actual : (a.actual || 0) + x.actual, mp: a.mp + (x.plan == null ? 0 : x.m), ma: a.ma + (x.actual == null ? 0 : x.m)}), {m: 0, plan: null, actual: null, mp: 0, ma: 0});
+  const row = (lbl, f, t, cls) => `<tr class="st-sum${cls ? ' ' + cls : ''}">${lead ? `<td class="st-emp">${lbl}</td>` : ''}${sums.map(x => `<td class="n${x.d === C.today ? ' st-today' : ''}">${f(x)}</td>`).join('')}${tail ? `<td class="n"><b>${t}</b></td>` : ''}</tr>`;
+  return row('Timer', x => hrs(x.m), hrs(tot.m), 'st-sum1')
+    + row('Planlagt omsetning', x => krN(x.plan), krN(tot.plan))
+    + row('Faktisk omsetning', x => krN(x.actual), krN(tot.actual))
+    + row('Effektivitet plan (kr/t)', x => krN(x.effPlan), krN(tot.mp && tot.plan != null ? tot.plan / (tot.mp / 60) : null))
+    + row('Effektivitet faktisk (kr/t)', x => x.effAct == null ? krN(null) : `<b>${kr(x.effAct)}</b>`, krN(tot.ma && tot.actual != null ? tot.actual / (tot.ma / 60) : null));
+}
+function staffWeekHtml(shifts, days, rev){
   if (!shifts.length) return '<div class="empty">Ingen vakter i perioden.</div>';
   const today = C.today;
   const dayTot = d => shifts.filter(x => x.date === d && x.employeeId).reduce((t, x) => t + x.minutes, 0);
   const cell = x => `<div class="st-shift${x.employeeId ? '' : ' st-open'}${/draft/i.test(x.status) ? ' st-draft' : ''}" style="--c:${esc(stColor(x))}" title="${esc(`${x.start}–${x.end}${x.position ? ' · ' + x.position : ''}${x.type ? ' · ' + x.type : ''}${x.comment ? ' · ' + x.comment : ''}`)}"><b>${esc(x.start)}–${esc(x.end)}</b>${x.position || x.type ? `<span class="notranslate">${esc(x.position || x.type)}</span>` : ''}</div>`;
   return `<table class="st-grid"><thead><tr><th class="st-emp"></th>${days.map(d => `<th class="${d === today ? 'st-today' : ''}"><div>${cap(WD[pd(d).getDay()])} ${fmtD(d)}</div><div class="small muted">${hrs(dayTot(d))} t</div></th>`).join('')}<th class="n">Timer</th></tr></thead><tbody>
     ${staffRows(shifts).map(([g, rows]) => `<tr class="st-grp"><td colspan="${days.length + 2}"><b class="notranslate">${esc(g)}</b> <span class="small muted">${nf0.format(rows.length)}</span></td></tr>` + rows.map(r => `<tr><td class="st-emp notranslate">${esc(r.name)}</td>${days.map(d => `<td class="${d === today ? 'st-today' : ''}">${r.list.filter(x => x.date === d).map(cell).join('')}</td>`).join('')}<td class="n"><b>${hrs(r.list.reduce((t, x) => t + x.minutes, 0))}</b></td></tr>`).join('')).join('')}
-  </tbody></table>`;
+  </tbody><tfoot>${staffSumRows(staffSums(shifts, days, rev), true, true)}</tfoot></table>`;
 }
 function staffDayHtml(shifts, day){
   const list = shifts.filter(x => x.date === day);
@@ -2547,8 +2567,9 @@ function vStaff(){
     </div>
     ${cd && cd.err ? `<div class="note warn"><div>${esc(cd.err)}</div></div>` : ''}
     ${!d && !(cd && cd.err) ? '<div class="empty">Henter vaktplanen fra Planday …</div>' : ''}
-    ${d ? `<div class="bk-wrap">${per === 'dag' ? staffDayHtml(shifts, day) : staffWeekHtml(shifts, days)}</div>` : ''}
-    <div class="small muted">Vaktene hentes direkte fra Planday når du åpner perioden, og lagres ikke i Restoq. Timene er planlagt tid fra start til slutt på vakten (inkludert pauser).</div></div>`;
+    ${d ? `<div class="bk-wrap">${per === 'dag' ? staffDayHtml(shifts, day) + `<table class="st-grid st-daysum"><tbody>${staffSumRows(staffSums(shifts, [day], d.revenue), true, false)}</tbody></table>` : staffWeekHtml(shifts, days, d.revenue)}</div>` : ''}
+    <div class="small muted">Vaktene hentes direkte fra Planday når du åpner perioden, og lagres ikke i Restoq. Timene er planlagt tid fra start til slutt på vakten (inkludert pauser).</div>
+    <div class="small muted"><span>Omsetning (planlagt og faktisk) kommer fra Planday</span>${d && d.revenueSyncedAt ? `<span> · </span><span>sist hentet ${new Date(d.revenueSyncedAt).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}</span>` : ''}<span> · </span><span>Effektivitet = omsetning delt på planlagte timer.</span></div></div>`;
   $('#view').innerHTML = h;
   const setDay = x => { UI.stDay = x; render(); };
   const step = n => per === 'uke' ? setDay(addDays(day, 7 * n)) : per === 'mnd' ? (() => { const x = pd(mStart(day)); x.setMonth(x.getMonth() + n); setDay(iso(x)); })() : setDay(addDays(day, n));
