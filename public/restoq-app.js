@@ -416,9 +416,11 @@ const TABS = [
   ['telling','Varetelling','<path d="M19 3h-4.2A3 3 0 0 0 12 1a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm-2 14-4-4 1.4-1.4L10 14.2l6.6-6.6L18 9z"/>'],
   // P/L-analyse: tilleggsmodul, bare for kundens administrator (koden lastes fra /app/pl-modul.js)
   ['pl','P/L','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
+  // Staff: vaktplanen fra Planday (når Planday er koblet til) – administratorer og ansatte med Staff-tilgang
+  ['staff','Staff','<path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1a4.2 4.2 0 0 1 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/>'],
   // Easytable (bookingsystem): tilleggsmodul per kunde – bare for brukere med tilgang
   ['booking','Booking','<path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14zM7 11h5v5H7z"/>'],
-].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] === 'pl' || t[0] === 'booking'));
+].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'staff' || (MODE_API && BOOT && BOOT.staff === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] === 'pl' || t[0] === 'booking' || t[0] === 'staff'));
 /** Varemottak ligger nå som egen fane inne i Varekontroll; gamle lenker til #mottak åpner den. */
 let KTAB0 = null;
 const viewOf = v => { if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } return v; };
@@ -453,7 +455,7 @@ function render(){
   const nB = C.items.filter(r => r.status === 'bestill').length;
   renderTabs(nB);
   const ae = document.activeElement; const keep = ae && ae.id ? {id:ae.id, s:ae.selectionStart, e:ae.selectionEnd} : null;
-  ({oversikt:vOversikt, bestill:vBestill, mottak:vVarekontroll, telling:vTelling, booking:vBooking, svinn:vSvinn, varer:vVarer, faktura:vVarekontroll, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vOversikt)();
+  ({oversikt:vOversikt, bestill:vBestill, mottak:vVarekontroll, telling:vTelling, booking:vBooking, staff:vStaff, svinn:vSvinn, varer:vVarer, faktura:vVarekontroll, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vOversikt)();
   if (keep){ const el = document.getElementById(keep.id); if (el && el !== document.activeElement){ el.focus(); try { if (keep.s != null) el.setSelectionRange(keep.s, keep.e); } catch(e){} } }
 }
 const nInv = () => S.invoices.filter(i => ['kontroll','avvik'].includes(i.status)).length;
@@ -2236,12 +2238,13 @@ async function wzRun(){
 const permCols = () => [
   ['rse', 'Se', 'Restoq'], ['rreg', 'Registrere', 'Restoq'],
   ...(BOOT && BOOT.plModule ? [['pl', 'Se', 'P/L']] : []),
+  ...(BOOT && BOOT.staffModule ? [['st', 'Se', 'Staff']] : []),
   ...(BOOT && BOOT.easytableModule ? [['bk', 'Se', 'Bookings']] : []),
   ['adm', '', 'Admin'],
 ];
 /** Avkrysninger → tilganger (Registrere gir også Se; Admin gir alt) */
-const permsFromBoxes = get => ({restoq: get('rreg') ? 'write' : get('rse') ? 'read' : 'none', pl: !!get('pl'), bookings: !!get('bk'), admin: !!get('adm')});
-const boxOn = (p, k) => k === 'rse' ? p.restoq !== 'none' : k === 'rreg' ? p.restoq === 'write' : k === 'pl' ? p.pl : k === 'bk' ? p.bookings : p.admin;
+const permsFromBoxes = get => ({restoq: get('rreg') ? 'write' : get('rse') ? 'read' : 'none', pl: !!get('pl'), staff: !!get('st'), bookings: !!get('bk'), admin: !!get('adm')});
+const boxOn = (p, k) => k === 'rse' ? p.restoq !== 'none' : k === 'rreg' ? p.restoq === 'write' : k === 'pl' ? p.pl : k === 'st' ? !!p.staff : k === 'bk' ? p.bookings : p.admin;
 function permHead(){
   const cols = permCols(); const groups = [];
   cols.forEach(c => { const g = groups[groups.length - 1]; if (g && g.name === c[2]) g.n++; else groups.push({name: c[2], n: 1}); });
@@ -2460,6 +2463,100 @@ function vBooking(){
   const cc = $('#bkCancel'); if (cc) cc.onchange = () => { UI.bkCancel = cc.checked; render(); };
   document.querySelectorAll('[data-bkd]').forEach(r => { r.onclick = () => { UI.bkPer = 'dag'; setDay(r.dataset.bkd); $('#view').scrollIntoView({behavior: 'smooth'}); }; r.onkeydown = e => { if (e.key === 'Enter') r.onclick(); }; });
   const sb = $('#etSync'); if (sb) sb.onclick = async () => { sb.disabled = true; try { const r = await api('POST', '/api/easytable/sync', {}); S.integrations.easytable = r; await loadEtDay(from, to, true); toast('Bookingene er hentet.'); render(); } catch(e){ toast(e.message || 'Kunne ikke hente.'); sb.disabled = false; } };
+}
+// ───────── Staff: vaktplanen fra Planday (hentes direkte når fanen åpnes, lagres ikke) ─────────
+const STD = {};
+async function loadStaff(from, to){
+  const k = from + ':' + to; const c = STD[k];
+  if (c && c.loading) return;
+  STD[k] = {...(c || {}), loading: true, err: null};
+  try { const r = await api('GET', `/api/planday/skift?fra=${from}&til=${to}`); STD[k] = {data: r, at: Date.now()}; }
+  catch(e){ STD[k] = {...(c || {}), loading: false, err: e.message || 'Kunne ikke hente vaktplanen.'}; }
+  if (view === 'staff') render();
+}
+const hrs = m => { const h = m / 60; return (Math.round(h * 10) / 10).toLocaleString('nb-NO'); };
+const stColor = x => x.color || 'var(--blue)';
+const stName = x => x.employee || 'Ledig vakt';
+/** Rader som i Planday: gruppert på ansattgruppe, én rad per ansatt; ledige vakter øverst */
+function staffRows(shifts){
+  const groups = new Map();
+  for (const x of shifts){
+    const g = x.employeeId ? (x.group || 'Uten gruppe') : 'Ledige vakter';
+    if (!groups.has(g)) groups.set(g, new Map());
+    const rows = groups.get(g); const key = x.employeeId ? 'e' + x.employeeId : 'open';
+    if (!rows.has(key)) rows.set(key, {name: stName(x), list: []});
+    rows.get(key).list.push(x);
+  }
+  const nat = (a, b) => a.localeCompare(b, 'nb', {numeric: true});
+  return [...groups.entries()].sort((a, b) => a[0] === 'Ledige vakter' ? -1 : b[0] === 'Ledige vakter' ? 1 : a[0] === 'Uten gruppe' ? 1 : b[0] === 'Uten gruppe' ? -1 : nat(a[0], b[0]))
+    .map(([g, rows]) => [g, [...rows.values()].sort((a, b) => nat(a.name, b.name))]);
+}
+function staffWeekHtml(shifts, days){
+  if (!shifts.length) return '<div class="empty">Ingen vakter i perioden.</div>';
+  const today = C.today;
+  const dayTot = d => shifts.filter(x => x.date === d && x.employeeId).reduce((t, x) => t + x.minutes, 0);
+  const cell = x => `<div class="st-shift${x.employeeId ? '' : ' st-open'}${/draft/i.test(x.status) ? ' st-draft' : ''}" style="--c:${esc(stColor(x))}" title="${esc(`${x.start}–${x.end}${x.position ? ' · ' + x.position : ''}${x.type ? ' · ' + x.type : ''}${x.comment ? ' · ' + x.comment : ''}`)}"><b>${esc(x.start)}–${esc(x.end)}</b>${x.position || x.type ? `<span class="notranslate">${esc(x.position || x.type)}</span>` : ''}</div>`;
+  return `<table class="st-grid"><thead><tr><th class="st-emp"></th>${days.map(d => `<th class="${d === today ? 'st-today' : ''}"><div>${cap(WD[pd(d).getDay()])} ${fmtD(d)}</div><div class="small muted">${hrs(dayTot(d))} t</div></th>`).join('')}<th class="n">Timer</th></tr></thead><tbody>
+    ${staffRows(shifts).map(([g, rows]) => `<tr class="st-grp"><td colspan="${days.length + 2}"><b class="notranslate">${esc(g)}</b> <span class="small muted">${nf0.format(rows.length)}</span></td></tr>` + rows.map(r => `<tr><td class="st-emp notranslate">${esc(r.name)}</td>${days.map(d => `<td class="${d === today ? 'st-today' : ''}">${r.list.filter(x => x.date === d).map(cell).join('')}</td>`).join('')}<td class="n"><b>${hrs(r.list.reduce((t, x) => t + x.minutes, 0))}</b></td></tr>`).join('')).join('')}
+  </tbody></table>`;
+}
+function staffDayHtml(shifts, day){
+  const list = shifts.filter(x => x.date === day);
+  if (!list.length) return '<div class="empty">Ingen vakter denne dagen.</div>';
+  const mins = t => { const m = /^(\d{2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : 0; };
+  const st = x => mins(x.start), len = x => x.minutes || Math.max(30, mins(x.end) - mins(x.start));
+  const start = Math.floor(Math.min(...list.map(st)) / 60) * 60;
+  const stop = Math.min(30 * 60, Math.ceil(Math.max(...list.map(x => st(x) + len(x))) / 60) * 60);
+  const span = Math.max(60, stop - start); const pct = m => ((m - start) / span * 100).toFixed(3) + '%';
+  const hours = []; for (let m = start; m < stop; m += 60) hours.push(m);
+  const n = new Date(); const nowM = n.getHours() * 60 + n.getMinutes(); const showNow = day === C.today && nowM >= start && nowM <= stop;
+  return `<div class="bk-board st-day"><div class="bk-row bk-head"><div class="bk-t"></div><div class="bk-lane">${hours.map(m => `<span class="bk-hr" style="left:${pct(m)}">${String(Math.floor(m / 60) % 24).padStart(2, '0')}</span>`).join('')}</div></div>
+    ${staffRows(list).map(([g, rows]) => `<div class="st-grp-row notranslate">${esc(g)}</div>` + rows.map(r => `<div class="bk-row"><div class="bk-t notranslate">${esc(r.name)}</div><div class="bk-lane">${hours.map(m => `<span class="bk-grid" style="left:${pct(m)}"></span>`).join('')}${showNow ? `<span class="bk-now" style="left:${pct(nowM)}"></span>` : ''}${r.list.map(x => `<div class="bk-blk st-blk notranslate${x.employeeId ? '' : ' st-open'}" style="--c:${esc(stColor(x))};left:${pct(st(x))};width:calc(${(len(x) / span * 100).toFixed(3)}% - 2px)" title="${esc(`${x.start}–${x.end}${x.position ? ' · ' + x.position : ''}${x.comment ? ' · ' + x.comment : ''}`)}"><b>${esc(x.start)}–${esc(x.end)}</b><span>${esc(x.position || x.type || '')}</span></div>`).join('')}</div></div>`).join('')).join('')}
+  </div>`;
+}
+function vStaff(){
+  const today = C.today;
+  const per = UI.stPer || 'uke'; const day = UI.stDay || (UI.stDay = today);
+  const mStart = d => d.slice(0, 8) + '01';
+  const mEnd = d => { const x = pd(mStart(d)); x.setMonth(x.getMonth() + 1); x.setDate(0); return iso(x); };
+  const [from, to] = per === 'uke' ? [isoMon(day), addDays(isoMon(day), 6)] : per === 'mnd' ? [mStart(day), mEnd(day)] : [day, day];
+  const key = from + ':' + to; const cd = STD[key];
+  if (!cd || (!cd.data && !cd.loading && !cd.err) || (cd.at && Date.now() - cd.at > 5 * 6e4 && !cd.loading)) loadStaff(from, to);
+  const d = cd && cd.data; const shifts = (d && d.shifts) || [];
+  const staffed = shifts.filter(x => x.employeeId); const open = shifts.filter(x => !x.employeeId);
+  const mins = staffed.reduce((t, x) => t + x.minutes, 0);
+  const people = new Set(staffed.map(x => x.employeeId)).size;
+  const days = []; for (let x = from; x <= to; x = addDays(x, 1)) days.push(x);
+  const wkNo = dd => { const x = pd(dd); x.setDate(x.getDate() + 3 - (x.getDay() + 6) % 7); const y1 = new Date(x.getFullYear(), 0, 4); return 1 + Math.round(((x - y1) / 864e5 - 3 + (y1.getDay() + 6) % 7) / 7); };
+  const monthName = dd => new Intl.DateTimeFormat(CLOCK_LOC[UI_LANG()] || 'nb-NO', {month: 'long', year: 'numeric'}).format(pd(dd));
+  const label = per === 'uke' ? `<span>Uke ${wkNo(from)}</span> <span class="muted small">${fmtD(from)}–${fmtD(to)}</span>` : per === 'mnd' ? `<span class="notranslate">${esc(cap(monthName(day)))}</span>` : `${cap(WDL[pd(day).getDay()])} ${fmtD(day)}`;
+  const stepTxt = {dag: ['Forrige dag', 'Neste dag'], uke: ['Forrige uke', 'Neste uke'], mnd: ['Forrige måned', 'Neste måned']}[per];
+  // Bookede gjester samme periode (fra Easytable) til sammenligning, hvis tilgjengelig
+  const etDays = ((S.integrations || {}).easytable || {}).days || [];
+  const guests = etDays.filter(x => x.d >= from && x.d <= to).reduce((t, x) => t + x.guests, 0);
+  let h = `<div class="row between"><div><h2>Staff</h2><div class="muted">Planlagte vakter og arbeidstimer fra Planday${d && d.departments && d.departments.length ? ` <span class="notranslate">(${esc(d.departments.join(', '))})</span>` : ''}.</div></div><button class="btn" id="stSync">Hent nå</button></div>`;
+  h += `<div class="grid g3"><div class="tile"><span class="lbl">Planlagte timer</span><span class="big">${d ? hrs(mins) : '–'}</span><span class="small muted">${d ? `${nf0.format(staffed.length)} vakter` : ''}</span></div>
+    <div class="tile"><span class="lbl">Ansatte på vakt</span><span class="big">${d ? nf0.format(people) : '–'}</span><span class="small muted">${d && people ? `${hrs(mins / people)} t per ansatt` : ''}</span></div>
+    <div class="tile ${open.length ? 'amber' : ''}"><span class="lbl">Ledige vakter</span><span class="big">${d ? nf0.format(open.length) : '–'}</span><span class="small muted">${d && open.length ? `${hrs(open.reduce((t, x) => t + x.minutes, 0))} t ikke besatt` : (d ? 'alle vakter er besatt' : '')}</span></div></div>`;
+  if (d && guests && mins) h += `<div class="note info"><div><b>Bookinger:</b> <span>${nf0.format(guests)} gjester i perioden</span><span> · </span><span>${(Math.round(guests / (mins / 60) * 10) / 10).toLocaleString('nb-NO')} gjester per planlagte time</span></div></div>`;
+  if (d && d.missing && d.missing.length) h += `<div class="note warn"><div>Planday ga ikke tilgang til ${esc(d.missing.join(', '))}, så navn, grupper eller farger kan mangle. Gi Restoq-appen disse tilgangene i Planday og koble til på nytt.</div></div>`;
+  h += `<div class="card grid" style="gap:12px">
+    <div class="row between" style="gap:10px;flex-wrap:wrap">
+      <div class="row" style="gap:6px"><button class="btn" id="stPrev" aria-label="${stepTxt[0]}">‹</button><h3 style="min-width:190px;text-align:center">${label}</h3><button class="btn" id="stNext" aria-label="${stepTxt[1]}">›</button>${!(from <= today && today <= to) ? '<button class="btn" id="stToday">I dag</button>' : ''}<input type="date" id="stPick" value="${day}" aria-label="Velg dato" style="width:auto"></div>
+      <div class="chips" role="tablist" aria-label="Periode">${[['dag', 'Dag'], ['uke', 'Uke'], ['mnd', 'Måned']].map(([k, t]) => `<button class="chip ${per === k ? 'on' : ''}" role="tab" aria-selected="${per === k}" data-stp="${k}">${t}</button>`).join('')}</div>
+    </div>
+    ${cd && cd.err ? `<div class="note warn"><div>${esc(cd.err)}</div></div>` : ''}
+    ${!d && !(cd && cd.err) ? '<div class="empty">Henter vaktplanen fra Planday …</div>' : ''}
+    ${d ? `<div class="bk-wrap">${per === 'dag' ? staffDayHtml(shifts, day) : staffWeekHtml(shifts, days)}</div>` : ''}
+    <div class="small muted">Vaktene hentes direkte fra Planday når du åpner perioden, og lagres ikke i Restoq. Timene er planlagt tid fra start til slutt på vakten (inkludert pauser).</div></div>`;
+  $('#view').innerHTML = h;
+  const setDay = x => { UI.stDay = x; render(); };
+  const step = n => per === 'uke' ? setDay(addDays(day, 7 * n)) : per === 'mnd' ? (() => { const x = pd(mStart(day)); x.setMonth(x.getMonth() + n); setDay(iso(x)); })() : setDay(addDays(day, n));
+  $('#stPrev').onclick = () => step(-1); $('#stNext').onclick = () => step(1);
+  const tb = $('#stToday'); if (tb) tb.onclick = () => setDay(today);
+  $('#stPick').onchange = e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setDay(e.target.value); };
+  document.querySelectorAll('[data-stp]').forEach(b => b.onclick = () => { UI.stPer = b.dataset.stp; render(); });
+  $('#stSync').onclick = () => { delete STD[key]; loadStaff(from, to); render(); };
 }
 function vFaktura(){
   const set = SET();

@@ -6,6 +6,7 @@ import { getUiLang } from "@/lib/i18n";
 import { LangSwitch } from "../lang-switch";
 import { canUsePl, plEnabled } from "@/lib/pl/store";
 import { canUseEasytable, easytableEnabled } from "@/lib/modules";
+import { db } from "@/lib/db";
 
 export const metadata = { title: "Restoq", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -26,7 +27,10 @@ export default async function AppPage() {
   const pl = await canUsePl(me);
   // Easytable (bookingsystem): tilleggsmodul per kunde, synlig for administratorer og ansatte de har valgt
   const [easytable, easytableModule] = await Promise.all([canUseEasytable(me), me.role === "owner" || me.role === "admin" ? easytableEnabled(me.org_id) : Promise.resolve(false)]);
-  const boot = JSON.stringify({ name: me.name, email: me.email, role: me.role, org: me.org_name, dev: me.is_developer, pl, perms: me.perms, plOnly: me.perms.restoq === "none" && pl && !easytable, plModule: me.perms.admin && me.org_id ? await plEnabled(me.org_id) : false, easytable, easytableModule, version: (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) }).replace(/</g, "\\u003c");
+  // Staff (vaktplan fra Planday): vises når Planday er koblet til, for administratorer og ansatte med Staff-tilgang
+  const plandayOn = !!(await (await db()).query("SELECT 1 FROM integrations WHERE org_id = $1 AND provider = 'planday'", [me.org_id])).rows[0];
+  const staff = plandayOn && (me.perms.admin || me.perms.staff);
+  const boot = JSON.stringify({ name: me.name, email: me.email, role: me.role, org: me.org_name, dev: me.is_developer, pl, perms: me.perms, plOnly: me.perms.restoq === "none" && pl && !easytable && !staff, staff, staffModule: me.perms.admin && plandayOn, plModule: me.perms.admin && me.org_id ? await plEnabled(me.org_id) : false, easytable, easytableModule, version: (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) }).replace(/</g, "\\u003c");
   return (
     <>
       <link rel="stylesheet" href={`/restoq-app.css?v=${ASSET_V}`} precedence="default" />
