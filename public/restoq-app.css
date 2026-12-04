@@ -325,12 +325,12 @@ header.top > .homelink{flex:0 1 auto;min-width:0}
 .permtbl .pm-c { text-align: center; width: 84px; }
 .permtbl .pm-c input[type="checkbox"] { width: 20px; height: 20px; }
 .permtbl td.pm-c input:disabled { opacity: .55; }
-/* Klokke på Oversikt, til venstre for «Avskrivning» og «Lag bestilling» */
+/* Klokke (bare klokkeslett) på Oversikt, til venstre for «Avskrivning» og «Lag bestilling» */
 .head-acts{align-items:center;gap:14px;flex-wrap:wrap}
 .rq-clock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1;margin-right:4px}
 .rq-clock-time{font-family:var(--display);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .rq-clock-date{font-size:12px;color:var(--muted)}
-@media (max-width:640px){.head-acts{width:100%}.rq-clock{flex-direction:row;align-items:baseline;gap:8px;width:100%;margin:0}.rq-clock-time{font-size:22px}}
+@media (max-width:640px){.head-acts{width:100%}.rq-clock{width:100%;align-items:flex-start;margin:0}.rq-clock-time{font-size:22px}}
 /* Booking: dagliste og bordplan (som i Easytable) */
 tr.sel td{background:var(--blue-bg)}
 .bk-wrap{overflow-x:auto}
@@ -352,3 +352,4 @@ tr.sel td{background:var(--blue-bg)}
 .bk-blk.bk-walkin{background:var(--grey-bg);border-color:var(--muted)}
 .bk-blk.bk-arrived{background:var(--green-bg);border-color:var(--green)}
 .bk-blk.bk-cancel{opacity:.45;text-decoration:line-through}
+.bk-list tr.bk-day td{background:var(--surface2);border-top:2px solid var(--line);padding-top:10px}
