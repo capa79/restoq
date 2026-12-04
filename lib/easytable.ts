@@ -60,8 +60,14 @@ export const etDate = (v: unknown) => {
   const t = String(v ?? "").trim();
   let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(t);
   if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
-  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(t);
-  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  // Easytable svarer i amerikansk format med skråstrek: 12/04/2026 = 4. desember (MM/DD/YYYY).
+  // Med punktum eller bindestrek er det norsk rekkefølge (DD.MM.YYYY). Er første tall over 12, må det være dagen.
+  m = /^(\d{1,2})([-/.])(\d{1,2})[-/.](\d{4})/.exec(t);
+  if (m) {
+    let [mo, da] = m[2] === "/" ? [+m[1], +m[3]] : [+m[3], +m[1]];
+    if (mo > 12 && da <= 12) [mo, da] = [da, mo];
+    return `${m[4]}-${String(mo).padStart(2, "0")}-${String(da).padStart(2, "0")}`;
+  }
   return "";
 };
 /** Bookinglisten i svaret (bookings / Bookings / data) */
