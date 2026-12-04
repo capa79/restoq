@@ -189,7 +189,7 @@ function integrationList(){
   out.push({key: 'accounting', name: 'Regnskap', what: ac.system || 'Tripletex', state: ac.connected ? 'ok' : ac.available ? 'off' : 'na', note: ac.connected ? 'Koblet til' : ac.available ? 'Ikke koblet til' : 'Venter på godkjent integrasjon'});
   const pos = I.pos || {};
   out.push({key: 'pos', name: 'Kassesystem', what: 'Salg fra kassen', state: pos.connected ? 'ok' : 'na', note: pos.connected ? 'Koblet til' : 'Kommer'});
-  if (I.easytable){ const et = I.easytable; out.push({key: 'easytable', name: 'Easytable', what: 'Bookingsystem', state: et.connected ? 'ok' : 'na', note: et.connected ? 'Koblet til' : 'Venter på API-tilgang'}); }
+  if (I.easytable){ const et = I.easytable; out.push({key: 'easytable', name: 'Easytable', what: 'Bookinger', state: et.connected ? (et.error ? 'err' : (et.lastSync && (Date.now() - new Date(et.lastSync)) > 36 * 36e5 ? 'warn' : 'ok')) : 'off', note: et.connected ? (et.error ? et.error : et.lastSync ? `Hentet ${ago(et.lastSync)}` : 'Koblet til') : 'Ikke koblet til'}); }
   const cl = I.claude || {};
   out.push({key: 'claude', name: 'Fakturalesing', what: 'Claude', state: cl.connected ? 'ok' : 'na', note: cl.connected ? 'Aktiv' : 'Ikke aktivert'});
   // Det som er live først, det som ikke er live alltid lengst til høyre
@@ -1566,7 +1566,7 @@ function vOppsett(){
     <div class="grid g4" style="align-items:end"><label class="f">Uke starter (mandag)<input type="date" id="wkFrom" value="${addDays(C.today, -((pd(C.today).getDay()+6)%7) - 7)}"></label><label class="f">Salg mat (kr eks. mva)<input type="text" inputmode="numeric" id="wkSales"></label><label class="f">Salg totalt (kr eks. mva)<input type="text" inputmode="numeric" id="wkTotal" placeholder="valgfritt"></label><button class="btn" id="wkAdd">Legg til uke</button></div>
     <div class="tblwrap" style="max-height:300px"><table><thead><tr><th>Uke</th><th>Fra</th><th class="n">Salg mat</th><th class="n">Salg totalt</th><th class="n">Andel mat</th><th></th></tr></thead><tbody>${weeks.map(w => { const pt = w.total == null ? pdWeek(w.from) : null; const tot = w.total ?? pt; return `<tr><td>${w.wk}</td><td>${fmtDL(w.from)}</td><td class="n">${kr(w.sales)}</td><td class="n">${tot != null ? kr(tot) + (pt != null ? ' <span class="isub">Planday</span>' : '') : '–'}</td><td class="n">${tot ? nf0.format(Math.round(w.sales / tot * 100)) + ' %' : '–'}</td><td class="n"><button class="btn sm danger" data-wkdel="${w.from}">Slett</button></td></tr>`; }).join('')}</tbody></table></div></div>`;
   h += `<div class="row" style="justify-content:flex-end"><button class="btn primary lg" id="sSave" ${roM()}>Lagre innstillinger</button></div>`;
-  if (MODE_API && S.canManage && (S.integrations || {}).easytable) h += `<div class="card grid" style="gap:10px"><h3 class="row" style="gap:8px">${dotHtml((S.integrations.easytable.connected) ? 'ok' : 'na')}<span>Easytable (bookingsystem)</span></h3><div class="small muted">Henter bookinger, så bestillingsforslagene tar høyde for antall gjester. Restoq venter på API-tilgang fra Easytable – koblingen slås på her når den er klar. Hvem som ser «Booking» i menyen, velger du under Brukere.</div></div>`;
+  if (MODE_API && S.canManage && (S.integrations || {}).easytable) h += `<div class="card grid" style="gap:10px" id="etCard"><h3 class="row" style="gap:8px">${dotHtml(S.integrations.easytable.connected ? (S.integrations.easytable.error ? 'err' : 'ok') : 'off')}<span>Easytable (bookingsystem)</span></h3><div id="etBox"></div></div>`;
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="pdCard"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Planday</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'planday'))}</h3><div class="small muted">Omsetningsplan (budsjett) og faktisk omsetning per dag hentes fra Planday og vises i kalenderen på Oversikt.</div><div id="pdBody" class="muted small">Henter status …</div></div>`;
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="ttxCard"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Regnskap</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'accounting'))}</h3><div class="small muted">Regnskapssystem: Tripletex</div><div id="ttxBody" class="muted small">Henter status …</div></div>
     <div class="card grid" style="gap:12px" id="keysCard"><div class="row between"><h3>API-nøkler</h3><button class="btn sm" id="kAdd">+ Ny API-nøkkel</button></div><div class="small muted">For skannere, EDI og andre systemer som skal registrere fakturaer og pakksedler i Restoq. Se <a href="/api-dokumentasjon" target="_blank" rel="noopener">API-dokumentasjonen</a>.</div><div id="keysList" class="muted small">Henter …</div></div>`;
@@ -1588,6 +1588,7 @@ function vOppsett(){
   if ($('#usersCard')) loadUsers();
   if ($('#ttxCard')) loadTtx();
   if ($('#pdCard')) loadPlanday();
+  if ($('#etCard')) drawEasytable();
   if ($('#keysCard')) loadKeys();
   $('#wkAdd').onclick = async () => { const f = $('#wkFrom').value, v = num($('#wkSales').value.replace(/\s/g,'')), t = num(($('#wkTotal').value || '').replace(/\s/g,'')); if (!f || !v){ toast('Fyll inn dato og salg mat.'); return; } if (t != null && t < v){ toast('Salg totalt kan ikke være lavere enn salg mat.'); return; } const s = read(); s.weeks = s.weeks.filter(w => w.from !== f); s.weeks.push({wk:isoWeek(pd(f)), from:f, sales:v, ...(t != null ? {total:t} : {})}); await saveSettings(s); toast('Uka er lagt til.'); };
   document.querySelectorAll('[data-wkdel]').forEach(b => b.onclick = async () => { const s = read(); s.weeks = s.weeks.filter(w => w.from !== b.dataset.wkdel); await saveSettings(s); });
@@ -2281,15 +2282,32 @@ function vVarekontroll(){
   $('#view').insertAdjacentHTML('afterbegin', nav);
   document.querySelectorAll('[data-ktab]').forEach(b => b.onclick = () => { UI.kTab = b.dataset.ktab; $('#main').scrollTop = 0; render(); });
 }
-/** Booking (Easytable): tilleggsmodul. Henting av bookinger kobles på når Easytable har gitt API-tilgang. */
+/** Booking (Easytable): gjester per dag fra bookingsystemet. Bare dagstall – ingen gjesteopplysninger. */
 function vBooking(){
   const et = (S.integrations || {}).easytable || {};
-  let h = `<div><h2>Booking</h2><div class="muted">Bookinger fra Easytable: antall gjester per dag, så bestillingsforslagene tar høyde for travle og rolige dager.</div></div>`;
-  h += `<div class="card grid" style="gap:10px"><h3 class="row" style="gap:8px">${dotHtml(et.connected ? 'ok' : 'na')}<span>Easytable</span></h3>
-    ${et.connected ? `<div class="note good"><div>Koblet til Easytable.</div></div>` : `<div class="note info"><div><b>Venter på API-tilgang fra Easytable.</b> <span>Når tilgangen er på plass, henter Restoq bookingene automatisk. Dere trenger ikke gjøre noe nå.</span></div></div>`}
-    <div class="small"><b>Dette kommer:</b></div>
-    <ul class="small" style="margin:0;padding-left:18px"><li>Antall bookede gjester per dag de neste to ukene</li><li>Bestillingsforslag som justeres etter bookingene</li><li>Varsel om store selskaper, så det bestilles nok i tide</li></ul></div>`;
+  let h = `<div class="row between"><div><h2>Booking</h2><div class="muted">Bookinger fra Easytable: antall gjester per dag, så dere ser travle dager og store selskaper i tide.</div></div>${et.connected ? `<button class="btn" id="etSync" ${ro()}>Hent nå</button>` : ''}</div>`;
+  if (!et.connected){
+    h += `<div class="card grid" style="gap:10px"><h3 class="row" style="gap:8px">${dotHtml('off')}<span>Easytable er ikke koblet til</span></h3>
+      <div class="small muted">${S.canManage ? 'Koble til under Innstillinger → Easytable. Du trenger place token (og API-nøkkel) fra Easytable.' : 'Administratoren kobler til Easytable under Innstillinger.'}</div>
+      ${S.canManage ? '<div><button class="btn primary" id="etGoSet">Koble til Easytable</button></div>' : ''}</div>`;
+    $('#view').innerHTML = h;
+    const gs = $('#etGoSet'); if (gs) gs.onclick = () => go('oppsett');
+    return;
+  }
+  const today = C.today; const days = (et.days || []).filter(d => d.d >= today);
+  const sum = (arr, k) => arr.reduce((t, d) => t + (d[k] || 0), 0);
+  const w1 = days.slice(0, 7), w2 = days.slice(7, 14);
+  const big = days.filter(d => d.large > 0).slice(0, 6);
+  const max = Math.max(1, ...days.slice(0, 14).map(d => d.guests));
+  if (et.error) h += `<div class="note warn"><div><b>Siste henting feilet:</b> <span>${esc(et.error)}</span></div></div>`;
+  h += `<div class="grid g3"><div class="tile"><span class="lbl">Gjester neste 7 dager</span><span class="big">${nf0.format(sum(w1, 'guests'))}</span><span class="small muted">${nf0.format(sum(w1, 'bookings'))} bookinger</span></div>
+    <div class="tile"><span class="lbl">Uka etter</span><span class="big">${nf0.format(sum(w2, 'guests'))}</span><span class="small muted">${nf0.format(sum(w2, 'bookings'))} bookinger</span></div>
+    <div class="tile ${big.length ? 'amber' : ''}"><span class="lbl">Store selskaper (${et.largeParty || 8}+)</span><span class="big">${nf0.format(sum(days, 'large'))}</span><span class="small muted">neste 4 uker</span></div></div>`;
+  if (big.length) h += `<div class="note info"><div><b>Store selskaper:</b> ${big.map(d => `<span>${fmtDL(d.d)}</span> (${d.large} × ${d.largest}${d.large > 1 ? '+' : ''} <span>pers.</span>)`).join(' · ')}</div></div>`;
+  h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Neste 14 dager</h3></div><table><thead><tr><th>Dag</th><th class="n">Gjester</th><th class="n">Lunsj</th><th class="n">Kveld</th><th class="n">Bookinger</th><th style="width:35%"></th></tr></thead><tbody>${days.slice(0, 14).map(d => `<tr${d.d === today ? ' class="today"' : ''}><td>${fmtDL(d.d)}</td><td class="n"><b>${nf0.format(d.guests)}</b></td><td class="n">${nf0.format(d.lunch)}</td><td class="n">${nf0.format(d.dinner)}</td><td class="n">${nf0.format(d.bookings)}${d.large ? ` <span class="pill p-snart">${d.large} stort</span>` : ''}</td><td><div class="bar"><span style="width:${d.guests / max * 100}%;background:var(--blue)"></span></div></td></tr>`).join('')}</tbody></table></div>`;
+  h += `<div class="small muted">Hentes automatisk to ganger om dagen${et.lastSync ? ' · sist ' + new Date(et.lastSync).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'}) : ''}. Restoq lagrer bare antall gjester og bookinger per dag – ikke navn eller kontaktinfo.</div>`;
   $('#view').innerHTML = h;
+  const sb = $('#etSync'); if (sb) sb.onclick = async () => { sb.disabled = true; try { const r = await api('POST', '/api/easytable/sync', {}); S.integrations.easytable = r; toast('Bookingene er hentet.'); render(); } catch(e){ toast(e.message || 'Kunne ikke hente.'); sb.disabled = false; } };
 }
 function vFaktura(){
   const set = SET();
@@ -2592,6 +2610,23 @@ function accountMapModal(){
       const s2 = JSON.parse(JSON.stringify(SET())); s2.accounting = {...(s2.accounting || {}), map: out}; await saveSettings(s2); closeModal(); toast('Kontoene er lagret.'); loadTtx();
     };
   });
+}
+/** Innstillinger → Easytable: koble til med place token (og API-nøkkel), hent nå, koble fra. Hvem som ser Booking, velges under Brukere. */
+function drawEasytable(){
+  const box = $('#etBox'); if (!box) return; const et = S.integrations.easytable || {};
+  if (!et.connected){
+    box.innerHTML = `<div class="small muted">Henter antall bookinger og gjester per dag, så dere ser travle dager og store selskaper i tide. Hvem som ser «Booking» i menyen, velger du under Brukere.</div>
+      <ol class="small" style="margin:0;padding-left:18px"><li>Send en e-post til Easytables kundeservice fra kontoen deres og be om <b>API-nøkkel og place token</b> til Restoq (lesetilgang til bookinger).</li><li>Lim inn nøklene her og trykk «Koble til».</li></ol>
+      <div class="grid g2"><label class="f">Place token<input type="text" id="etPlace" autocomplete="off" placeholder="Fra Easytable"></label>${et.serverKey ? '' : '<label class="f">API-nøkkel<input type="text" id="etKey" autocomplete="off" placeholder="Fra Easytable"></label>'}</div>
+      <div class="row"><button class="btn primary" id="etOn">Koble til</button><span class="small muted" id="etMsg"></span></div>`;
+    const on = $('#etOn'); on.onclick = async () => { on.disabled = true; $('#etMsg').textContent = 'Sjekker nøklene hos Easytable …'; try { const r = await api('POST', '/api/easytable', {placeToken: $('#etPlace').value, apiKey: $('#etKey') ? $('#etKey').value : ''}); S.integrations.easytable = r; toast('Easytable er koblet til.'); render(); } catch(e){ $('#etMsg').textContent = e.message || 'Kunne ikke koble til.'; on.disabled = false; } };
+    return;
+  }
+  box.innerHTML = `<div class="note ${et.error ? 'warn' : 'good'}"><div><span>Koblet til Easytable${et.since ? ' siden ' + fmtDL(String(et.since).slice(0, 10)) : ''}.</span>${et.lastSync ? ` <span>Sist hentet ${new Date(et.lastSync).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}.</span>` : ''}${et.error ? ` <b>${esc(et.error)}</b>` : ''}</div></div>
+    <div class="row"><button class="btn" id="etNow">Hent nå</button><button class="btn" id="etSee">Se bookinger</button><button class="btn danger" id="etOff">Koble fra</button></div>`;
+  $('#etNow').onclick = async () => { try { S.integrations.easytable = await api('POST', '/api/easytable/sync', {}); toast('Bookingene er hentet.'); render(); } catch(e){ toast(e.message || 'Kunne ikke hente.'); } };
+  $('#etSee').onclick = () => go('booking');
+  $('#etOff').onclick = () => confirmBox('Koble fra Easytable?', 'Restoq slutter å hente bookinger. Dere kan koble til igjen senere.', 'Koble fra', async () => { try { await api('DELETE', '/api/easytable'); S.integrations.easytable = {available: true, connected: false, serverKey: et.serverKey, days: []}; render(); } catch(e){ toast(e.message || 'Kunne ikke koble fra.'); } });
 }
 async function loadPlanday(){
   const box = $('#pdBody'); if (!box) return;
