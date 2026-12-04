@@ -17,7 +17,9 @@ const AHEAD_DAYS = 28;
 /** Selskap fra så mange personer varsles («store selskaper») */
 export const LARGE_PARTY = 8;
 
-export class EasytableError extends Error {}
+export class EasytableError extends Error {
+  constructor(message: string, public status?: number) { super(message); }
+}
 
 export type EtDay = { d: string; bookings: number; guests: number; lunch: number; dinner: number; large: number; largest: number };
 type Info = { connectedAt?: string; lastSync?: string | null; lastError?: string | null; days?: EtDay[]; ownKey?: boolean };
@@ -34,10 +36,16 @@ async function call(sec: Secret, path: string, query: Record<string, string>) {
   if (!apiKey) throw new EasytableError("Mangler API-nøkkel fra Easytable.");
   const url = `${BASE}${path}?${new URLSearchParams(query)}`;
   const r = await fetch(url, { headers: { "X-Api-Key": apiKey, "X-Place-Token": sec.placeToken, Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
-  if (r.status === 401 || r.status === 403) throw new EasytableError("Easytable godtok ikke nøklene. Sjekk API-nøkkelen og place token.");
-  if (r.status === 429) throw new EasytableError("Easytable ber oss vente litt (for mange forespørsler). Prøv igjen om et minutt.");
-  if (!r.ok) throw new EasytableError(`Easytable svarte ${r.status}.`);
-  return r.json();
+  if (r.ok) return r.json();
+  // Ta med Easytables egen forklaring (kort, uten nøkler) så feilen kan feilsøkes
+  let why = "";
+  try { why = (await r.text()).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160); } catch {}
+  why = why.split(apiKey).join("…").split(sec.placeToken).join("…");
+  const tail = ` (Easytable svarte ${r.status}${why ? `: ${why}` : ""})`;
+  if (r.status === 401) throw new EasytableError("Easytable godtok ikke nøklene. Sjekk at API-nøkkelen og place token er limt inn helt, og at nøkkelen er lagret i Easytable." + tail, r.status);
+  if (r.status === 403) throw new EasytableError("Nøkkelen mangler tilgang. I Easytable → Settings → API må endepunktet «Get Bookings Between Dates» være huket av for nøkkelen." + tail, r.status);
+  if (r.status === 429) throw new EasytableError("Easytable ber oss vente litt (for mange forespørsler). Prøv igjen om et minutt.", r.status);
+  throw new EasytableError(`Easytable svarte ${r.status}${why ? `: ${why}` : ""}.`, r.status);
 }
 
 type RawBooking = { date?: string; arrival?: string; persons?: number; status?: string; walkin?: boolean };
@@ -46,11 +54,12 @@ const CANCELLED = /cancel|annul|avbest|afbest|slett|delet|no.?show|rejected|decl
 /** Bookinger for perioden, summert per dag. Ingen personopplysninger tas vare på. */
 async function fetchDays(sec: Secret, from: string, to: string): Promise<EtDay[]> {
   let j: { bookings?: RawBooking[] };
+  // Dokumentasjonen krever YYYY/MM/DD; prøv ISO-format bare hvis det avvises som feil input
+  const slash = (d: string) => d.replace(/-/g, "/");
   try {
-    j = await call(sec, "/v2/bookings/period", { fromDate: from, toDate: to });
+    j = await call(sec, "/v2/bookings/period", { fromDate: slash(from), toDate: slash(to) });
   } catch (e) {
-    // Dokumentasjonen skriver datoene som YYYY/MM/DD – prøv det hvis ISO-format avvises
-    if (e instanceof EasytableError && /svarte 400/.test(e.message)) j = await call(sec, "/v2/bookings/period", { fromDate: from.replace(/-/g, "/"), toDate: to.replace(/-/g, "/") });
+    if (e instanceof EasytableError && (e.status === 400 || e.status === 422)) j = await call(sec, "/v2/bookings/period", { fromDate: from, toDate: to });
     else throw e;
   }
   const byDay = new Map<string, EtDay>();
@@ -78,7 +87,7 @@ async function load(orgId: number): Promise<{ sec: Secret; info: Info } | null> 
 }
 
 export async function connectEasytable(orgId: number, placeToken: string, apiKey?: string) {
-  const sec: Secret = { placeToken: placeToken.trim(), ...(apiKey && apiKey.trim() ? { apiKey: apiKey.trim() } : {}) };
+  const sec: Secret = { placeToken: placeToken.replace(/\s+/g, ""), ...(apiKey && apiKey.trim() ? { apiKey: apiKey.replace(/\s+/g, "") } : {}) };
   if (!sec.apiKey && !envKey()) throw new EasytableError("Lim inn API-nøkkelen fra Easytable.");
   const today = osloDate(new Date());
   const days = await fetchDays(sec, addDays(today, -PAST_DAYS), addDays(today, AHEAD_DAYS)); // sjekker samtidig at nøklene virker
