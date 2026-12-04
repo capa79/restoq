@@ -138,3 +138,117 @@ export async function syncPlanday(orgId: number, by: number | null, from?: strin
   await saveInfo(orgId, info, tok.refresh);
   return { days: Object.keys(days).length, from: f, to: t2, syncedAt };
 }
+
+/* ───────────── Staff: vaktplanen (planlagte vakter) ─────────────
+ * Leses direkte fra Planday når noen med Staff-tilgang åpner fanen, og lagres ikke i databasen.
+ * Krever at Restoq-appen i Planday har tilgangene shift:read og employee:read
+ * (og gjerne employeegroup:read, shiftposition:read og shifttype:read for grupper, stillinger og farger).
+ */
+export type StaffShift = {
+  id: number; date: string; start: string; end: string; minutes: number;
+  employeeId: number | null; employee: string; group: string; groupId: number | null;
+  position: string; type: string; color: string; status: string; comment: string;
+};
+
+// Tilgangstoken (gyldig 1 time) og oppslagstabeller holdes en stund i minnet per kunde
+const tokenCache = new Map<number, { access: string; at: number }>();
+const metaCache = new Map<number, { at: number; meta: Promise<Meta> }>();
+type Meta = { employees: Map<number, { name: string; groupIds: number[] }>; groups: Map<number, string>; positions: Map<number, { name: string; groupId: number | null }>; types: Map<number, { name: string; color: string }>; missing: string[] };
+
+async function access(orgId: number): Promise<string> {
+  const hit = tokenCache.get(orgId);
+  if (hit && Date.now() - hit.at < 50 * 60_000) return hit.access;
+  const { refresh, info } = await load(orgId);
+  const t = await accessToken(refresh);
+  if (t.refresh && t.refresh !== refresh) await saveInfo(orgId, info, t.refresh);
+  tokenCache.set(orgId, { access: t.access, at: Date.now() });
+  return t.access;
+}
+
+/** Alle sider fra et Planday-endepunkt med offset/limit */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function allPages(tok: string, path: string, params: Record<string, string> = {}, limit = 50): Promise<any[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const out: any[] = [];
+  for (let offset = 0, guard = 0; guard < 100; guard++) {
+    const j = await call(tok, `${path}?${new URLSearchParams({ ...params, limit: String(limit), offset: String(offset) })}`);
+    const rows = (j?.data ?? []) as unknown[];
+    out.push(...rows);
+    offset += rows.length;
+    if (!rows.length || offset >= Number(j?.paging?.total ?? 0)) break;
+  }
+  return out;
+}
+
+async function loadMeta(orgId: number, tok: string): Promise<Meta> {
+  const missing: string[] = [];
+  // Mangler en tilgang, vises vaktene likevel – bare uten navn/grupper/farger
+  const safe = async <T,>(scope: string, f: () => Promise<T[]>): Promise<T[]> => {
+    try { return await f(); } catch (e) { if (e instanceof PlandayError && (e.status === 403 || e.status === 401)) { missing.push(scope); return []; } throw e; }
+  };
+  const [emps, groups, positions, types] = await Promise.all([
+    safe("employee:read", () => allPages(tok, "/hr/v1.0/employees")),
+    safe("employeegroup:read", () => allPages(tok, "/hr/v1.0/employeegroups")),
+    safe("shiftposition:read", () => allPages(tok, "/scheduling/v1.0/positions")),
+    safe("shifttype:read", () => allPages(tok, "/scheduling/v1.0/shifttypes")),
+  ]);
+  const str = (v: unknown) => String(v ?? "").trim();
+  return {
+    employees: new Map(emps.map((e) => [Number(e.id), { name: `${str(e.firstName)} ${str(e.lastName)}`.trim() || `#${e.id}`, groupIds: ((e.employeeGroups ?? []) as unknown[]).map((g) => Number((g as { id?: number })?.id ?? g)).filter(Number.isFinite) }])),
+    groups: new Map(groups.map((g) => [Number(g.id), str(g.name)])),
+    positions: new Map(positions.map((p) => [Number(p.id), { name: str(p.name), groupId: p.employeeGroupId != null ? Number(p.employeeGroupId) : null }])),
+    types: new Map(types.map((t) => [Number(t.id), { name: str(t.name), color: /^#?[0-9a-f]{6}$/i.test(str(t.color)) ? (str(t.color).startsWith("#") ? str(t.color) : `#${str(t.color)}`) : "" }])),
+    missing,
+  };
+}
+
+/** Planlagte vakter i perioden (høyst 62 dager), for avdelingene kunden har valgt */
+export async function plandayShifts(orgId: number, from: string, to: string) {
+  const ok = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+  if (!ok(from) || !ok(to) || to < from) throw new PlandayError("Ugyldig periode.");
+  if ((Date.parse(to) - Date.parse(from)) / 864e5 > 62) throw new PlandayError("Velg en periode på høyst 62 dager.");
+  const { info } = await load(orgId);
+  let tok = await access(orgId);
+  const deps = info.departmentIds?.length ? info.departmentIds : info.departments.map((d) => d.id);
+  const run = async () => {
+    const m = metaCache.get(orgId);
+    if (!m || Date.now() - m.at > 30 * 60_000) { const meta = loadMeta(orgId, tok); metaCache.set(orgId, { at: Date.now(), meta }); meta.catch(() => metaCache.delete(orgId)); }
+    const meta = await metaCache.get(orgId)!.meta;
+    const raw = (await Promise.all(deps.map((id) => allPages(tok, "/scheduling/v1.0/shifts", { from, to, departmentId: String(id) }, 1000)))).flat();
+    return { meta, raw };
+  };
+  let res: Awaited<ReturnType<typeof run>>;
+  try {
+    res = await run();
+  } catch (e) {
+    if (e instanceof PlandayError && e.status === 401) { tokenCache.delete(orgId); tok = await access(orgId); res = await run(); }
+    else if (e instanceof PlandayError && e.status === 403) throw new PlandayError("Restoq har ikke tilgang til vaktplanen i Planday ennå. Restoq-appen i Planday må ha tilgangen shift:read (og employee:read for navn). Koble Planday til på nytt under Innstillinger → Planday etter at tilgangene er lagt til.", 403);
+    else throw e;
+  }
+  const { meta, raw } = res;
+  const hm = (s: unknown) => { const m = /T(\d{2}):(\d{2})/.exec(String(s ?? "")); return m ? `${m[1]}:${m[2]}` : ""; };
+  const shifts: StaffShift[] = [];
+  const seen = new Set<number>();
+  for (const x of raw) {
+    if (seen.has(Number(x.id))) continue;
+    seen.add(Number(x.id));
+    const st = Date.parse(String(x.startDateTime ?? "")), en = Date.parse(String(x.endDateTime ?? ""));
+    const date = String(x.date ?? x.startDateTime ?? "").slice(0, 10);
+    if (!date || date < from || date > to) continue;
+    const emp = x.employeeId ? meta.employees.get(Number(x.employeeId)) : undefined;
+    const pos = x.positionId ? meta.positions.get(Number(x.positionId)) : undefined;
+    const groupId = x.employeeGroupId != null ? Number(x.employeeGroupId) : pos?.groupId ?? null;
+    const type = x.shiftTypeId ? meta.types.get(Number(x.shiftTypeId)) : undefined;
+    shifts.push({
+      id: Number(x.id), date, start: hm(x.startDateTime), end: hm(x.endDateTime),
+      minutes: Number.isFinite(st) && Number.isFinite(en) ? Math.max(0, Math.round((en - st) / 60_000)) : 0,
+      employeeId: x.employeeId ? Number(x.employeeId) : null,
+      employee: x.employeeId ? emp?.name ?? `Ansatt #${x.employeeId}` : "",
+      group: groupId != null ? meta.groups.get(groupId) ?? "" : "", groupId,
+      position: pos?.name ?? "", type: type?.name ?? "", color: type?.color ?? "",
+      status: String(x.status ?? ""), comment: String(x.comment ?? "").replace(/\s+/g, " ").trim().slice(0, 200),
+    });
+  }
+  shifts.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start) || a.employee.localeCompare(b.employee));
+  return { from, to, shifts, missing: meta.missing, departments: info.departments.filter((d) => deps.includes(d.id)).map((d) => d.name) };
+}

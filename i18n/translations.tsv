@@ -2292,9 +2292,28 @@ Neste uke	Next week	Nächste Woche	Następny tydzień	Semana siguiente
 Neste måned	Next month	Nächster Monat	Następny miesiąc	Mes siguiente
 Velg en periode på høyst {0} dager, der «til» er etter «fra».	Choose a period of at most {0} days, with “to” after “from”.	Wählen Sie einen Zeitraum von höchstens {0} Tagen, bei dem „bis“ nach „von“ liegt.	Wybierz okres maksymalnie {0} dni, gdzie „do” jest po „od”.	Elige un periodo de como máximo {0} días, con «hasta» después de «desde».
 treff på «{0}»	matches for “{0}”	Treffer für „{0}“	wyniki dla „{0}”	resultados para «{0}»
-herav {0} walk-ins uten bord ({1} gjester)	incl. {0} walk-ins without a table ({1} guests)	davon {0} Walk-ins ohne Tisch ({1} Gäste)	w tym {0} walk-in bez stołu ({1} gości)	incl. {0} sin reserva sin mesa ({1} comensales)
+herav {0} walk-ins uten bord ({1} gjester)	incl. {0} walk-ins without a table ({1} guests)	davon {0} Walk-ins ohne Tisch ({1} Gäste)	w tym {0} walk-in bez stołu ({1} gości)	incl. {0} walk-ins sin mesa ({1} comensales)
 Ingen gjester med det navnet i perioden.	No guests with that name in the period.	Keine Gäste mit diesem Namen im Zeitraum.	Brak gości o tym imieniu w tym okresie.	No hay clientes con ese nombre en el periodo.
 Ingen bookinger i perioden.	No bookings in the period.	Keine Buchungen im Zeitraum.	Brak rezerwacji w tym okresie.	No hay reservas en el periodo.
 Navn og notater hentes direkte fra Easytable når du åpner perioden, og lagres ikke i Restoq. Telefon og e-post vises ikke.	Names and notes are fetched directly from Easytable when you open the period, and are not stored in Restoq. Phone and email are not shown.	Namen und Notizen werden beim Öffnen des Zeitraums direkt aus Easytable abgerufen und nicht in Restoq gespeichert. Telefon und E-Mail werden nicht angezeigt.	Imiona i notatki są pobierane bezpośrednio z Easytable po otwarciu okresu i nie są zapisywane w Restoq. Telefon i e-mail nie są wyświetlane.	Los nombres y notas se obtienen directamente de Easytable al abrir el periodo y no se guardan en Restoq. No se muestran teléfono ni correo.
 {0} bookinger	{0} bookings	{0} Buchungen	{0} rezerwacji	{0} reservas
 pers.	pers.	Pers.	os.	pers.
+Staff	Staff	Personal	Personel	Personal
+Planlagte vakter og arbeidstimer fra Planday	Planned shifts and working hours from Planday	Geplante Schichten und Arbeitsstunden aus Planday	Zaplanowane zmiany i godziny pracy z Planday	Turnos y horas de trabajo planificados de Planday
+Planlagte timer	Planned hours	Geplante Stunden	Zaplanowane godziny	Horas planificadas
+{0} vakter	{0} shifts	{0} Schichten	{0} zmian	{0} turnos
+Ansatte på vakt	Staff on shift	Mitarbeiter im Dienst	Pracownicy na zmianie	Empleados en turno
+{0} t per ansatt	{0} h per employee	{0} Std. pro Mitarbeiter	{0} godz. na pracownika	{0} h por empleado
+Ledige vakter	Open shifts	Offene Schichten	Wolne zmiany	Turnos abiertos
+{0} t ikke besatt	{0} h not filled	{0} Std. nicht besetzt	{0} godz. nieobsadzonych	{0} h sin cubrir
+alle vakter er besatt	all shifts are filled	alle Schichten sind besetzt	wszystkie zmiany są obsadzone	todos los turnos están cubiertos
+Bookinger:	Bookings:	Buchungen:	Rezerwacje:	Reservas:
+{0} gjester i perioden	{0} guests in the period	{0} Gäste im Zeitraum	{0} gości w okresie	{0} comensales en el periodo
+{0} gjester per planlagte time	{0} guests per planned hour	{0} Gäste pro geplanter Stunde	{0} gości na zaplanowaną godzinę	{0} comensales por hora planificada
+Henter vaktplanen fra Planday …	Fetching the schedule from Planday …	Dienstplan wird aus Planday abgerufen …	Pobieranie grafiku z Planday …	Obteniendo el horario de Planday …
+Ingen vakter i perioden.	No shifts in the period.	Keine Schichten im Zeitraum.	Brak zmian w okresie.	No hay turnos en el periodo.
+Ingen vakter denne dagen.	No shifts this day.	Keine Schichten an diesem Tag.	Brak zmian tego dnia.	No hay turnos este día.
+Timer	Hours	Stunden	Godziny	Horas
+{0} t	{0} h	{0} Std.	{0} godz.	{0} h
+Vaktene hentes direkte fra Planday når du åpner perioden, og lagres ikke i Restoq. Timene er planlagt tid fra start til slutt på vakten (inkludert pauser).	Shifts are fetched directly from Planday when you open the period, and are not stored in Restoq. Hours are planned time from start to end of the shift (including breaks).	Schichten werden beim Öffnen des Zeitraums direkt aus Planday abgerufen und nicht in Restoq gespeichert. Stunden sind die geplante Zeit von Beginn bis Ende der Schicht (inklusive Pausen).	Zmiany są pobierane bezpośrednio z Planday po otwarciu okresu i nie są zapisywane w Restoq. Godziny to planowany czas od początku do końca zmiany (z przerwami).	Los turnos se obtienen directamente de Planday al abrir el periodo y no se guardan en Restoq. Las horas son el tiempo planificado del inicio al fin del turno (incluidas pausas).
+Ledig vakt	Open shift	Offene Schicht	Wolna zmiana	Turno abierto
