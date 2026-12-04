@@ -352,3 +352,4 @@ tr.sel td{background:var(--blue-bg)}
 .bk-blk.bk-walkin{background:var(--grey-bg);border-color:var(--muted)}
 .bk-blk.bk-arrived{background:var(--green-bg);border-color:var(--green)}
 .bk-blk.bk-cancel{opacity:.45;text-decoration:line-through}
+.bk-list tr.bk-day td{background:var(--surface2);border-top:2px solid var(--line);padding-top:10px}

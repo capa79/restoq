@@ -2342,18 +2342,20 @@ function vVarekontroll(){
 /** Booking (Easytable): gjester per dag fra bookingsystemet. Bare dagstall – ingen gjesteopplysninger. */
 // Bookinglisten for én dag hentes direkte fra Easytable (lagres ikke) – holdes her mens appen er åpen
 const ETD = {};
-async function loadEtDay(d, fresh){
-  const c = ETD[d];
+async function loadEtDay(from, to, fresh){
+  const k = from + ':' + to; const c = ETD[k];
   if (c && c.loading) return;
-  ETD[d] = {...(c || {}), loading: true, err: null};
-  try { const r = await api('GET', '/api/easytable/dag?d=' + d + (fresh ? '&ny=1' : '')); ETD[d] = {list: r.bookings || [], at: Date.now()}; }
-  catch(e){ ETD[d] = {...(c || {}), loading: false, err: e.message || 'Kunne ikke hente bookingene.'}; }
+  ETD[k] = {...(c || {}), loading: true, err: null};
+  try { const r = await api('GET', `/api/easytable/dag?fra=${from}&til=${to}` + (fresh ? '&ny=1' : '')); ETD[k] = {list: r.bookings || [], at: Date.now()}; }
+  catch(e){ ETD[k] = {...(c || {}), loading: false, err: e.message || 'Kunne ikke hente bookingene.'}; }
   if (view === 'booking') render();
 }
 const etMin = t => { const m = /^(\d{2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
-function etListHtml(list){
-  if (!list.length) return '<div class="empty">Ingen bookinger denne dagen.</div>';
-  return `<table class="bk-list"><thead><tr><th>Tid</th><th>Gjest</th><th class="n">Pers.</th><th>Bord</th><th>Status</th><th>Notat</th></tr></thead><tbody>${list.map(b => `<tr class="${b.cancelled ? 'bk-cancel' : ''}${b.arrived ? ' bk-arrived' : ''}">
+function etListHtml(list, multi, empty){
+  if (!list.length) return `<div class="empty">${empty || 'Ingen bookinger denne dagen.'}</div>`;
+  let lastD = '';
+  const head = d => { const x = list.filter(b => b.date === d && !b.cancelled); return `<tr class="bk-day"><td colspan="6"><b>${cap(WDL[pd(d).getDay()])} ${fmtD(d)}</b> <span class="muted small">${nf0.format(x.length)} bookinger, ${nf0.format(x.reduce((t, b) => t + b.persons, 0))} gjester</span></td></tr>`; };
+  return `<table class="bk-list"><thead><tr><th>Tid</th><th>Gjest</th><th class="n">Pers.</th><th>Bord</th><th>Status</th><th>Notat</th></tr></thead><tbody>${list.map(b => `${multi && b.date !== lastD ? head(lastD = b.date) : ''}<tr class="${b.cancelled ? 'bk-cancel' : ''}${b.arrived ? ' bk-arrived' : ''}">
     <td class="nowrap"><b>${esc(b.time || '–')}</b><div class="small muted">–${esc(b.end || '')}</div></td>
     <td><b class="notranslate">${esc(b.walkin && !b.name ? 'Walk-in' : (b.name || '–'))}</b>${b.company ? `<div class="small muted notranslate">${esc(b.company)}</div>` : ''}<div class="bk-tags notranslate">${b.walkin && b.name ? '<span class="pill">Walk-in</span>' : ''}${b.web ? '<span class="pill">Nett</span>' : ''}${b.event ? `<span class="pill">${esc(b.event)}</span>` : ''}${(b.tags || []).map(t => `<span class="pill">${esc(t)}</span>`).join('')}</div></td>
     <td class="n"><b>${b.persons}</b>${b.persons >= ((S.integrations.easytable || {}).largeParty || 8) ? ' <span class="pill p-snart">stort</span>' : ''}</td>
@@ -2398,37 +2400,66 @@ function vBooking(){
   const big = days.filter(d => d.large > 0).slice(0, 6);
   const max = Math.max(1, ...days.slice(0, 14).map(d => d.guests));
   if (et.error) h += `<div class="note warn"><div><b>Siste henting feilet:</b> <span>${esc(et.error)}</span></div></div>`;
-
-  // Dagens bookinger slik de vises i Easytable: liste eller bordplan
-  const day = UI.bkDay || (UI.bkDay = today); const mode = UI.bkMode || 'liste';
-  const cd = ETD[day];
-  if (!cd || (!cd.list && !cd.loading && !cd.err) || (cd.at && Date.now() - cd.at > 5 * 6e4 && !cd.loading)) loadEtDay(day);
-  const all = (cd && cd.list) || []; const live = all.filter(b => !b.cancelled); const shown = UI.bkCancel ? all : live;
-  h += `<div class="card grid" style="gap:12px"><div class="row between" style="gap:10px;flex-wrap:wrap">
-      <div class="row" style="gap:6px"><button class="btn" id="bkPrev" aria-label="Forrige dag">‹</button><h3 style="min-width:190px;text-align:center">${cap(WDL[pd(day).getDay()])} ${fmtD(day)}</h3><button class="btn" id="bkNext" aria-label="Neste dag">›</button>${day !== today ? '<button class="btn" id="bkToday">I dag</button>' : ''}<input type="date" id="bkPick" value="${day}" aria-label="Velg dato" style="width:auto"></div>
-      <div class="chips" role="tablist" aria-label="Visning"><button class="chip ${mode==='liste'?'on':''}" role="tab" aria-selected="${mode==='liste'}" data-bkm="liste">Liste</button><button class="chip ${mode==='bord'?'on':''}" role="tab" aria-selected="${mode==='bord'}" data-bkm="bord">Bordplan</button></div></div>
-    <div class="row between small" style="gap:10px;flex-wrap:wrap"><span><b>${cd && cd.list ? `${nf0.format(live.length)} bookinger, ${nf0.format(sum(live, 'persons'))} gjester` : (cd && cd.err ? '' : 'Henter fra Easytable …')}</b>${cd && cd.list ? `<span class="muted"> · </span><span>lunsj ${nf0.format(sum(live.filter(b => (etMin(b.time) ?? 0) < 900), 'persons'))}</span><span class="muted"> · </span><span>kveld ${nf0.format(sum(live.filter(b => (etMin(b.time) ?? 0) >= 900), 'persons'))}</span>` : ''}</span>
-      ${all.length > live.length ? `<label class="row" style="gap:6px"><input type="checkbox" id="bkCancel" ${UI.bkCancel ? 'checked' : ''}> Vis avbestilte (${all.length - live.length})</label>` : ''}</div>
-    ${cd && cd.err ? `<div class="note warn"><div>${esc(cd.err)}</div></div>` : ''}
-    ${cd && cd.list ? `<div class="bk-wrap">${mode === 'bord' ? etBoardHtml(shown) : etListHtml(shown)}</div>` : ''}
-    <div class="small muted">Navn og notater hentes direkte fra Easytable når du åpner dagen, og lagres ikke i Restoq. Telefon og e-post vises ikke.</div></div>`;
-
+  // Nøkkeltall øverst
   h += `<div class="grid g3"><div class="tile"><span class="lbl">Gjester neste 7 dager</span><span class="big">${nf0.format(sum(w1, 'guests'))}</span><span class="small muted">${nf0.format(sum(w1, 'bookings'))} bookinger</span></div>
     <div class="tile"><span class="lbl">Uka etter</span><span class="big">${nf0.format(sum(w2, 'guests'))}</span><span class="small muted">${nf0.format(sum(w2, 'bookings'))} bookinger</span></div>
     <div class="tile ${big.length ? 'amber' : ''}"><span class="lbl">Store selskaper (${et.largeParty || 8}+)</span><span class="big">${nf0.format(sum(days, 'large'))}</span><span class="small muted">neste 4 uker</span></div></div>`;
   if (big.length) h += `<div class="note info"><div><b>Store selskaper:</b> ${big.map(d => `<span>${fmtDL(d.d)}</span> (${d.large} × ${d.largest}${d.large > 1 ? '+' : ''} <span>pers.</span>)`).join(' · ')}</div></div>`;
+
+  // Bookingene for valgt periode (dag, uke, måned eller intervall) slik de vises i Easytable
+  const per = UI.bkPer || 'dag'; const day = UI.bkDay || (UI.bkDay = today);
+  const mode = per === 'dag' ? (UI.bkMode || 'liste') : 'liste';
+  const mStart = d => d.slice(0, 8) + '01';
+  const mEnd = d => { const x = pd(mStart(d)); x.setMonth(x.getMonth() + 1); x.setDate(0); return iso(x); };
+  if (!UI.bkFrom) { UI.bkFrom = today; UI.bkTo = addDays(today, 13); }
+  const [from, to] = per === 'uke' ? [isoMon(day), addDays(isoMon(day), 6)] : per === 'mnd' ? [mStart(day), mEnd(day)] : per === 'int' ? [UI.bkFrom, UI.bkTo] : [day, day];
+  const rangeOk = to >= from && (pd(to) - pd(from)) / 864e5 < 93;
+  const key = from + ':' + to; const cd = ETD[key];
+  if (rangeOk && (!cd || (!cd.list && !cd.loading && !cd.err) || (cd.at && Date.now() - cd.at > 5 * 6e4 && !cd.loading))) loadEtDay(from, to);
+  const q = (UI.bkQ || '').trim().toLowerCase();
+  const all = ((cd && cd.list) || []).filter(b => !q || `${b.name} ${b.company}`.toLowerCase().includes(q));
+  const live = all.filter(b => !b.cancelled); const shown = UI.bkCancel ? all : live;
+  const wkNo = d => { const x = pd(d); x.setDate(x.getDate() + 3 - (x.getDay() + 6) % 7); const y1 = new Date(x.getFullYear(), 0, 4); return 1 + Math.round(((x - y1) / 864e5 - 3 + (y1.getDay() + 6) % 7) / 7); };
+  const monthName = d => new Intl.DateTimeFormat(CLOCK_LOC[UI_LANG()] || 'nb-NO', {month: 'long', year: 'numeric'}).format(pd(d));
+  const label = per === 'uke' ? `<span>Uke ${wkNo(from)}</span> <span class="muted small">${fmtD(from)}–${fmtD(to)}</span>` : per === 'mnd' ? `<span class="notranslate">${esc(cap(monthName(day)))}</span>` : `${cap(WDL[pd(day).getDay()])} ${fmtD(day)}`;
+  const stepTxt = {dag: ['Forrige dag', 'Neste dag'], uke: ['Forrige uke', 'Neste uke'], mnd: ['Forrige måned', 'Neste måned']}[per];
+  const noTable = per === 'dag' && !q ? live.filter(b => b.walkin && !(b.tables || []).length) : [];
+  h += `<div class="card grid" style="gap:12px">
+    <div class="row between" style="gap:10px;flex-wrap:wrap">
+      <div class="chips" role="tablist" aria-label="Periode">${[['dag', 'Dag'], ['uke', 'Uke'], ['mnd', 'Måned'], ['int', 'Intervall']].map(([k, t]) => `<button class="chip ${per === k ? 'on' : ''}" role="tab" aria-selected="${per === k}" data-bkp="${k}">${t}</button>`).join('')}</div>
+      <input type="search" id="bkQ" value="${esc(UI.bkQ || '')}" placeholder="Søk etter gjest …" aria-label="Søk etter gjest" style="max-width:260px">
+    </div>
+    <div class="row between" style="gap:10px;flex-wrap:wrap">
+      ${per === 'int'
+        ? `<div class="row" style="gap:6px;flex-wrap:wrap"><label class="row small" style="gap:6px">Fra <input type="date" id="bkFrom" value="${from}" style="width:auto"></label><label class="row small" style="gap:6px">Til <input type="date" id="bkTo" value="${to}" style="width:auto"></label></div>`
+        : `<div class="row" style="gap:6px"><button class="btn" id="bkPrev" aria-label="${stepTxt[0]}">‹</button><h3 style="min-width:190px;text-align:center">${label}</h3><button class="btn" id="bkNext" aria-label="${stepTxt[1]}">›</button>${(per === 'dag' ? day !== today : !(from <= today && today <= to)) ? '<button class="btn" id="bkToday">I dag</button>' : ''}<input type="date" id="bkPick" value="${day}" aria-label="Velg dato" style="width:auto"></div>`}
+      ${per === 'dag' ? `<div class="chips" role="tablist" aria-label="Visning"><button class="chip ${mode==='liste'?'on':''}" role="tab" aria-selected="${mode==='liste'}" data-bkm="liste">Liste</button><button class="chip ${mode==='bord'?'on':''}" role="tab" aria-selected="${mode==='bord'}" data-bkm="bord">Bordplan</button></div>` : ''}
+    </div>
+    ${!rangeOk ? '<div class="note warn"><div>Velg en periode på høyst 92 dager, der «til» er etter «fra».</div></div>' : ''}
+    <div class="row between small" style="gap:10px;flex-wrap:wrap"><span><b>${cd && cd.list ? `${nf0.format(live.length)} bookinger, ${nf0.format(sum(live, 'persons'))} gjester` : (cd && cd.err || !rangeOk ? '' : 'Henter fra Easytable …')}</b>${cd && cd.list ? `<span class="muted"> · </span><span>lunsj ${nf0.format(sum(live.filter(b => (etMin(b.time) ?? 0) < 900), 'persons'))}</span><span class="muted"> · </span><span>kveld ${nf0.format(sum(live.filter(b => (etMin(b.time) ?? 0) >= 900), 'persons'))}</span>` : ''}${q && cd && cd.list ? `<span class="muted"> · </span><span>treff på «${esc(UI.bkQ.trim())}»</span>` : ''}${noTable.length ? `<span class="muted"> · </span><span>herav ${noTable.length} walk-ins uten bord (${sum(noTable, 'persons')} gjester)</span>` : ''}</span>
+      ${all.length > live.length ? `<label class="row" style="gap:6px"><input type="checkbox" id="bkCancel" ${UI.bkCancel ? 'checked' : ''}> Vis avbestilte (${all.length - live.length})</label>` : ''}</div>
+    ${cd && cd.err ? `<div class="note warn"><div>${esc(cd.err)}</div></div>` : ''}
+    ${cd && cd.list ? `<div class="bk-wrap">${mode === 'bord' ? etBoardHtml(shown) : etListHtml(shown, per !== 'dag', q ? 'Ingen gjester med det navnet i perioden.' : (per === 'dag' ? '' : 'Ingen bookinger i perioden.'))}</div>` : ''}
+    <div class="small muted">Navn og notater hentes direkte fra Easytable når du åpner perioden, og lagres ikke i Restoq. Telefon og e-post vises ikke.</div></div>`;
+
   h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Neste 14 dager</h3><div class="small muted">Trykk på en dag for å se bookingene.</div></div><table><thead><tr><th>Dag</th><th class="n">Gjester</th><th class="n">Lunsj</th><th class="n">Kveld</th><th class="n">Bookinger</th><th style="width:35%"></th></tr></thead><tbody>${days.slice(0, 14).map(d => `<tr class="click${d.d === today ? ' today' : ''}${d.d === day ? ' sel' : ''}" data-bkd="${d.d}" tabindex="0"><td>${fmtDL(d.d)}</td><td class="n"><b>${nf0.format(d.guests)}</b></td><td class="n">${nf0.format(d.lunch)}</td><td class="n">${nf0.format(d.dinner)}</td><td class="n">${nf0.format(d.bookings)}${d.large ? ` <span class="pill p-snart">${d.large} stort</span>` : ''}</td><td><div class="bar"><span style="width:${d.guests / max * 100}%;background:var(--blue)"></span></div></td></tr>`).join('')}</tbody></table></div>`;
   h += `<div class="small muted"><span>Hentes automatisk hver time</span>${et.lastSync ? `<span> · </span><span>sist ${new Date(et.lastSync).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}</span>` : ''}<span> · </span><span>Restoq lagrer bare antall gjester og bookinger per dag.</span></div>`;
   $('#view').innerHTML = h;
   const setDay = d => { UI.bkDay = d; render(); };
-  $('#bkPrev').onclick = () => setDay(addDays(day, -1));
-  $('#bkNext').onclick = () => setDay(addDays(day, 1));
+  const step = n => per === 'uke' ? setDay(addDays(day, 7 * n)) : per === 'mnd' ? (() => { const x = pd(mStart(day)); x.setMonth(x.getMonth() + n); setDay(iso(x)); })() : setDay(addDays(day, n));
+  const bp = $('#bkPrev'); if (bp) bp.onclick = () => step(-1);
+  const bn = $('#bkNext'); if (bn) bn.onclick = () => step(1);
   const bt = $('#bkToday'); if (bt) bt.onclick = () => setDay(today);
-  $('#bkPick').onchange = e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setDay(e.target.value); };
+  const pk = $('#bkPick'); if (pk) pk.onchange = e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setDay(e.target.value); };
+  const bf = $('#bkFrom'), bto = $('#bkTo');
+  if (bf) bf.onchange = e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){ UI.bkFrom = e.target.value; if (UI.bkTo < UI.bkFrom) UI.bkTo = UI.bkFrom; render(); } };
+  if (bto) bto.onchange = e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){ UI.bkTo = e.target.value; render(); } };
+  document.querySelectorAll('[data-bkp]').forEach(b => b.onclick = () => { UI.bkPer = b.dataset.bkp; render(); });
+  const sq = $('#bkQ'); if (sq) sq.oninput = () => { UI.bkQ = sq.value; render(); };
   document.querySelectorAll('[data-bkm]').forEach(b => b.onclick = () => { UI.bkMode = b.dataset.bkm; render(); });
   const cc = $('#bkCancel'); if (cc) cc.onchange = () => { UI.bkCancel = cc.checked; render(); };
-  document.querySelectorAll('[data-bkd]').forEach(r => { r.onclick = () => { setDay(r.dataset.bkd); $('#view').scrollIntoView({behavior: 'smooth'}); }; r.onkeydown = e => { if (e.key === 'Enter') r.onclick(); }; });
-  const sb = $('#etSync'); if (sb) sb.onclick = async () => { sb.disabled = true; try { const r = await api('POST', '/api/easytable/sync', {}); S.integrations.easytable = r; await loadEtDay(day, true); toast('Bookingene er hentet.'); render(); } catch(e){ toast(e.message || 'Kunne ikke hente.'); sb.disabled = false; } };
+  document.querySelectorAll('[data-bkd]').forEach(r => { r.onclick = () => { UI.bkPer = 'dag'; setDay(r.dataset.bkd); $('#view').scrollIntoView({behavior: 'smooth'}); }; r.onkeydown = e => { if (e.key === 'Enter') r.onclick(); }; });
+  const sb = $('#etSync'); if (sb) sb.onclick = async () => { sb.disabled = true; try { const r = await api('POST', '/api/easytable/sync', {}); S.integrations.easytable = r; await loadEtDay(from, to, true); toast('Bookingene er hentet.'); render(); } catch(e){ toast(e.message || 'Kunne ikke hente.'); sb.disabled = false; } };
 }
 function vFaktura(){
   const set = SET();

@@ -2282,3 +2282,19 @@ Uten bord	No table	Ohne Tisch	Bez stołu	Sin mesa
 Nett	Online	Online	Online	Online
 Nøkkelen mangler tilgang. I Easytable → Settings → API må endepunktet «Get Bookings Between Dates» være huket av for nøkkelen.	The key lacks access. In Easytable → Settings → API, the endpoint “Get Bookings Between Dates” must be ticked for the key.	Dem Schlüssel fehlt der Zugriff. In Easytable → Settings → API muss der Endpunkt „Get Bookings Between Dates“ für den Schlüssel aktiviert sein.	Klucz nie ma dostępu. W Easytable → Settings → API musi być zaznaczony endpoint „Get Bookings Between Dates”.	La clave no tiene acceso. En Easytable → Settings → API debe estar marcado el endpoint «Get Bookings Between Dates».
 Klokka er {0}	The time is {0}	Es ist {0} Uhr	Jest godzina {0}	Son las {0}
+Dag	Day	Tag	Dzień	Día
+Måned	Month	Monat	Miesiąc	Mes
+Intervall	Range	Zeitraum	Zakres	Intervalo
+Søk etter gjest …	Search for guest …	Gast suchen …	Szukaj gościa …	Buscar cliente …
+Søk etter gjest	Search for guest	Gast suchen	Szukaj gościa	Buscar cliente
+Forrige uke	Previous week	Vorherige Woche	Poprzedni tydzień	Semana anterior
+Neste uke	Next week	Nächste Woche	Następny tydzień	Semana siguiente
+Neste måned	Next month	Nächster Monat	Następny miesiąc	Mes siguiente
+Velg en periode på høyst {0} dager, der «til» er etter «fra».	Choose a period of at most {0} days, with “to” after “from”.	Wählen Sie einen Zeitraum von höchstens {0} Tagen, bei dem „bis“ nach „von“ liegt.	Wybierz okres maksymalnie {0} dni, gdzie „do” jest po „od”.	Elige un periodo de como máximo {0} días, con «hasta» después de «desde».
+treff på «{0}»	matches for “{0}”	Treffer für „{0}“	wyniki dla „{0}”	resultados para «{0}»
+herav {0} walk-ins uten bord ({1} gjester)	incl. {0} walk-ins without a table ({1} guests)	davon {0} Walk-ins ohne Tisch ({1} Gäste)	w tym {0} walk-in bez stołu ({1} gości)	incl. {0} sin reserva sin mesa ({1} comensales)
+Ingen gjester med det navnet i perioden.	No guests with that name in the period.	Keine Gäste mit diesem Namen im Zeitraum.	Brak gości o tym imieniu w tym okresie.	No hay clientes con ese nombre en el periodo.
+Ingen bookinger i perioden.	No bookings in the period.	Keine Buchungen im Zeitraum.	Brak rezerwacji w tym okresie.	No hay reservas en el periodo.
+Navn og notater hentes direkte fra Easytable når du åpner perioden, og lagres ikke i Restoq. Telefon og e-post vises ikke.	Names and notes are fetched directly from Easytable when you open the period, and are not stored in Restoq. Phone and email are not shown.	Namen und Notizen werden beim Öffnen des Zeitraums direkt aus Easytable abgerufen und nicht in Restoq gespeichert. Telefon und E-Mail werden nicht angezeigt.	Imiona i notatki są pobierane bezpośrednio z Easytable po otwarciu okresu i nie są zapisywane w Restoq. Telefon i e-mail nie są wyświetlane.	Los nombres y notas se obtienen directamente de Easytable al abrir el periodo y no se guardan en Restoq. No se muestran teléfono ni correo.
+{0} bookinger	{0} bookings	{0} Buchungen	{0} rezerwacji	{0} reservas
+pers.	pers.	Pers.	os.	pers.

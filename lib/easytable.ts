@@ -33,9 +33,15 @@ export const easytableServerKey = () => envKey().length > 0;
 const osloDate = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 const addDays = (iso: string, n: number) => { const t = new Date(iso + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 
+const lastCall = new Map<string, number>();
 async function call(sec: Secret, path: string, query: Record<string, string>) {
   const apiKey = (sec.apiKey || envKey()).trim();
   if (!apiKey) throw new EasytableError("Mangler API-nøkkel fra Easytable.");
+  // Easytable tillater ett periodekall annethvert sekund per restaurant: vent til det har gått nok tid
+  const prev = lastCall.get(sec.placeToken) ?? 0;
+  const wait = prev + 2_100 - Date.now();
+  lastCall.set(sec.placeToken, Math.max(Date.now(), prev + 2_100));
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   const url = `${BASE}${path}?${new URLSearchParams(query)}`;
   const r = await fetch(url, { headers: { "X-Api-Key": apiKey, "X-Place-Token": sec.placeToken, Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
   if (r.ok) return r.json();
@@ -112,7 +118,7 @@ async function fetchDays(sec: Secret, from: string, to: string): Promise<EtDay[]
 
 /** Én booking slik den vises i listen/bordplanen. Telefon og e-post tas ikke med. */
 export type EtBooking = {
-  id: number; time: string; end: string; minutes: number; name: string; company: string; persons: number;
+  id: number; date: string; time: string; end: string; minutes: number; name: string; company: string; persons: number;
   tables: string[]; room: string; status: string; cancelled: boolean; walkin: boolean; web: boolean;
   arrived: boolean; note: string; guestNote: string; tags: string[]; event: string;
 };
@@ -131,25 +137,30 @@ export const lastShape = new Map<number, { keys: string[]; count: number; dateSa
 const dayCache = new Map<string, { at: number; list: Promise<EtBooking[]> }>();
 const DAY_TTL = 90_000;
 
-/** Bookingene for én dag, hentet direkte fra Easytable (lagres ikke i databasen) */
-export async function easytableDay(orgId: number, date: string, fresh = false): Promise<EtBooking[]> {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new EasytableError("Ugyldig dato.");
-  const key = `${orgId}:${date}`;
+/** Lengste periode som kan hentes på én gang (dager) */
+export const MAX_RANGE = 93;
+/** Bookingene for en periode (fra–til), hentet direkte fra Easytable (lagres ikke i databasen) */
+export async function easytableRange(orgId: number, from: string, to: string, fresh = false): Promise<EtBooking[]> {
+  const ok = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+  if (!ok(from) || !ok(to) || to < from) throw new EasytableError("Ugyldig periode.");
+  if ((Date.parse(to) - Date.parse(from)) / 864e5 + 1 > MAX_RANGE) throw new EasytableError(`Velg en periode på høyst ${MAX_RANGE} dager.`);
+  const key = `${orgId}:${from}:${to}`;
   const hit = dayCache.get(key);
   if (hit && Date.now() - hit.at < (fresh ? 10_000 : DAY_TTL)) return hit.list;
   const list = (async () => {
     const x = await load(orgId);
     if (!x) throw new EasytableError("Easytable er ikke koblet til.");
-    const j = await call(x.sec, "/v2/bookings/period", { fromDate: date.replace(/-/g, "/"), toDate: date.replace(/-/g, "/") });
+    const j = await call(x.sec, "/v2/bookings/period", { fromDate: from.replace(/-/g, "/"), toDate: to.replace(/-/g, "/") });
     const raw = etList(j).map((r) => lc(r) as RawFull);
     lastShape.set(orgId, { keys: Object.keys((j ?? {}) as object).slice(0, 10), count: raw.length, dateSample: raw.slice(0, 3).map((b) => String(b.date ?? "").slice(0, 25)), statusSample: [...new Set(raw.map((b) => String(b.status ?? "")))].slice(0, 6) });
     return raw
-      .filter((b) => !b.date || etDate(b.date) === date)
-      .map((b): EtBooking => {
+      .map((b) => ({ b, d: etDate(b.date) }))
+      .filter(({ d }) => d >= from && d <= to)
+      .map(({ b, d }): EtBooking => {
         const time = hhmm(String(b.arrival ?? ""));
         const minutes = Math.max(0, Math.round(Number(b.duration) || 0));
         return {
-          id: Number(b.bookingID) || 0, time, minutes, end: plusMin(time, minutes || 120),
+          id: Number(b.bookingID) || 0, date: d, time, minutes, end: plusMin(time, minutes || 120),
           name: clean(b.name, 80), company: clean(b.companyName, 80), persons: Math.max(0, Math.round(Number(b.persons) || 0)),
           tables: (b.tables ?? []).map((t) => clean(t?.tableName ?? (t as Record<string, unknown> | null)?.TableName, 20)).filter(Boolean), room: clean(b.room, 40),
           status: STATUS_TXT[String(b.status ?? "").trim()] ?? clean(b.status, 30), cancelled: isCancelled(b.status), walkin: !!b.walkin, web: !!b.webBooking,
@@ -157,13 +168,16 @@ export async function easytableDay(orgId: number, date: string, fresh = false): 
           tags: (b.tags ?? []).map((t) => clean(t?.text ?? (t as Record<string, unknown> | null)?.Text, 30)).filter(Boolean), event: clean(b.eventName, 60),
         };
       })
-      .sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
+      .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
   })();
   dayCache.set(key, { at: Date.now(), list });
   list.catch(() => dayCache.delete(key));
   for (const [k, v] of dayCache) if (Date.now() - v.at > DAY_TTL * 4) dayCache.delete(k);
   return list;
 }
+
+/** Bookingene for én dag */
+export const easytableDay = (orgId: number, date: string, fresh = false) => easytableRange(orgId, date, date, fresh);
 
 async function load(orgId: number): Promise<{ sec: Secret; info: Info } | null> {
   const r = (await (await db()).query("SELECT secret, info FROM integrations WHERE org_id = $1 AND provider = 'easytable'", [orgId])).rows[0];
