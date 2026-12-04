@@ -31,7 +31,7 @@ const GROUPS: { id: string; label: string; side: BalanceGroup["side"]; from: num
 
 const dayAfter = (d: string) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 
-async function balanceAt(orgId: number, date: string): Promise<Map<number, { name: string; out: number }>> {
+export async function balanceAt(orgId: number, date: string): Promise<Map<number, { name: string; out: number }>> {
   const q = new URLSearchParams({ dateFrom: `${date.slice(0, 4)}-01-01`, dateTo: dayAfter(date), accountNumberFrom: "1000", accountNumberTo: "3000", count: "3000", fields: "account(number,name),balanceOut" });
   const j = await ttx(orgId, "GET", `/balanceSheet?${q}`);
   const m = new Map<number, { name: string; out: number }>();

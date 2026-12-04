@@ -637,6 +637,23 @@ function plHomeHtml(items, today){
   </tbody></table></div>
   <div class="small muted">${m !== cur ? `<span>Siste måned med regnskapstall</span> <span class="notranslate">(${esc(monthLbl(m))})</span><span>.</span> ` : ''}${korr ? '<span>Varekostnaden er korrigert for endring i varelageret, og bruttofortjeneste, EBITDA og resultat er justert tilsvarende.</span> ' : ''}${!B || !YB ? '<span>Les inn fjorårets regnskap i P/L for å sammenligne med i fjor.</span>' : ''}</div>`;
 }
+/* Nøkkeltall som på Proff: indikatorer (likviditet, lønnsomhet, soliditet) og tabell – fra Tripletex via P/L-modulen */
+let KF_HOME = null;
+async function loadKfHome(fresh){ KF_HOME = {...(KF_HOME || {}), loading: true}; try { KF_HOME = {data: await api('GET', '/api/pl/nokkeltall' + (fresh ? '?ny=1' : ''))}; } catch(e){ KF_HOME = {err: e.message || 'Kunne ikke hente nøkkeltallene.'}; } if (view === 'oversikt') render(); }
+function kfHomeHtml(){
+  if (!KF_HOME) loadKfHome();
+  if (!KF_HOME || KF_HOME.loading && !KF_HOME.data) return '<div class="muted small">Henter nøkkeltall fra Tripletex …</div>';
+  if (KF_HOME.err) return `<div class="muted small">${esc(KF_HOME.err)}</div>`;
+  const D = KF_HOME.data; const V = D.values; const P = D.periods;
+  const cls = r => ({'Meget god': 'kf-mg', 'God': 'kf-g', 'Tilfredsstillende': 'kf-t', 'Svak': 'kf-s', 'Ikke tilfredsstillende': 'kf-i'})[r] || '';
+  const short = r => r === 'Tilfredsstillende' ? 'Tilfredsst.' : r === 'Ikke tilfredsstillende' ? 'Ikke tilfredsst.' : r;
+  const fmtV = (v, unit) => v == null ? '–' : unit === '%' ? `${nf1.format(v)} %` : unit === 'x' ? nf1.format(v) : nf0.format(Math.round(v / 1000));
+  const ind = (title, key, vkey, unit) => { const r = D.ratings[key]; return `<div class="kf-ind"><div class="kf-title">${title}</div><div class="kf-badge ${cls(r[1])}">${r[1] ? short(r[1]) : '–'}</div><div class="kf-v">${fmtV(V[vkey][1], unit)}</div><div class="small muted"><span>${esc(P[0].label)}:</span> <span class="${cls(r[0])}-t">${r[0] ? short(r[0]) : '–'}</span> ${fmtV(V[vkey][0], unit)}</div></div>`; };
+  const rows = [['Totalrentabilitet i % (Lønnsomhet)', 'totalrentabilitet', '%'], ['Resultat av driften i %', 'driftsmargin', '%'], ['Egenkapitalens rentabilitet før skatt i %', 'ekRentabilitet', '%'], ['Likviditetsgrad 1', 'likviditetsgrad1', 'x'], ['Egenkapital i % (Soliditet)', 'egenkapitalandel', '%'], ['Gjeldsgrad', 'gjeldsgrad', 'x'], ['Driftsinntekter (i 1000)', 'driftsinntekter', 'k'], ['EBITDA (i 1000)', 'ebitda', 'k'], ['Resultat før skatt (i 1000)', 'resultatForSkatt', 'k']];
+  return `<div class="grid g3 kf-inds">${ind('Likviditet', 'likviditet', 'likviditetsgrad1', 'x')}${ind('Lønnsomhet', 'lonnsomhet', 'totalrentabilitet', '%')}${ind('Soliditet', 'soliditet', 'egenkapitalandel', '%')}</div>
+    <div class="bk-wrap"><table class="kf-tab"><thead><tr><th>Beløp i 1000</th>${P.map(p => `<th class="n">${esc(p.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(([l, k, u]) => `<tr><td>${l}</td>${V[k].map(v => `<td class="n">${fmtV(v, u)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="small muted"><span>Regnet ut fra Tripletex:</span> <span>${esc(P[0].label)}</span> <span>er hele året,</span> <span>${esc(P[1].label)}</span> <span>er</span> ${fmtD(P[1].from)}–${fmtD(P[1].to)} <span>(ikke omregnet til helt år).</span> <span>Vurderingene følger vanlige tommelfingerregler: likviditetsgrad 1 over 2 er meget god og under 0,5 ikke tilfredsstillende; totalrentabilitet over 15 % er meget god og under 1 % ikke tilfredsstillende; egenkapitalandel over 40 % er meget god og under 3 % ikke tilfredsstillende.</span> <button class="btn sm" id="kfRef">Hent på nytt</button></div>`;
+}
 /* ================= OVERSIKT (hovedsiden) =================
  * Samler det viktigste fra modulene brukeren har tilgang til: Dispo (lager og innkjøp), Staff, Booking og P/L.
  * Har brukeren ikke tilgang til en modul, vises ingenting fra den. */
@@ -650,6 +667,8 @@ function vHome(){
     <div class="row head-acts">${clockHtml()}</div></div>`;
   if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
   const cards = [];
+  // Nøkkeltall som på Proff (bare for dem med P/L-tilgang)
+  if (plOn) cards.push(`<div class="card grid home-card home-wide" style="gap:12px"><div class="row between"><h3>Nøkkeltall</h3><button class="btn sm" data-go="pl">Åpne P/L</button></div>${kfHomeHtml()}</div>`);
 
   // Dispo: lager og innkjøp
   if (dispoOn){
@@ -731,6 +750,7 @@ function vHome(){
   h += `<div class="grid home-grid">${cards.join('')}</div>`;
   $('#view').innerHTML = h;
   if (dispoOn) bindCal();
+  const kr2 = $('#kfRef'); if (kr2) kr2.onclick = () => { KF_HOME = null; loadKfHome(true); render(); };
 }
 /* Leverandør-topplister på Oversikt: hvem som betyr mest, og hvem som koster mest i gebyrer, frister og feil. */
 const SUP_RANK_DAYS = 90;
