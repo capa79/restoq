@@ -18,6 +18,14 @@ export type KeyFigures = {
 
 const dayAfter = (d: string) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 
+/** Kontoene bak et periodesum (til feilsøking for administrator) */
+export async function plAccounts(orgId: number, from: string, to: string) {
+  const q = new URLSearchParams({ dateFrom: from, dateTo: dayAfter(to), accountNumberFrom: "3000", accountNumberTo: "9000", count: "3000", fields: "account(number,name),balanceChange" });
+  const j = await ttx(orgId, "GET", `/balanceSheet?${q}`);
+  return ((j?.values ?? []) as { account?: { number?: number; name?: string }; balanceChange?: number }[])
+    .filter((r) => r.balanceChange).map((r) => ({ no: r.account?.number, name: r.account?.name, change: Math.round(r.balanceChange!), group: groupForAccount(String(r.account?.number ?? "")) }));
+}
+
 async function plSum(orgId: number, from: string, to: string): Promise<PlSum> {
   const q = new URLSearchParams({ dateFrom: from, dateTo: dayAfter(to), accountNumberFrom: "3000", accountNumberTo: "9000", count: "3000", fields: "account(number),balanceChange" });
   const j = await ttx(orgId, "GET", `/balanceSheet?${q}`);
