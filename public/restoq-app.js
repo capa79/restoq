@@ -673,6 +673,14 @@ function kfHomeHtml(collapsible){
     ${D.mismatch ? `<div class="note warn small"><div><b>Avvik i ${D.mismatch.year}:</b> <span>Tripletex viser</span> ${kr(D.mismatch.tripletex)} <span>i driftsinntekter, mens det innsendte årsregnskapet viser</span> ${kr(D.mismatch.brreg)}. <span>Nøkkeltallene for</span> ${D.mismatch.year} <span>bruker årsregnskapet. Be regnskapsføreren sjekke posteringene i Tripletex.</span></div></div>` : ''}
     <div class="small muted">${D.sources && D.sources[0] === 'brreg' ? `<span>${esc(P[0].label)}:</span> <span>innsendt årsregnskap fra Brønnøysundregistrene (samme kilde som Proff), avskrivninger fra Tripletex.</span> <span>${esc(P[1].label)}:</span> <span>regnet ut fra Tripletex,</span>` : `<span>Regnet ut fra Tripletex:</span> <span>${esc(P[0].label)}</span> <span>er hele året,</span>`} <span>${esc(P[1].label)}</span> <span>er</span> ${fmtD(P[1].from)}–${fmtD(P[1].to)} <span>(ikke omregnet til helt år).</span> <span>Vurderingene følger vanlige tommelfingerregler: likviditetsgrad 1 over 2 er meget god og under 0,5 ikke tilfredsstillende; totalrentabilitet over 15 % er meget god og under 1 % ikke tilfredsstillende; egenkapitalandel over 40 % er meget god og under 3 % ikke tilfredsstillende.</span> <span>Trykk på et tall for å se hvordan det er regnet ut.</span> <button class="btn sm" id="kfRef">Hent på nytt</button></div>${collapsible ? '</details>' : ''}`;
 }
+/** Perioden og tidspunktet nøkkeltallene gjelder for (vises under overskriften) */
+function kfPeriodHtml(){
+  const D = KF_HOME && KF_HOME.data; if (!D || !D.periods || D.periods.length < 2) return '';
+  const P = D.periods; const f = s => { const [y, m, dd] = String(s).split('-'); return `${+dd}.${+m}.${y}`; };
+  let at = '';
+  if (D.fetchedAt){ const t = new Date(D.fetchedAt); at = ` · <span>hentet fra Tripletex</span> ${t.getDate()}.${t.getMonth() + 1}.${t.getFullYear()} <span>kl.</span> ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; }
+  return `<div class="small muted" style="margin-top:2px"><b><span>Periode:</span> ${f(P[1].from)}–${f(P[1].to)}</b>${at}<br><span>Lønnsomhet regnes av resultatet i perioden, likviditet og soliditet av balansen per</span> ${f(P[1].to)}. <span>Tallene merket</span> «${esc(P[0].label)}» <span>gjelder hele året, med balansen per</span> ${f(P[0].to)}.</div>`;
+}
 /** Bor ned i et nøkkeltall: formel, tallene bak (fra Tripletex) for begge perioder, hva det betyr og vurderingsskala */
 const KF_DEF = {
   likviditetsgrad1: {t: 'Likviditetsgrad 1', f: 'Omløpsmidler ÷ kortsiktig gjeld', why: 'Viser om bedriften kan betale regningene som forfaller det neste året med pengene og verdiene den har bundet i varelager, fordringer og bank. Under 1 betyr at kortsiktig gjeld er større enn omløpsmidlene.', steps: [0.5, 1, 1.5, 2], unit: 'x',
