@@ -137,7 +137,7 @@ export async function updateOrgAction(form: FormData) {
 }
 
 /** Slår en tilleggsmodul av eller på for en kunde. Foreløpig: «pl» (P/L-analyse, bare for kundens administrator). */
-const MODULES: Record<string, string> = { pl: "P/L-analyse", easytable: "Easytable (bookingsystem)" };
+const MODULES: Record<string, string> = { pl: "P/L-analyse", easytable: "Easytable (bookingsystem)", hr: "Personal (ansattregister, kontroll og kontraktsautomat)" };
 export async function setModuleAction(form: FormData) {
   const me = await requireAdmin();
   const id = num(form, "org");

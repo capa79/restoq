@@ -269,6 +269,15 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
           </div>
           <button className={org.modules?.easytable === true ? "btn line sm" : "btn dark sm"}>{org.modules?.easytable === true ? "Slå av" : "Slå på"}</button>
         </form>
+        <form action={setModuleAction} className="row" style={{ alignItems: "center", gap: 12, marginTop: 14 }}>
+          <input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="module" value="hr" />
+          <input type="hidden" name="on" value={org.modules?.hr !== false ? "0" : "1"} />
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <b>Personal</b> {org.modules?.hr !== false ? <span className="pill g">På</span> : <span className="pill a">Av</span>}
+            <div className="small muted">Ansattregister, kontroll av arbeidstid og arbeidsgiverplikter mot arbeidsmiljøloven (med AI-agent) og kontraktsautomat under fanen Personal. Bare kundens administratorer ser registeret – ikke ansatte, og ikke Restoq-admin når appen åpnes som kunden. På som standard.</div>
+          </div>
+          <button className={org.modules?.hr !== false ? "btn line sm" : "btn dark sm"}>{org.modules?.hr !== false ? "Slå av" : "Slå på"}</button>
+        </form>
       </div>
       <BrandEditor orgId={id} orgName={org.name} back={back} brand={brand} slug={org.slug ?? ""} website={org.website} hasHero={hasHero} />
       <div className="card">

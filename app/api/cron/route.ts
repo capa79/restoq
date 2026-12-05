@@ -6,11 +6,12 @@ import { syncEasytable } from "@/lib/easytable";
 import { logError } from "@/lib/error-log";
 import { katriaOrgs, syncKatria } from "@/lib/katria";
 import { syncWeather, weatherConfigured } from "@/lib/weather";
+import { weeklyHrScan } from "@/lib/hr/weekly";
 
 // Planlagt henting for alle kunder (Render Cron Job eller annen planlegger):
 //   GET /api/cron med «Authorization: Bearer <CRON_SECRET>»
 // Henter fakturaer fra bilagsmottaket i Tripletex, omsetning fra Planday, bookinger fra Easytable og vær fra MET (Frost).
-// ?bare=easytable henter bare bookinger (kjøres hver time).
+// ?bare=easytable henter bare bookinger (kjøres hver time). ?bare=personal kjører personalkontrollen med e-post med en gang.
 export const maxDuration = 300;
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET ?? "";
@@ -46,6 +47,11 @@ export async function GET(req: Request) {
       try { out.push({ org: o.id, weather: await syncWeather(o.id) }); }
       catch (e) { const msg = e instanceof Error ? e.message : String(e); out.push({ org: o.id, provider: "weather", error: msg }); await logError({ source: "server", message: `cron weather: ${msg}`, path: "/api/cron", orgId: o.id }).catch(() => {}); }
     }
+  }
+  // Personal: ukentlig kontroll av arbeidstid og frister (mandager, første kjøring) med e-post til administratorene
+  if (!only || only === "personal") {
+    try { out.push(...(await weeklyHrScan(only === "personal"))); }
+    catch (e) { const msg = e instanceof Error ? e.message : String(e); out.push({ provider: "personal", error: msg }); await logError({ source: "server", message: `cron personal: ${msg}`, path: "/api/cron" }).catch(() => {}); }
   }
   return json({ ok: true, ran: out.length, results: out });
 }

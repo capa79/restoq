@@ -39,6 +39,8 @@ function permissionDenied(u: CurrentUser, req: Request): string | null {
   if (path === "/api/insights") return p.pl && p.restoq !== "none" ? null : "Ingen tilgang til innsikt.";
   if (path === "/api/katria") return p.pl && req.method === "GET" ? null : "Ingen tilgang til kassetallene.";
   if (path === "/api/hvelv" || path.startsWith("/api/hvelv/")) return "Bare administrator har tilgang til hvelvet.";
+  // Personalregisteret (lønn, sykefravær, kontrakter): bare kundens administrator (sjekkes også i lib/hr/store.ts)
+  if (path === "/api/hr" || path.startsWith("/api/hr/")) return "Bare administrator har tilgang til personalregisteret.";
   if (path === "/api/planday/skift") return p.staff && req.method === "GET" ? null : "Du har ikke tilgang til Personal.";
   // Appen henter alt med GET /api/data; uten Restoq-tilgang får brukeren bare status for egne moduler (se app/api/data)
   if (path === "/api/data" && req.method === "GET") return p.restoq !== "none" || p.bookings || p.pl || p.staff ? null : "Du har ikke tilgang til Restoq.";

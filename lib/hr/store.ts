@@ -1,0 +1,128 @@
+// Tilgang og lagring for Personal (HR). Tilleggsmodul, på som standard; kan slås av per kunde i /admin.
+// Bare kundens administrator (rolle owner) har tilgang – ikke ansatte og ikke Restoq-admin som har åpnet kunden,
+// fordi registeret inneholder personopplysninger (lønn, sykefravær). Dataene ligger i docs (col «hr»), som holdes
+// utenfor /api/data (der alle ansatte får dataene) og utenfor «Nullstill kontoen».
+import { randomBytes } from "node:crypto";
+import { NextResponse } from "next/server";
+import { apiUser, json } from "../api-auth";
+import { db } from "../db";
+import type { CurrentUser } from "../session";
+import type { Employee, HrRun, HrSettings } from "./types";
+
+export const HR_COL = "hr";
+const KEEP_RUNS = 20;
+
+export async function hrEnabled(orgId: number): Promise<boolean> {
+  const r = (await (await db()).query("SELECT modules FROM orgs WHERE id = $1", [orgId])).rows[0];
+  return !!r && r.modules?.hr !== false;
+}
+
+/** Kundens administrator (owner), og modulen er på for kunden */
+export async function canUseHr(u: Pick<CurrentUser, "role" | "org_id">): Promise<boolean> {
+  return u.role === "owner" && !!u.org_id && (await hrEnabled(u.org_id));
+}
+
+export async function hrUser(req: Request, write = false): Promise<CurrentUser | NextResponse> {
+  const u = await apiUser(req, write);
+  if (u instanceof Response) return u;
+  if (!(await canUseHr(u))) return json({ error: "Fant ikke siden." }, 404);
+  return u;
+}
+
+export const newId = (p: string) => p + Date.now().toString(36) + randomBytes(3).toString("hex");
+
+async function get<T>(orgId: number, id: string): Promise<T | null> {
+  const r = (await (await db()).query("SELECT data FROM docs WHERE org_id = $1 AND col = $2 AND id = $3", [orgId, HR_COL, id])).rows[0];
+  return r ? (r.data as T) : null;
+}
+async function put(orgId: number, id: string, data: object, userId: number | null) {
+  await (await db()).query(
+    `INSERT INTO docs (org_id, col, id, data, updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, now())
+     ON CONFLICT (org_id, col, id) DO UPDATE SET data = EXCLUDED.data, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [orgId, HR_COL, id, JSON.stringify(data), userId]
+  );
+}
+
+export const DEFAULT_SETTINGS: HrSettings = {
+  employer: { name: "", orgnr: "", address: "", workplace: "", signer: "" },
+  tariffBound: false,
+  tariffName: "",
+  dailyRest: 11,
+  weeklyRest: 35,
+  overtime: "lov",
+  appraisalMonths: 12,
+  leadDays: 14,
+  weeklyMail: true,
+  org: {},
+};
+
+type BrregAddr = { adresse?: string[]; postnummer?: string; poststed?: string };
+const fmtAddr = (a?: BrregAddr | null) => (a ? [...(a.adresse ?? []).filter(Boolean), [a.postnummer, a.poststed].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "");
+
+/** Navn, forretningsadresse og arbeidssted (underenhet) fra Enhetsregisteret. Feiler stille. */
+async function brregEmployer(orgnr: string) {
+  const nr = orgnr.replace(/\D/g, "");
+  if (nr.length !== 9) return null;
+  const get = (u: string) => fetch(u, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(6000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [main, sub] = await Promise.all([get(`https://data.brreg.no/enhetsregisteret/api/enheter/${nr}`), get(`https://data.brreg.no/enhetsregisteret/api/underenheter?overordnetEnhet=${nr}&size=5`)]);
+  if (!main) return null;
+  const subs = (sub?._embedded?.underenheter ?? []) as { beliggenhetsadresse?: BrregAddr; slettedato?: string }[];
+  const s = subs.find((x) => !x.slettedato && x.beliggenhetsadresse?.adresse?.length);
+  return { name: String(main.navn ?? ""), address: fmtAddr(main.forretningsadresse ?? main.postadresse), workplace: fmtAddr(s?.beliggenhetsadresse ?? main.forretningsadresse) };
+}
+
+export async function getSettings(orgId: number): Promise<HrSettings> {
+  const s = await get<Partial<HrSettings>>(orgId, "settings");
+  const out: HrSettings = { ...DEFAULT_SETTINGS, ...(s ?? {}), employer: { ...DEFAULT_SETTINGS.employer, ...(s?.employer ?? {}) }, org: { ...(s?.org ?? {}) } };
+  if (!s) {
+    // Første gang: fyll inn arbeidsgiver fra kunden og Enhetsregisteret
+    const o = (await (await db()).query("SELECT name, orgnr FROM orgs WHERE id = $1", [orgId])).rows[0] as { name: string; orgnr: string } | undefined;
+    out.employer.name = o?.name ?? "";
+    out.employer.orgnr = o?.orgnr ?? "";
+    const b = o?.orgnr ? await brregEmployer(o.orgnr) : null;
+    if (b) { out.employer.name = b.name || out.employer.name; out.employer.address = b.address; out.employer.workplace = b.workplace; }
+  }
+  return out;
+}
+
+export async function refreshEmployerFromBrreg(orgnr: string) {
+  return brregEmployer(orgnr);
+}
+
+export async function putSettings(orgId: number, s: HrSettings, userId: number | null) {
+  await put(orgId, "settings", s, userId);
+}
+
+export async function listEmployees(orgId: number): Promise<Employee[]> {
+  const { rows } = await (await db()).query("SELECT data FROM docs WHERE org_id = $1 AND col = $2 AND id LIKE 'emp:%'", [orgId, HR_COL]);
+  return rows.map((r) => r.data as Employee).sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name, "nb") : a.status === "aktiv" ? -1 : 1));
+}
+export async function getEmployee(orgId: number, id: string) {
+  return get<Employee>(orgId, `emp:${id}`);
+}
+export async function putEmployee(orgId: number, e: Employee, userId: number) {
+  await put(orgId, `emp:${e.id}`, e, userId);
+}
+export async function deleteEmployee(orgId: number, id: string) {
+  return ((await (await db()).query("DELETE FROM docs WHERE org_id = $1 AND col = $2 AND id = $3", [orgId, HR_COL, `emp:${id}`])).rowCount ?? 0) > 0;
+}
+
+export async function latestRun(orgId: number): Promise<HrRun | null> {
+  const r = (await (await db()).query("SELECT data FROM docs WHERE org_id = $1 AND col = $2 AND id LIKE 'run:%' ORDER BY updated_at DESC LIMIT 1", [orgId, HR_COL])).rows[0];
+  return r ? (r.data as HrRun) : null;
+}
+export async function getRun(orgId: number, id: string) {
+  return get<HrRun>(orgId, `run:${id}`);
+}
+export async function putRun(orgId: number, run: HrRun, userId: number | null) {
+  await put(orgId, `run:${run.id}`, run, userId);
+  await (await db()).query(
+    "DELETE FROM docs WHERE org_id = $1 AND col = $2 AND id LIKE 'run:%' AND id NOT IN (SELECT id FROM docs WHERE org_id = $1 AND col = $2 AND id LIKE 'run:%' ORDER BY updated_at DESC LIMIT $3)",
+    [orgId, HR_COL, KEEP_RUNS]
+  );
+}
+
+/** Antall AI-kall av en type siste døgn (fra hendelsesloggen) */
+export async function usedToday(orgId: number, action: string) {
+  return Number((await (await db()).query("SELECT count(*)::int AS n FROM audit WHERE org_id = $1 AND action = $2 AND created_at > now() - interval '24 hours'", [orgId, action])).rows[0].n);
+}

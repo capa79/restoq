@@ -1,0 +1,35 @@
+// Ukentlig kjøring av personalkontrollen (fra /api/cron, mandager): to uker bakover og to uker fram.
+// Administratorene får e-post når det finnes brudd eller frister – også for planlagte vakter som fortsatt kan endres.
+import { db } from "../db";
+import { appUrl, mailEnabled, sendMail } from "../mail";
+import { runCheck, todayOslo } from "./check";
+import { getSettings, putSettings } from "./store";
+
+const fmt = (iso?: string | null) => { if (!iso) return ""; const [y, m, d] = iso.split("-"); return `${Number(d)}.${Number(m)}.${y}`; };
+
+export async function weeklyHrScan(force = false) {
+  const today = todayOslo();
+  if (!force && new Date(`${today}T12:00:00Z`).getUTCDay() !== 1) return [];
+  const p = await db();
+  const orgs = (await p.query(`SELECT o.id, o.name FROM orgs o WHERE o.archived_at IS NULL AND COALESCE(o.modules->>'hr', 'true') <> 'false'
+     AND (EXISTS (SELECT 1 FROM docs d WHERE d.org_id = o.id AND d.col = 'hr' AND d.id LIKE 'emp:%') OR EXISTS (SELECT 1 FROM integrations i WHERE i.org_id = o.id AND i.provider = 'planday'))`)).rows as { id: number; name: string }[];
+  const out: Record<string, unknown>[] = [];
+  for (const o of orgs) {
+    const s = await getSettings(o.id);
+    if (!s.weeklyMail || (s.lastMail === today && !force)) continue;
+    const run = await runCheck(o.id, { weeksBack: 2, weeksAhead: 2, by: "Restoq (automatisk)", userId: null });
+    const hot = run.findings.filter((f) => f.severity === "brudd" || f.severity === "frist");
+    let sent = 0;
+    if (hot.length && mailEnabled()) {
+      const owners = (await p.query("SELECT email FROM users WHERE org_id = $1 AND role = 'owner'", [o.id])).rows as { email: string }[];
+      const brudd = hot.filter((f) => f.severity === "brudd").length, frister = hot.length - brudd;
+      const lines = hot.slice(0, 25).map((f) => `• ${f.severity === "brudd" ? "BRUDD" : "FRIST"}${f.planned ? " (planlagt vakt – kan endres)" : ""}: ${f.name ? `${f.name} – ` : ""}${f.title}${f.due ? ` (frist ${fmt(f.due)})` : ""} [${f.rule}]`);
+      const text = `Personalkontrollen for ${o.name} fant ${brudd} brudd og ${frister} frister (vakter ${fmt(run.from)}–${fmt(run.to)}).\n\n${lines.join("\n")}${hot.length > 25 ? `\n… og ${hot.length - 25} til.` : ""}\n\nÅpne Personal → Kontroll i Restoq for detaljer og handlingsplan:\n${appUrl()}/app#staff\n\nKontrollen bygger på planlagte vakter fra Planday og registeret i Restoq. Du kan slå av e-posten under Personal → Kontroll → Innstillinger.`;
+      for (const w of owners) if (await sendMail(w.email, `Personal: ${brudd} brudd og ${frister} frister – ${o.name}`, text)) sent++;
+    }
+    s.lastMail = today;
+    await putSettings(o.id, s, null);
+    out.push({ org: o.id, personal: { findings: run.findings.length, hot: hot.length, mailed: sent } });
+  }
+  return out;
+}
