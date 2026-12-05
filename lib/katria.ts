@@ -62,8 +62,35 @@ async function readPeriod(page: Page, label: "Today" | "Yesterday") {
   return parseKatriaText(await page.evaluate(() => document.body.innerText));
 }
 
+/** Hentinger som pågår per kunde: cron, «Hent nå» og automatisk henting deler samme kjøring (én nettleser om gangen). */
+const RUNNING = new Map<number, Promise<{ days: KatriaDay[] }>>();
 /** Logg inn i Katria, les i dag og i går, og lagre. Returnerer dagene som ble hentet. */
-export async function syncKatria(orgId: number): Promise<{ days: KatriaDay[] }> {
+export function syncKatria(orgId: number): Promise<{ days: KatriaDay[] }> {
+  const cur = RUNNING.get(orgId); if (cur) return cur;
+  const p = runSync(orgId).finally(() => RUNNING.delete(orgId));
+  RUNNING.set(orgId, p);
+  return p;
+}
+export const katriaSyncing = (orgId: number) => RUNNING.has(orgId);
+const osloDate = (t: string | Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date(t));
+/** Er tallene gamle nok til å hentes på nytt? Mer enn en time siden sist, eller gårsdagen mangler / ble hentet før dagen var over.
+ *  Etter en feil ventes det 30 minutter før neste forsøk, så en feil innlogging ikke prøves om og om igjen. */
+export function katriaStale(doc: KatriaDoc, now = new Date()): boolean {
+  const last = doc.lastRun ? now.getTime() - new Date(doc.lastRun).getTime() : Infinity;
+  if (doc.lastError && last < 30 * 60_000) return false;
+  if (last > 60 * 60_000) return true;
+  const yd = osloDate(new Date(now.getTime() - 864e5));
+  const y = doc.days[yd];
+  return last > 10 * 60_000 && (!y || !y.fetchedAt || osloDate(y.fetchedAt) <= yd);
+}
+/** Starter en henting i bakgrunnen når tallene er gamle (brukes når noen åpner appen). Venter ikke på svaret. */
+export function katriaAutoSync(orgId: number, doc: KatriaDoc): boolean {
+  if (RUNNING.has(orgId)) return true;
+  if (!katriaStale(doc)) return false;
+  syncKatria(orgId).catch(() => {}); // feilen lagres i doc.lastError og vises i appen
+  return true;
+}
+async function runSync(orgId: number): Promise<{ days: KatriaDay[] }> {
   const v = await useVaultSecret(orgId, "katria");
   if (!v) throw new Error("Legg inn Katria-innloggingen i hvelvet (Innstillinger → Hvelv).");
   const doc = await getKatria(orgId);
