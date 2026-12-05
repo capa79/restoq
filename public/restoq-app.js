@@ -203,6 +203,25 @@ function integrationsStrip(){
   const L = integrationList();
   return `<div class="card integ"><div class="row between"><h3>Koblinger</h3>${S.canManage ? '<a class="small" href="#oppsett">Innstillinger</a>' : ''}</div><div class="integrow">${L.map(x => `<${S.canManage ? 'a href="#oppsett"' : 'div'} class="ichip ${x.state}" title="${esc(STATE_TXT[x.state])}"><span>${dotHtml(x.state)}</span><span class="ichip-t"><b>${esc(x.name)}</b><span class="small muted">${esc(x.note)}</span></span></${S.canManage ? 'a' : 'div'}>`).join('')}</div></div>`;
 }
+/** Statuslamper i topplinjen, ved siden av «Koblet til server»: Planday, regnskap (Tripletex) og kassen (Katria).
+ *  Vises for administrator, leder og dem med P/L-tilgang. Trykk åpner innstillingene (for dem som kan endre dem). */
+function headerLamps(){
+  const el = document.getElementById('hLamps'); if (!el) return;
+  const show = MODE_API && S.ready && !PL_ONLY && (PERMS.admin || S.canManage || (BOOT && BOOT.pl));
+  if (!show){ el.className = 'hlamps hide'; el.innerHTML = ''; return; }
+  if (!KATRIA && (PERMS.admin || (BOOT && BOOT.pl))) loadKatria();
+  const I = integrationList(); const by = k => I.find(x => x.key === k);
+  const L = [];
+  const pd = by('planday'); if (pd) L.push({name: 'Planday', sys: 'Planday', state: pd.state, note: pd.note});
+  const ac = by('accounting'); if (ac) L.push({name: 'Regnskap', sys: ((S.integrations || {}).accounting || {}).system || 'Tripletex', state: ac.state, note: ac.note});
+  let ks = 'off', kn = 'Ikke koblet til';
+  if (KATRIA && (KATRIA.lastOk || KATRIA.lastError)){ const failed = KATRIA.lastError && (!KATRIA.lastOk || KATRIA.lastRun > KATRIA.lastOk); const stale = KATRIA.lastOk && Date.now() - new Date(KATRIA.lastOk) > 6 * 36e5; ks = failed ? 'err' : stale ? 'warn' : 'ok'; kn = failed ? KATRIA.lastError : `Hentet ${new Date(KATRIA.lastOk).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}`; }
+  else { const pos = by('pos'); if (pos && pos.state === 'ok'){ ks = 'ok'; kn = pos.note; } }
+  L.push({name: 'Kasse', sys: 'Katria', state: ks, note: kn});
+  const tag = S.canManage ? 'a href="#oppsett"' : 'span';
+  el.className = 'hlamps';
+  el.innerHTML = L.map(x => `<${tag} class="hlamp ${x.state}" title="${esc(x.name)} (${esc(x.sys)}): ${esc(x.note || STATE_TXT[x.state])}" aria-label="${esc(x.name)}: ${esc(STATE_TXT[x.state])}">${dotHtml(x.state)}<span>${esc(x.name)}</span></${S.canManage ? 'a' : 'span'}>`).join('');
+}
 let plandayAutoTried = false, inboxAutoTried = false;
 async function apiLoad(first){
   try {
@@ -452,7 +471,7 @@ function render(){
   const sync = $('#sync');
   const m = {connecting:['','Kobler til …'], shared:['ok', MODE_API ? 'Koblet til server' : 'Delt · lagres for alle'], local:['local','Lagres kun på denne enheten'], slow:['local','Venter på nett …'], error:['local', MODE_API ? 'Ingen kontakt med serveren' : 'Mistet forbindelsen']}[S.mode] || ['',''];
   sync.className = 'sync ' + m[0]; sync.lastElementChild.textContent = m[1] + (S.canWrite ? '' : ' · kun lesing');
-  applyBrand();
+  applyBrand(); headerLamps();
   if (!S.ready){ $('#view').innerHTML = '<div class="empty">Laster lagerdata …</div>'; renderTabs(0); return; }
   if (PL_ONLY && !(BOOT && BOOT.pl)){ renderTabs(0); $('#view').innerHTML = '<div class="card"><div class="empty">Resultatregnskapet (P/L) er ikke tilgjengelig for denne kunden akkurat nå. Ta kontakt med administratoren.</div></div>'; return; }
   C = compute();
@@ -754,7 +773,7 @@ document.addEventListener('click', async e => {
   catch(err){ toast(err.message || 'Hentingen fra Katria feilet.'); try { KATRIA = await api('GET', '/api/katria'); } catch(_){} }
   KATRIA_SYNCING = false; render();
 });
-async function loadKatria(){ KATRIA = {loading: true}; try { KATRIA = await api('GET', '/api/katria'); } catch(e){ KATRIA = {err: e.message}; } if (view === 'oversikt' || view === 'pl') render(); }
+async function loadKatria(){ KATRIA = {loading: true}; try { KATRIA = await api('GET', '/api/katria'); } catch(e){ KATRIA = {err: e.message}; } if (view === 'oversikt' || view === 'pl') render(); else headerLamps(); }
 function katriaCardHtml(){
   if (!KATRIA) loadKatria();
   if (!KATRIA || KATRIA.loading || KATRIA.err) return '';
@@ -910,14 +929,10 @@ function vlCard(opts){
   // Avskrivning % (kassert, ikke personalmat/representasjon) av varekjøp
   const svTile = `<button class="tile vl-tile" data-go="svinn"><span class="lbl">Avskrivning %</span><span class="big">${A.sv != null ? nf1.format(A.sv) + ' %' : '–'}</span>
     ${A.sv != null ? chg(A.sv, Y.sv, Pp.sv, 'pp', true) : ''}<span class="small muted">${A.sv != null ? `${kr(A.waste)} <span>kassert av</span> ${kr(A.buy.v)} <span>i varekjøp</span>` : '<span>Krever varekjøp i perioden.</span>'}</span></button>`;
-  // Statuslamper for datagrunnlaget
-  const L = integrationList().filter(x => x.key === 'accounting' || x.key === 'planday');
-  if (KATRIA && (KATRIA.lastOk || KATRIA.lastError)){ const failed = KATRIA.lastError && (!KATRIA.lastOk || KATRIA.lastRun > KATRIA.lastOk); const stale = KATRIA.lastOk && Date.now() - new Date(KATRIA.lastOk) > 6 * 36e5; L.push({key: 'katria', name: 'Kassen', state: failed ? 'err' : stale ? 'warn' : 'ok', note: failed ? KATRIA.lastError : 'Katria'}); }
-  const lamps = `<div class="vl-lamps" aria-label="Status for datagrunnlaget">${L.map(x => `<span class="vl-lamp" title="${esc(x.name)}: ${esc(x.note || STATE_TXT[x.state])}">${dotHtml(x.state)}<span>${esc(x.name)}</span></span>`).join('')}</div>`;
   const src = [A.rev && `<span>Omsetning fra</span> ${esc(A.rev.src)}`, A.buy && `<span>${A.rev ? 'varekjøp fra' : 'Varekjøp fra'}</span> ${esc(A.buy.src)}`].filter(Boolean).join(', ');
   const per = `${vlLabel(P)}${partial ? ` <span class="muted">(${fmtD(P.from)}–${fmtD(to)})</span>` : ''}`;
   return `<div class="card grid home-card home-wide vl" style="gap:12px"${opts && opts.tour ? ' data-pltour="varelager"' : ''}>
-    <div class="row between vl-head"><h3>Vare og lager</h3>${lamps}</div>
+    <div class="row between vl-head"><h3>Vare og lager</h3></div>
     <div class="row between vl-ctrl">
       <div class="row vl-nav"><button class="btn sm" data-vl-off="-1" aria-label="Forrige periode">‹</button><b class="notranslate">${per}</b><button class="btn sm" data-vl-off="1" aria-label="Neste periode" ${UI.vlOff >= 0 ? 'disabled' : ''}>›</button></div>
       <div class="row vl-tg"><div class="segsm">${[['yoy', 'vs. fjoråret'], ['mom', 'vs. forrige periode']].map(([k, l]) => `<button class="btn sm ${UI.vlCmp === k ? 'on' : ''}" data-vl-cmp="${k}">${l}</button>`).join('')}</div>
