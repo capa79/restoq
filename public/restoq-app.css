@@ -146,6 +146,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--surface2)}
 .wbar-t{height:12px;background:var(--line);border-radius:6px;overflow:hidden}
 .wbar-t i{display:block;height:100%;background:var(--amber);border-radius:6px}
 .wbar.uttak .wbar-t i{background:var(--blue)}
+.wbar.utvikling .wbar-t i{background:var(--muted)}
 .wbar-v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .wtrend{display:flex;align-items:flex-end;gap:6px;height:170px;padding-top:6px;overflow-x:auto}
 .wtcol{flex:1;min-width:34px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}

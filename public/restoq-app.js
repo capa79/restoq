@@ -19,6 +19,7 @@ const WASTE_REASONS = [
   {k:'Feil i produksjon', t:'kassert', tip:'Gå gjennom oppskrift, utstyr og opplæring.'},
   {k:'Overproduksjon', t:'kassert', tip:'Juster preppmengdene etter forventet salg og ukedag.'},
   {k:'Returnert av gjest', t:'kassert', tip:'Følg opp kvalitet, porsjoner og bestillinger fra salen.'},
+  {k:'R&D (menytesting)', t:'utvikling', tip:'Planlagt bruk til utvikling av nye retter og drinker. Holdes utenfor svinnet, men følg med på at det står i forhold til planen.'},
   {k:'Personalmat', t:'uttak'},
   {k:'Representasjon', t:'uttak'},
   {k:'Annet', t:'kassert', tip:'Skriv en kort kommentar ved hver registrering, så blir mønsteret lettere å se.'}];
@@ -866,7 +867,7 @@ function vlStockAt(d){
   return done[0] ? {v: vlCountValue(done[0]), date: done[0].date} : null;
 }
 /** Kassert (ikke uttak) i perioden */
-function vlWaste(from, to){ return S.waste.filter(w => w.date >= from && w.date <= to && reasonInfo(w.reason).t !== 'uttak').reduce((s, w) => s + (w.value || 0), 0); }
+function vlWaste(from, to){ return S.waste.filter(w => w.date >= from && w.date <= to && reasonInfo(w.reason).t === 'kassert').reduce((s, w) => s + (w.value || 0), 0); }
 /** Alle tallene for ett tidsrom */
 function vlFigures(from, to, cmp){
   const rev = vlRevenue(from, to), buy = vlPurchases(from, to);
@@ -940,7 +941,7 @@ function vlCard(opts){
       <div class="segsm">${VL_PER.map(([k, l]) => `<button class="btn sm ${UI.vlPer === k ? 'on' : ''}" data-vl-per="${k}">${l}</button>`).join('')}</div></div>
     </div>
     <div class="grid g3 home-tiles">${vkTile}${lvTile}${svTile}</div>
-    <div class="small muted">${src ? src + '. ' : ''}${A.cogs != null ? (A.adjusted ? '<span>Varekostnaden er korrigert for endring i varelageret (tellinger ved start og slutt av perioden).</span> ' : '<span>Varekostnaden er varekjøp i perioden, ikke korrigert for lagerendring (krever varetelling ved start og slutt av perioden).</span> ') : ''}<span>Avskrivning regnes av kassert vare; personalmat og representasjon er uttak og holdes utenfor. Alle beløp eks. mva.</span></div>
+    <div class="small muted">${src ? src + '. ' : ''}${A.cogs != null ? (A.adjusted ? '<span>Varekostnaden er korrigert for endring i varelageret (tellinger ved start og slutt av perioden).</span> ' : '<span>Varekostnaden er varekjøp i perioden, ikke korrigert for lagerendring (krever varetelling ved start og slutt av perioden).</span> ') : ''}<span>Avskrivning regnes av kassert vare; personalmat og representasjon (uttak) og R&amp;D (menytesting) holdes utenfor. Alle beløp eks. mva.</span></div>
   </div>`;
 }
 // Knappene i kortet (delegert, så de virker både på Oversikt og Økonomi)
@@ -1049,7 +1050,7 @@ function insBySupplier(from, to){
 }
 /** Avskrivninger i perioden: årsaker og varer */
 function insWasteDetail(from, to){
-  const w = S.waste.filter(x => x.date >= from && x.date <= to && reasonInfo(x.reason).t !== 'uttak');
+  const w = S.waste.filter(x => x.date >= from && x.date <= to && reasonInfo(x.reason).t === 'kassert');
   const byR = {}, byI = {};
   w.forEach(x => { const k = reasonOf(x.reason); byR[k] = (byR[k] || 0) + (x.value || 0); const n = C.items.find(r => r.id === x.itemId)?.name || x.itemId; byI[n] = (byI[n] || 0) + (x.value || 0); });
   const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => ({name: k, value: Math.round(v)}));
@@ -2001,7 +2002,7 @@ function vSvinn(){
   h += sel ? `<div class="row between note good" style="margin:0"><div><div class="iname">${esc(sel.name)}</div><div class="isub">${sel.sup} ${esc(sel.no)} · ${esc(sel.unit)} · ${kr(sel.price)}/${esc(sel.unit)}</div></div><button class="btn sm" id="wClear">Bytt vare</button></div>`
     : `<label class="f">Hvilken vare?<input type="search" id="wSearch" placeholder="Skriv navn, f.eks. «melk» eller «vinglass»" value="${esc(UI.wSearch)}" autocomplete="off"></label>${hits.length?`<div class="card flush">${hits.map(i=>`<div class="countrow click" data-pick="${esc(i.id)}" style="grid-template-columns:1fr auto;cursor:pointer"><div><div class="iname">${esc(i.name)}</div><div class="isub">${i.sup} ${esc(i.no)} · ${esc(i.stor)}</div></div><span class="muted">${esc(i.unit)}</span></div>`).join('')}</div>`:sq?`<div class="note warn small" style="margin:0"><div>${items.length ? `Fant ingen vare som passer «<span translate="no">${esc(UI.wSearch.trim())}</span>». Varenavnene står slik de er registrert, ofte på norsk som på fakturaen (f.eks. «EPLE» eller «MELK»). Prøv et annet ord eller varenummeret.` : 'Dere har ingen varer ennå. Legg inn varer under Varer eller med Kom i gang-veiviseren.'}${S.canManage || !MODE_API ? `<div class="row" style="margin-top:8px"><button class="btn sm" id="wNewItem">+ Legg til «<span translate="no">${esc(UI.wSearch.trim())}</span>» som ny vare</button>${items.length ? '' : '<button class="btn sm" data-go="komigang">Kom i gang</button>'}</div>` : ''}</div></div>`:''}`;
   h += `<div class="grid g2"><label class="f">Antall${sel?' ('+esc(sel.unit)+')':''}<input type="text" inputmode="decimal" id="wQty" value="${esc(UI.wQty)}" placeholder="f.eks. 2 eller 0,5"></label><label class="f">Dato<input type="date" id="wDate" value="${UI.wDate}"></label></div>
-    <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--muted)">Årsak<div class="chips">${WASTE_REASONS.map(r=>`<button class="chip ${reasonOf(UI.wReason)===r.k?'on':''}" data-reason="${esc(r.k)}">${esc(r.k)}</button>`).join('')}</div>${ri.t==='uttak'?'<span class="small" style="font-weight:400">Føres som uttak, ikke svinn (se merknad i oversikten).</span>':''}</div>
+    <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--muted)">Årsak<div class="chips">${WASTE_REASONS.map(r=>`<button class="chip ${reasonOf(UI.wReason)===r.k?'on':''}" data-reason="${esc(r.k)}">${esc(r.k)}</button>`).join('')}</div>${ri.t==='uttak'?'<span class="small" style="font-weight:400">Føres som uttak, ikke svinn (se merknad i oversikten).</span>':ri.t==='utvikling'?'<span class="small" style="font-weight:400">Føres som R&amp;D (produktutvikling), ikke svinn (se merknad i oversikten).</span>':''}</div>
     <label class="f">Kommentar${ri.k==='Annet'||ri.k==='Brekkasje'?' (hva skjedde?)':' (valgfritt)'}<input type="text" id="wComment" value="${esc(UI.wComment)}" placeholder="${ri.k==='Brekkasje'?'f.eks. mistet kasse ved varemottak':'f.eks. kjøleskap 2 for varmt'}"></label>
     <div class="row between"><span class="muted">${sel && num(UI.wQty) ? 'Verdi: <b>'+kr(num(UI.wQty)*sel.price)+'</b>' : ''}</span><span class="row" style="gap:10px">${!sel ? '<span class="small muted">Velg en vare fra lista først.</span>' : !(num(UI.wQty) > 0) ? '<span class="small muted">Skriv inn antall.</span>' : ''}<button class="btn primary lg" id="wSave" ${sel && num(UI.wQty) > 0 && S.canWrite ? '' : 'disabled'}>Registrer avskrivning</button></span></div></div>`;
 
@@ -2011,11 +2012,12 @@ function vSvinn(){
   const val = w => w.value || 0;
   const tot = inP.reduce((s,w) => s + val(w), 0);
   const utt = inP.filter(w => reasonInfo(w.reason).t === 'uttak'); const uttV = utt.reduce((s,w)=>s+val(w),0);
-  const kassV = tot - uttV;
+  const rd = inP.filter(w => reasonInfo(w.reason).t === 'utvikling'); const rdV = rd.reduce((s,w)=>s+val(w),0);
+  const kassV = tot - uttV - rdV;
   const buy = S.orders.filter(o => o.status === 'mottatt' && o.deliveryDate >= from && o.deliveryDate <= to).reduce((s,o) => s + o.lines.reduce((a,l) => a + (l.recv != null ? l.recv : l.qty) * (l.price ?? byId[l.id]?.price ?? 0), 0), 0);
   const byR = {}; inP.forEach(w => { const k = reasonOf(w.reason); (byR[k] ??= {v:0, n:0}); byR[k].v += val(w); byR[k].n++; });
   const reasons = Object.entries(byR).sort((a,b) => b[1].v - a[1].v);
-  const kass = inP.filter(w => reasonInfo(w.reason).t !== 'uttak');
+  const kass = inP.filter(w => reasonInfo(w.reason).t === 'kassert');
   const byI = {}; kass.forEach(w => { const x = (byI[w.itemId] ??= {v:0, q:0, n:0, r:{}}); x.v += val(w); x.q += w.qty || 0; x.n++; const k = reasonOf(w.reason); x.r[k] = (x.r[k]||0) + val(w); });
   const topI = Object.entries(byI).sort((a,b) => b[1].v - a[1].v).slice(0, 10);
   const byS = {}; kass.forEach(w => { const s = byId[w.itemId]?.cat || 'Ukjent'; byS[s] = (byS[s]||0) + val(w); });
@@ -2033,11 +2035,11 @@ function vSvinn(){
     h += `<div class="card"><div class="empty">Ingen avskrivninger i perioden.</div></div>`;
   } else {
     const top = topI[0]; const topItem = top && byId[top[0]];
-    const rK = reasons.filter(([k]) => reasonInfo(k).t !== 'uttak');
+    const rK = reasons.filter(([k]) => reasonInfo(k).t === 'kassert');
     h += `<div class="grid g4">
       <div class="tile amber"><span class="lbl">Avskrevet</span><span class="big">${kr(tot)}</span><span class="small muted">${inP.length} registreringer</span></div>
       <div class="tile"><span class="lbl">Av varekjøp</span><span class="big">${pct(kassV, buy)}</span><span class="small muted">kassert ${kr(kassV)} av ${buy ? kr(buy) : 'ingen'} mottatt</span></div>
-      <div class="tile"><span class="lbl">Største årsak</span><span class="big" style="font-size:22px">${rK.length ? esc(rK[0][0]) : '–'}</span><span class="small muted">${rK.length ? kr(rK[0][1].v) + ' · ' + pct(rK[0][1].v, kassV) + ' av kassert' : 'bare uttak i perioden'}</span></div>
+      <div class="tile"><span class="lbl">Største årsak</span><span class="big" style="font-size:22px">${rK.length ? esc(rK[0][0]) : '–'}</span><span class="small muted">${rK.length ? kr(rK[0][1].v) + ' · ' + pct(rK[0][1].v, kassV) + ' av kassert' : 'ikke noe kassert i perioden'}</span></div>
       <div class="tile"><span class="lbl">Mest avskrevne vare</span><span class="big" style="font-size:18px;line-height:1.2">${esc(topItem?.name || top?.[0] || '–')}</span><span class="small muted">${top ? kr(top[1].v) + ' · ' + esc(mainR(top[1].r)) : ''}</span></div></div>`;
     // tiltak
     const tips = [];
@@ -2048,10 +2050,11 @@ function vSvinn(){
     h += `<div class="card"><h3 style="margin-bottom:8px">Hva kan gjøres</h3><ul class="wtips">${tips.map(t => `<li>${t}</li>`).join('')}</ul></div>`;
     const rMax = reasons[0][1].v;
     h += `<div class="grid g2" style="align-items:start">
-      <div class="card"><h3 style="margin-bottom:10px">Etter årsak</h3>${reasons.map(([k,x]) => wbar(`${esc(k)}${reasonInfo(k).t==='uttak'?' <span class="pill p-tell" style="font-size:11px">uttak</span>':''}`, x.v, rMax, `${kr(x.v)} <span class="muted">· ${pct(x.v, tot)} · ${x.n}×</span>`, reasonInfo(k).t)).join('')}</div>
+      <div class="card"><h3 style="margin-bottom:10px">Etter årsak</h3>${reasons.map(([k,x]) => wbar(`${esc(k)}${reasonInfo(k).t==='uttak'?' <span class="pill p-tell" style="font-size:11px">uttak</span>':reasonInfo(k).t==='utvikling'?' <span class="pill p-behov" style="font-size:11px">R&amp;D</span>':''}`, x.v, rMax, `${kr(x.v)} <span class="muted">· ${pct(x.v, tot)} · ${x.n}×</span>`, reasonInfo(k).t)).join('')}</div>
       <div class="card"><h3 style="margin-bottom:10px">Kassert etter kategori</h3>${cats.length ? cats.map(([k,v]) => wbar(esc(k), v, cats[0][1], `${kr(v)} <span class="muted">· ${pct(v, kassV)}</span>`)).join('') : '<div class="empty">Ingenting kassert.</div>'}</div></div>`;
     h += `<div class="card"><h3 style="margin-bottom:10px">Utvikling per ${monthly ? 'måned' : 'uke'}</h3><div class="wtrend">${tKeys.map(k => `<div class="wtcol" title="${kr(trend[k])}"><span class="wtv">${trend[k] >= 1000 ? nf0.format(trend[k]/1000) + 'k' : nf0.format(trend[k])}</span><i style="height:${tMax ? Math.max(3, trend[k]/tMax*100) : 0}%"></i><span class="wtl">${monthly ? k.slice(5,7) + '.' + k.slice(2,4) : 'u. ' + fmtD(k)}</span></div>`).join('')}</div></div>`;
-    h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Topp 10 kasserte varer</h3><div class="small muted">Sortert etter verdi i perioden. Personalmat og representasjon er holdt utenfor.</div></div><div class="tblwrap"><table><thead><tr><th>Vare</th><th class="n">Ganger</th><th class="n">Antall</th><th>Hovedårsak</th><th class="n">Verdi</th><th class="n">Andel</th></tr></thead><tbody>${topI.map(([id, x]) => { const i = byId[id] || {name:id, unit:''}; const others = Object.entries(x.r).sort((a,b)=>b[1]-a[1]).slice(1,3).map(([k])=>k).join(', '); return `<tr class="click" data-item="${esc(id)}"><td><div class="iname">${esc(i.name)}</div><div class="isub">${esc(i.cat||'')}${i.stor?' · '+esc(i.stor):''}</div></td><td class="n">${x.n}</td><td class="n">${q(x.q)} ${esc(i.unit)}</td><td>${esc(mainR(x.r))}${others?`<div class="isub">også ${esc(others.toLowerCase())}</div>`:''}</td><td class="n"><b>${kr(x.v)}</b></td><td class="n">${pct(x.v, kassV)}</td></tr>`; }).join('') || '<tr><td colspan="6"><div class="empty">Ingenting kassert i perioden.</div></td></tr>'}</tbody></table></div></div>`;
+    h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Topp 10 kasserte varer</h3><div class="small muted">Sortert etter verdi i perioden. Personalmat, representasjon og R&amp;D er holdt utenfor.</div></div><div class="tblwrap"><table><thead><tr><th>Vare</th><th class="n">Ganger</th><th class="n">Antall</th><th>Hovedårsak</th><th class="n">Verdi</th><th class="n">Andel</th></tr></thead><tbody>${topI.map(([id, x]) => { const i = byId[id] || {name:id, unit:''}; const others = Object.entries(x.r).sort((a,b)=>b[1]-a[1]).slice(1,3).map(([k])=>k).join(', '); return `<tr class="click" data-item="${esc(id)}"><td><div class="iname">${esc(i.name)}</div><div class="isub">${esc(i.cat||'')}${i.stor?' · '+esc(i.stor):''}</div></td><td class="n">${x.n}</td><td class="n">${q(x.q)} ${esc(i.unit)}</td><td>${esc(mainR(x.r))}${others?`<div class="isub">også ${esc(others.toLowerCase())}</div>`:''}</td><td class="n"><b>${kr(x.v)}</b></td><td class="n">${pct(x.v, kassV)}</td></tr>`; }).join('') || '<tr><td colspan="6"><div class="empty">Ingenting kassert i perioden.</div></td></tr>'}</tbody></table></div></div>`;
+    if (rdV > 0) h += `<div class="note info small"><div><b>R&amp;D (menytesting)</b> <b>(${kr(rdV)})</b> <span>er planlagt bruk til utvikling av nye retter og drinker, ikke svinn, og er holdt utenfor «av varekjøp». Varer brukt til produktutvikling i egen virksomhet regnes normalt som varekostnad (ikke uttak), men spises testrettene av ansatte, kan det være personalmat. Avklar bokføringen med regnskapsfører – CSV-filen skiller kassert, R&amp;D og uttak.</span></div></div>`;
     if (uttV > 0) h += `<div class="note info small"><div><b>Personalmat og representasjon</b> <b>(${kr(uttV)})</b> <span>er uttak, ikke svinn, og er holdt utenfor «av varekjøp». Det er ikke fradrag for inngående mva på kost til ansatte og representasjon (mval. § 8-3 første ledd bokstav d og e), og varer som tas fra lageret til dette kan utløse uttaksmerverdiavgift (mval. § 3-21). Avklar bokføringen med regnskapsfører – CSV-filen skiller kassert og uttak.</span></div></div>`;
   }
   h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Siste registreringer</h3></div>${list.length?`<div class="tblwrap"><table><thead><tr><th>Dato</th><th>Vare</th><th class="n">Antall</th><th>Årsak</th><th class="n">Verdi</th><th></th></tr></thead><tbody>${list.slice(0,60).map(w=>{ const i = byId[w.itemId]||{name:w.itemId,unit:''}; return `<tr><td>${fmtDL(w.date)}</td><td><div class="iname">${esc(i.name)}</div>${w.comment||w.by?`<div class="isub">${esc(w.comment||'')}${w.comment&&w.by?' · ':''}${w.by?'<span translate="no">'+esc(w.by)+'</span>':''}</div>`:''}</td><td class="n">${q(w.qty)} ${esc(i.unit)}</td><td>${esc(reasonOf(w.reason))}</td><td class="n">${kr(w.value)}</td><td class="n"><button class="btn sm danger" data-wdel="${w.id}" aria-label="Slett" ${ro()}>Slett</button></td></tr>`; }).join('')}</tbody></table></div>`:'<div class="empty">Ingen avskrivninger registrert ennå.</div>'}</div>`;
@@ -2067,7 +2070,7 @@ function vSvinn(){
   document.querySelectorAll('[data-reason]').forEach(b => b.onclick = () => { UI.wReason = b.dataset.reason; render(); });
   document.querySelectorAll('[data-wper]').forEach(b => b.onclick = () => { UI.wPer = b.dataset.wper; render(); });
   $('#wSave').onclick = async () => { const qty = num(UI.wQty); await store.put('waste', uid(), {date:UI.wDate||C.today, itemId:sel.id, qty, reason:reasonOf(UI.wReason), type:reasonInfo(UI.wReason).t, comment:UI.wComment, value:Math.round(qty*sel.price*100)/100, by:S.me?.name||S.me?.email||'', ts:Date.now()}); toast(`Avskrevet: ${nf1.format(qty)} ${sel.unit} ${sel.name}`); UI.wItem=null; UI.wQty=''; UI.wComment=''; render(); };
-  const cv = $('#wCsv'); if (cv) cv.onclick = () => download(`avskrivning-${from === '0000-01-01' ? 'alle' : from}-${to}.csv`, csv([['Dato','Leverandør','Varenr','Vare','Kategori','Antall','Enhet','Årsak','Type','Verdi eks. mva','Kommentar','Registrert av'], ...inP.sort((a,b)=>a.date<b.date?-1:1).map(w => { const i = byId[w.itemId]||{}; return [w.date,i.sup,i.no,i.name,i.cat,w.qty,i.unit,reasonOf(w.reason),reasonInfo(w.reason).t==='uttak'?'Uttak':'Kassert',w.value,w.comment||'',w.by||'']; })]));
+  const cv = $('#wCsv'); if (cv) cv.onclick = () => download(`avskrivning-${from === '0000-01-01' ? 'alle' : from}-${to}.csv`, csv([['Dato','Leverandør','Varenr','Vare','Kategori','Antall','Enhet','Årsak','Type','Verdi eks. mva','Kommentar','Registrert av'], ...inP.sort((a,b)=>a.date<b.date?-1:1).map(w => { const i = byId[w.itemId]||{}; return [w.date,i.sup,i.no,i.name,i.cat,w.qty,i.unit,reasonOf(w.reason),reasonInfo(w.reason).t==='uttak'?'Uttak':reasonInfo(w.reason).t==='utvikling'?'R&D':'Kassert',w.value,w.comment||'',w.by||'']; })]));
   document.querySelectorAll('[data-wdel]').forEach(b => b.onclick = () => confirmBox('Slette registreringen?', 'Varen legges tilbake i beregnet beholdning.', 'Slett', () => store.del('waste', b.dataset.wdel)));
   bindItemRows();
 }
