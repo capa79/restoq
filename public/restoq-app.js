@@ -178,6 +178,7 @@ function handleWriteErr(e){
 function applyDocs(d){
   S.waste = d.waste || []; S.orders = d.orders || []; S.counts = d.counts || []; S.invoices = d.invoices || []; S.slips = d.slips || []; S.adjust = d.adjust || []; S.audits = (d.audits || []).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   (d.config || []).forEach(c => { const {id, ...data} = c; if (id === 'settings') S.settings = data; if (id === 'items') S.itemcfg = data; if (id === 'brand') S.brand = data; if (id === 'kapasitet') S.kap = data; if (id === 'planday') S.planday = data; if (id === 'ttxinbox') S.ttxinbox = data; if (id === 'accounting') S.accounting = data; });
+  S.weather = (d.weather || []).find(x => x.id === 'days') || null;
 }
 /* ---- Koblinger til andre systemer: grønt lys når de er koblet til ---- */
 function integrationList(){
@@ -493,7 +494,7 @@ function renderTabs(nB){
   // Valgt fane synlig når fanelinja kan rulles (smale skjermer)
   const on = $('#tabs .on'); if (on && $('#tabs').scrollWidth > $('#tabs').clientWidth) on.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
-document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g){ e.preventDefault(); if (g.dataset.sup) UI.sup = g.dataset.sup; if (g.dataset.sup) UI.delivery = null; go(g.dataset.go); } });
+document.addEventListener('click', e => { if (e.target.closest('[data-ins-open]')) return; const g = e.target.closest('[data-go]'); if (g){ e.preventDefault(); if (g.dataset.sup) UI.sup = g.dataset.sup; if (g.dataset.sup) UI.delivery = null; go(g.dataset.go); } });
 const ro = () => S.canWrite ? '' : 'disabled';
 const roM = () => S.canWrite && S.canManage ? '' : 'disabled';
 const roNote = () => S.canWrite ? '' : `<div class="note warn">Du har bare lesetilgang. Eier må gi deg tilgang som Bidragsyter for at du skal kunne registrere.</div>`;
@@ -909,11 +910,11 @@ function vlCard(opts){
   let vkTile;
   if (A.vk != null){
     const over = A.vk > VL_TARGET_VAREKOST;
-    vkTile = `<div class="tile vl-tile ${over ? 'red vl-alert' : 'green'}"><span class="lbl">Varekost %</span><span class="big">${nf1.format(A.vk)} %</span>
+    vkTile = `<div class="tile vl-tile ${over ? 'red vl-alert' : 'green'}"><span class="lbl">Varekost % ${insStar('vk')}</span><span class="big">${nf1.format(A.vk)} %</span>
       <span class="small ${over ? 'neg' : 'pos'}">${over ? '<span>Over målet</span>' : '<span>Innenfor målet</span>'} (≤ ${VL_TARGET_VAREKOST} %)</span>${chg(A.vk, Y.vk, Pp.vk, 'pp', true)}
       <span class="small muted">${kr(A.cogs)} <span>av</span> ${kr(A.rev.v)}${A.rev.partial ? ' <span>(omsetning mangler for noen dager)</span>' : ''}${A.buy.partial ? ' <span>(fakturaer mangler for starten av perioden)</span>' : ''}</span></div>`;
   } else {
-    vkTile = `<div class="tile vl-tile"><span class="lbl">Varekost %</span><span class="big">–</span><span class="small muted">${!A.buy ? '<span>Registrer leverandørfakturaer for å se varekostnaden.</span>' : `<span>Varekjøp</span> ${kr(A.buy.v)}. <span>Koble til kassen, Planday eller les inn resultatregnskap for å regne ut andelen av omsetningen.</span>`}</span></div>`;
+    vkTile = `<div class="tile vl-tile"><span class="lbl">Varekost % ${insStar('vk')}</span><span class="big">–</span><span class="small muted">${!A.buy ? '<span>Registrer leverandørfakturaer for å se varekostnaden.</span>' : `<span>Varekjøp</span> ${kr(A.buy.v)}. <span>Koble til kassen, Planday eller les inn resultatregnskap for å regne ut andelen av omsetningen.</span>`}</span></div>`;
   }
   // Lagerverdi nå, omløp og siste telling
   const stock = C.cur ? C.items.reduce((s, r) => s + r.value, 0) : null;
@@ -922,12 +923,12 @@ function vlCard(opts){
   const age = C.cur ? daysBetween(C.cur.date, today) : null;
   const ageCls = age == null ? 'neg' : age > 35 ? 'neg' : age > 21 ? 'warn' : 'muted';
   const yStock = vlStockAt(vlShiftMonths(today, -12));
-  const lvTile = `<button class="tile vl-tile ${age == null || age > 35 ? 'amber' : 'blue'}" data-go="telling"><span class="lbl">Lagerverdi nå</span><span class="big">${stock != null ? kr(stock) : '–'}</span>
+  const lvTile = `<button class="tile vl-tile ${age == null || age > 35 ? 'amber' : 'blue'}" data-go="telling"><span class="lbl">Lagerverdi nå ${insStar('lv')}</span><span class="big">${stock != null ? kr(stock) : '–'}</span>
     ${turn != null ? `<span class="small"><b>${nf1.format(turn)}</b> <span>ukers omløp</span> <span class="muted">(<span>varekjøp siste 4 uker</span>)</span></span>` : '<span class="small muted">Omløp vises når det finnes varekjøp de siste 4 ukene.</span>'}
     <span class="small vl-age ${ageCls}">${age == null ? '<span>Ingen varetelling ennå</span>' : `<span>Talt</span> ${age === 0 ? '<span>i dag</span>' : `${age} <span>${age === 1 ? 'dag' : 'dager'} siden</span>`}${age > 35 ? ' – <span>tell på nytt</span>' : ''}`}</span>
     ${stock != null && yStock ? `<span class="small muted"><span>Samme tid i fjor:</span> ${kr(yStock.v)}</span>` : ''}</button>`;
   // Avskrivning % (kassert, ikke personalmat/representasjon) av varekjøp
-  const svTile = `<button class="tile vl-tile" data-go="svinn"><span class="lbl">Avskrivning %</span><span class="big">${A.sv != null ? nf1.format(A.sv) + ' %' : '–'}</span>
+  const svTile = `<button class="tile vl-tile" data-go="svinn"><span class="lbl">Avskrivning % ${insStar('sv')}</span><span class="big">${A.sv != null ? nf1.format(A.sv) + ' %' : '–'}</span>
     ${A.sv != null ? chg(A.sv, Y.sv, Pp.sv, 'pp', true) : ''}<span class="small muted">${A.sv != null ? `${kr(A.waste)} <span>kassert av</span> ${kr(A.buy.v)} <span>i varekjøp</span>` : '<span>Krever varekjøp i perioden.</span>'}</span></button>`;
   const src = [A.rev && `<span>Omsetning fra</span> ${esc(A.rev.src)}`, A.buy && `<span>${A.rev ? 'varekjøp fra' : 'Varekjøp fra'}</span> ${esc(A.buy.src)}`].filter(Boolean).join(', ');
   const per = `${vlLabel(P)}${partial ? ` <span class="muted">(${fmtD(P.from)}–${fmtD(to)})</span>` : ''}`;
@@ -950,6 +951,189 @@ document.addEventListener('click', e => {
   if (b.dataset.vlPer){ UI.vlPer = b.dataset.vlPer; UI.vlOff = 0; vlSave(); }
   render();
 });
+/* ================= RESTOQ-INNSIKT =================
+ * Restoq finner avvikene selv med faste regler (insightSignals). Claude forklarer dem og foreslår tiltak når lederen
+ * trykker «Forklar med AI» (/api/insights). Analysene inneholder omsetningstall og hentes derfor bare for administrator
+ * og dem med P/L-tilgang, aldri via /api/data. Vises øverst på Oversikt og på Økonomi. */
+let INS = null, INS_BUSY = false, INS_SIG = [];
+const insAllowed = () => MODE_API && !PL_ONLY && !NO_RESTOQ && (PERMS.admin || PERMS.pl);
+async function loadInsights(){ INS = {...(INS || {}), loading: true}; try { INS = await api('GET', '/api/insights'); } catch(e){ INS = {err: e.message || 'Kunne ikke hente innsikten.'}; } if (view === 'oversikt' || view === 'pl') render(); }
+const INS_SEV = {kritisk: ['Kritisk', 'red'], advarsel: ['Advarsel', 'amber'], trend: ['Trend', 'green']};
+const INS_ORDER = {kritisk: 0, advarsel: 1, trend: 2};
+const INS_LINK = {bestill: 'Åpne Bestill', varer: 'Åpne Varer', svinn: 'Åpne Avskrivning', telling: 'Gå til varetelling', leverandorer: 'Åpne Leverandører', faktura: 'Åpne Varekontroll', revisjon: 'Åpne revisjonen', staff: 'Åpne Personal', pl: 'Åpne Økonomi', oppsett: 'Åpne Innstillinger'};
+const insPp = d => `${d > 0 ? '+' : ''}${nf1.format(Math.round(d * 10) / 10)} pp`;
+/** Månedsetikett for en dato («ÅÅÅÅ-MM-DD») */
+const insMonthLbl = s => vlLabel({per: 'm', y: +s.slice(0, 4), m: +s.slice(5, 7)});
+/** Avvikene akkurat nå. Hvert avvik har en stabil nøkkel (type + periode), så forklaringen kan kobles til det. */
+function insightSignals(){
+  if (!C || !C.items) return [];
+  const today = C.today, out = [];
+  // Inneværende måned fra og med den 10.; før det forrige hele måned (for få dager gir tilfeldige utslag)
+  const P = +today.slice(8) >= 10 ? vlPeriod('m', 0, today) : vlPeriod('m', -1, today);
+  const to = P.to < today ? P.to : today, partial = to < P.to, len = daysBetween(P.from, to);
+  const yF = vlShiftMonths(P.from, -12), yT = vlShiftMonths(to, -12);
+  const pF = vlShiftMonths(P.from, -1), pEnd = addDays(P.from, -1), pT = addDays(pF, len) < pEnd ? addDays(pF, len) : pEnd;
+  const A = vlFigures(P.from, to), Y = vlFigures(yF, yT, true), Pp = vlFigures(pF, pT, true);
+  const per = vlLabel(P) + (partial ? ` (${fmtD(P.from)}–${fmtD(to)})` : ''), mk = P.from.slice(0, 7);
+  const cmpOf = (a, y, p) => a == null ? null : y != null ? {d: a - y, lbl: insMonthLbl(yF)} : p != null ? {d: a - p, lbl: insMonthLbl(pF)} : null;
+  const period = {from: P.from, to, label: per, comparedTo: Y.rev ? `${yF}–${yT}` : `${pF}–${pT}`};
+  // 1. Varekost over målet eller klart opp
+  if (A.vk != null){
+    const c = cmpOf(A.vk, Y.vk, Pp.vk);
+    const sev = A.vk > VL_TARGET_VAREKOST + 5 ? 'kritisk' : A.vk > VL_TARGET_VAREKOST ? 'advarsel' : c && c.d >= 3 ? 'trend' : null;
+    if (sev) out.push({key: `vk:${mk}`, sev, metric: 'vk', go: 'varer',
+      title: sev === 'trend' ? `Varekost opp ${insPp(c.d)} til ${nf1.format(A.vk)} % (${vlLabel(P)})` : `Varekost ${nf1.format(A.vk)} % i ${vlLabel(P).toLowerCase()} – over målet på ${VL_TARGET_VAREKOST} %`,
+      detail: `${per}: ${kr(A.cogs)} i varekostnad av ${kr(A.rev.v)} i omsetning${c ? `, ${insPp(c.d)} mot ${c.lbl}` : ''}.`,
+      facts: {period, costOfGoodsPct: Math.round(A.vk * 10) / 10, targetPct: VL_TARGET_VAREKOST, costOfGoods: Math.round(A.cogs), revenue: Math.round(A.rev.v), revenueSource: A.rev.src, adjustedForStockChange: A.adjusted,
+        comparison: c ? {label: c.lbl, changePp: Math.round(c.d * 10) / 10} : null, purchasesBySupplier: insBySupplier(P.from, to), purchasesBySupplierBefore: insBySupplier(Y.rev ? yF : pF, Y.rev ? yT : pT)}});
+  }
+  // 2. Avskrivning høy eller stigende
+  if (A.sv != null){
+    const c = cmpOf(A.sv, Y.sv, Pp.sv);
+    const sev = A.sv >= 3 ? 'advarsel' : c && c.d >= 1 ? 'trend' : null;
+    if (sev) out.push({key: `sv:${mk}`, sev, metric: 'sv', go: 'svinn',
+      title: `Avskrivning ${nf1.format(A.sv)} % av varekjøpet i ${vlLabel(P).toLowerCase()}${c ? ` (${insPp(c.d)})` : ''}`,
+      detail: `${per}: ${kr(A.waste)} kassert av ${kr(A.buy.v)} i varekjøp${c ? `, ${insPp(c.d)} mot ${c.lbl}` : ''}.`,
+      facts: {period, writeOffPct: Math.round(A.sv * 10) / 10, discarded: Math.round(A.waste), purchases: Math.round(A.buy.v), comparison: c ? {label: c.lbl, changePp: Math.round(c.d * 10) / 10} : null, ...insWasteDetail(P.from, to)}});
+  }
+  if (C.cur){
+    // 3. Overlager: varer som holder langt lenger enn bestillingssyklusen
+    const sup = SET().suppliers || {};
+    const ov = C.items.filter(r => r.active && r.cover != null && r.cover > Math.max(28, 2 * (r.horizon || 0)) && r.value >= 300).sort((a, b) => b.value - a.value);
+    const ovSum = ov.reduce((s, r) => s + r.value, 0);
+    if (ovSum >= 1500) out.push({key: `ovl:${mk}`, sev: ovSum >= 10000 ? 'advarsel' : 'trend', metric: 'lv', go: 'varer',
+      title: `${kr(ovSum)} bundet i overlager (${ov.length} ${ov.length === 1 ? 'vare' : 'varer'})`,
+      detail: ov.slice(0, 3).map(r => `${r.name} ${coverDays(r)}`).join(', ') + '.',
+      facts: {stockValueNow: Math.round(C.items.reduce((s, r) => s + r.value, 0)), overstockValue: Math.round(ovSum),
+        items: ov.slice(0, 15).map(r => ({item: r.name, supplier: sup[r.sup]?.name || r.sup, value: Math.round(r.value), daysOfCover: Math.round(r.cover), orderCycleDays: Math.round(r.horizon || 0), usagePerWeek: Math.round(r.usageWeek * 100) / 100, unit: r.unit, openOrders: r.open || 0, shelfLifeDays: r.shelf || null}))}});
+    // 4. Svinnrisiko: varer som går ut før de brukes opp
+    const wr = C.items.filter(r => r.wasteRisk).map(r => ({r, v: r.stockNow * (r.price || 0)})).sort((a, b) => a.r.daysToExp - b.r.daysToExp);
+    const wrSum = wr.reduce((s, x) => s + x.v, 0);
+    if (wr.length && wrSum >= 200) out.push({key: `svr:${today}`, sev: wrSum >= 3000 ? 'advarsel' : 'trend', metric: 'sv', go: 'dispo',
+      title: `${wr.length} ${wr.length === 1 ? 'vare går' : 'varer går'} ut før ${wr.length === 1 ? 'den brukes' : 'de brukes'} opp`,
+      detail: `${kr(wrSum)} i risiko: ` + wr.slice(0, 3).map(x => `${x.r.name} (${fmtD(x.r.expiry)})`).join(', ') + '.',
+      facts: {valueAtRisk: Math.round(wrSum), items: wr.slice(0, 12).map(x => ({item: x.r.name, expires: x.r.expiry, daysToExpiry: x.r.daysToExp, stock: Math.round(x.r.stockNow * 100) / 100, unit: x.r.unit, usagePerWeek: Math.round(x.r.usageWeek * 100) / 100, value: Math.round(x.v)}))}});
+    // 5. Gammel telling
+    const age = daysBetween(C.cur.date, today);
+    if (age > 35) out.push({key: `tell:${C.cur.date}`, sev: 'advarsel', metric: 'lv', go: 'telling',
+      title: `Siste varetelling er ${age} dager gammel`, detail: `Beholdning, lagerverdi og bestillingsforslag bygger på tellingen ${fmtD(C.cur.date)} pluss beregnet forbruk.`,
+      facts: {lastCount: C.cur.date, daysSince: age, stockValueNow: Math.round(C.items.reduce((s, r) => s + r.value, 0))}});
+  } else if (C.items.length){
+    out.push({key: 'tell:ingen', sev: 'advarsel', metric: 'lv', go: 'telling', title: 'Ingen varetelling ennå', detail: 'Uten telling vet ikke Restoq hva som står på lager. Lagerverdi, svinnrisiko og bestillingsforslag krever en første telling.', facts: {items: C.items.length}});
+  }
+  // 6. Prisøkninger de siste 60 dagene
+  const since = addDays(today, -60), rises = [];
+  C.items.filter(r => r.active).forEach(r => {
+    const h = (r.priceHist || []).filter(x => x.p > 0);
+    for (let i = h.length - 1; i > 0; i--){
+      if (!h[i].d || h[i].d < since) break;
+      const p0 = h[i - 1].p, p1 = h[i].p;
+      if (p1 >= p0 * 1.08){ const m = (p1 - p0) * (r.usageWeek || 0) * 4.33; if (m >= 200) rises.push({r, p0, p1, d: h[i].d, m}); break; }
+    }
+  });
+  if (rises.length){
+    rises.sort((a, b) => b.m - a.m); const tot = rises.reduce((s, x) => s + x.m, 0);
+    out.push({key: `pris:${mk}`, sev: tot >= 1000 ? 'advarsel' : 'trend', metric: 'vk', go: 'leverandorer',
+      title: `Prisøkning på ${rises.length} ${rises.length === 1 ? 'vare' : 'varer'} – ca. ${kr(tot)} per måned`,
+      detail: rises.slice(0, 3).map(x => `${x.r.name} +${nf0.format(Math.round((x.p1 / x.p0 - 1) * 100))} %`).join(', ') + '.',
+      facts: {extraCostPerMonth: Math.round(tot), items: rises.slice(0, 12).map(x => ({item: x.r.name, supplier: (SET().suppliers || {})[x.r.sup]?.name || x.r.sup, oldPrice: x.p0, newPrice: x.p1, date: x.d, usagePerWeek: Math.round((x.r.usageWeek || 0) * 100) / 100, unit: x.r.unit, extraPerMonth: Math.round(x.m)}))}});
+  }
+  return out.sort((a, b) => INS_ORDER[a.sev] - INS_ORDER[b.sev]);
+}
+const coverDays = r => `(${nf0.format(Math.round(r.cover))} d)`;
+/** Varekjøp per leverandør i perioden (fra fakturaene) */
+function insBySupplier(from, to){
+  const set = SET(), by = {};
+  S.invoices.filter(i => i.status !== 'avvist' && i.invoiceDate >= from && i.invoiceDate <= to).forEach(i => { const n = set.suppliers[i.supplier]?.name || i.supplier; by[n] = (by[n] || 0) + (i.amountExVat ?? i.amount ?? 0); });
+  return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([supplier, v]) => ({supplier, amount: Math.round(v)}));
+}
+/** Avskrivninger i perioden: årsaker og varer */
+function insWasteDetail(from, to){
+  const w = S.waste.filter(x => x.date >= from && x.date <= to && reasonInfo(x.reason).t !== 'uttak');
+  const byR = {}, byI = {};
+  w.forEach(x => { const k = reasonOf(x.reason); byR[k] = (byR[k] || 0) + (x.value || 0); const n = C.items.find(r => r.id === x.itemId)?.name || x.itemId; byI[n] = (byI[n] || 0) + (x.value || 0); });
+  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => ({name: k, value: Math.round(v)}));
+  return {byReason: top(byR), topItems: top(byI)};
+}
+/** Sammendrag som sendes til Claude: avvikene og litt sammenheng (omsetning per uke, vær). Ingen personopplysninger. */
+function insightDataset(sig){
+  const today = C.today, kd = (KATRIA && KATRIA.days) || {}, pdd = (S.planday && S.planday.days) || {}, wd = (S.weather && S.weather.days) || {};
+  const weeks = [];
+  for (let w = 7; w >= 0; w--){ const f = addDays(isoMon(today), -7 * w); let v = 0, n = 0, rain = 0, rn = 0; for (let i = 0; i < 7; i++){ const d = addDays(f, i); if (d > today) break; const x = kd[d] && kd[d].net != null ? kd[d].net : pdd[d] && pdd[d].actual != null ? pdd[d].actual : null; if (x != null){ v += x; n++; } if (wd[d] && wd[d].rain != null){ rain += wd[d].rain; rn++; } } if (n) weeks.push({weekStart: f, revenue: Math.round(v), days: n, rainMm: rn ? Math.round(rain * 10) / 10 : null}); }
+  return {today, signals: sig.map(s => ({key: s.key, severity: s.sev, title: s.title, detail: s.detail, facts: s.facts})), context: {revenueByWeek: weeks, suppliers: Object.values(SET().suppliers || {}).filter(s => !s.placeholder).map(s => s.name), weatherLogged: !!Object.keys(wd).length}};
+}
+async function runInsights(){
+  if (INS_BUSY) return;
+  const sig = insightSignals(); if (!sig.length){ toast('Ingen avvik å forklare akkurat nå.'); return; }
+  INS_BUSY = true; render(); toast('Claude ser på avvikene – det tar vanligvis under ett minutt …');
+  try { const r = await api('POST', '/api/insights', {data: insightDataset(sig.slice(0, 12))}); INS = {...(INS || {}), latest: r.latest, err: null}; UI.insOpen = UI.insOpen || sig[0].key; toast('Forklaringen er klar.'); }
+  catch(e){ if (e.status !== 402) toast(e.message || 'Analysen feilet.'); }
+  finally { INS_BUSY = false; render(); }
+}
+async function insVote(key, vote){
+  const L = INS && INS.latest; if (!L) return;
+  const cur = (L.feedback || {})[key]; const v = cur && cur.vote === vote ? 0 : vote;
+  try { await api('POST', '/api/insights', {feedback: {id: L.id, key, vote: v}}); L.feedback = {...(L.feedback || {})}; if (v) L.feedback[key] = {vote: v}; else delete L.feedback[key]; render(); if (v) toast('Takk for tilbakemeldingen.'); }
+  catch(e){ toast(e.message || 'Kunne ikke lagre.'); }
+}
+/** Stjerne på nøkkeltallskortene når det finnes en innsikt for tallet */
+function insStar(metric){
+  const s = INS_SIG.find(x => x.metric === metric); if (!s) return '';
+  return `<span class="ins-star ${INS_SEV[s.sev][1]}" role="button" tabindex="0" data-ins-open="${esc(s.key)}" title="Restoq-innsikt: ${esc(s.title)}" aria-label="Vis innsikt">★</span>`;
+}
+function insightsCardHtml(opts){
+  if (!insAllowed()) { INS_SIG = []; return ''; }
+  if (!INS) loadInsights();
+  const sig = INS_SIG = insightSignals();
+  const L = INS && INS.latest, R = (L && L.result) || null, byKey = Object.fromEntries(((R && R.insights) || []).map(x => [x.key, x]));
+  const ai = INS ? INS.ai !== false : true;
+  const nNew = sig.filter(s => !byKey[s.key]).length;
+  const at = L ? new Date(L.at) : null;
+  const atTxt = at ? `<span>analysert</span> ${at.getDate()}.${at.getMonth() + 1}. <span>kl.</span> ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '';
+  const cnt = k => sig.filter(s => s.sev === k).length;
+  const badges = ['kritisk', 'advarsel'].filter(k => cnt(k)).map(k => `<span class="ins-badge ${INS_SEV[k][1]}">${cnt(k)} ${k === 'kritisk' ? (cnt(k) === 1 ? 'kritisk' : 'kritiske') : (cnt(k) === 1 ? 'advarsel' : 'advarsler')}</span>`).join('');
+  const btn = ai ? `<button class="btn sm ${nNew ? 'primary' : ''}" data-ins-run ${INS_BUSY || !sig.length ? 'disabled' : ''}>${INS_BUSY ? '<span class="spin"></span> <span>Analyserer …</span>' : !L || nNew === sig.length ? '★ <span>Forklar med AI</span>' : nNew ? '★ <span>Forklar nye avvik</span>' : '<span>Oppdater forklaringen</span>'}</button>` : '';
+  let h = `<div class="card grid ins home-wide" style="gap:12px"${opts && opts.tour ? ' data-pltour="innsikt"' : ''}>
+    <div class="row between ins-head"><div class="row" style="gap:10px;align-items:center"><span class="ins-logo" aria-hidden="true">★</span><div><h3>Restoq-innsikt</h3><div class="small muted">${sig.length ? `${sig.length} <span>${sig.length === 1 ? 'avvik krever oppmerksomhet' : 'avvik krever oppmerksomhet'}</span>` : '<span>Ingen avvik akkurat nå</span>'}${atTxt ? ` · ${atTxt}` : ''}</div></div></div>
+    <div class="row" style="gap:6px;align-items:center">${badges}${btn}</div></div>`;
+  if (!sig.length){ h += `<div class="small muted">Restoq sjekker varekost, avskrivning, overlager, svinnrisiko, prisøkninger og varetelling hver gang du åpner siden. 👍</div></div>`; return h; }
+  if (INS && INS.err) h += `<div class="note warn small"><div>${esc(INS.err)}</div></div>`;
+  if (!ai) h += `<div class="note warn small"><div>AI-hjelp er ikke satt opp (ANTHROPIC_API_KEY i Render). Avvikene vises, men uten forklaring og tiltak.</div></div>`;
+  const show = UI.insAll ? sig : sig.slice(0, 3);
+  h += `<div class="grid g3 ins-grid">${show.map(s => { const x = byKey[s.key]; const [lbl, col] = INS_SEV[s.sev];
+    return `<div class="ins-sig ${col} ${UI.insOpen === s.key ? 'on' : ''}"><div class="ins-sev ${col}">● <span>${lbl}</span></div><div class="ins-title">${esc(s.title)}</div><div class="small muted ins-det">${esc(x ? x.headline : s.detail)}</div>
+      <div class="row between ins-foot"><span class="small muted">${x ? `${x.actions.length} <span>${x.actions.length === 1 ? 'tiltak foreslått' : 'tiltak foreslått'}</span>` : '<span>Ikke forklart ennå</span>'}</span><button class="btn sm link" data-ins-open="${esc(s.key)}">${UI.insOpen === s.key ? 'Skjul' : 'Vis'} →</button></div></div>`; }).join('')}</div>`;
+  if (sig.length > 3) h += `<div><button class="btn sm" data-ins-all>${UI.insAll ? 'Vis færre' : `Se alle (${sig.length})`}</button></div>`;
+  const o = sig.find(s => s.key === UI.insOpen);
+  if (o){
+    const x = byKey[o.key]; const [lbl, col] = INS_SEV[o.sev]; const fb = L && L.feedback && L.feedback[o.key];
+    const lk = {'mest sannsynlig': 'Mest sannsynlig', 'mulig': 'Mulig', 'mindre sannsynlig': 'Mindre sannsynlig'};
+    const conf = {'høy': 'høy', 'middels': 'middels', 'lav': 'lav'};
+    h += `<div class="ins-panel ${col}"><div class="ins-sev ${col}">● <span>${lbl}</span></div><h3 class="ins-ptitle">${esc(o.title)}</h3><div class="small">${esc(x ? x.headline : o.detail)}</div>`;
+    if (x){
+      h += `<div class="ins-sec"><div class="ins-sech">Mulige årsaker</div>${x.causes.map(c => `<div class="ins-cause"><span class="ins-lk ${c.likelihood === 'mest sannsynlig' ? 'hi' : c.likelihood === 'mulig' ? 'mid' : 'lo'}">${lk[c.likelihood] || esc(c.likelihood)}</span><div><div>${esc(c.text)}</div><div class="small muted">${esc(c.evidence)}</div></div></div>`).join('')}</div>
+        <div class="ins-sec"><div class="ins-sech">Foreslåtte tiltak</div>${x.actions.map((a, i) => `<div class="ins-act"><span class="ins-num">${i + 1}</span><div class="ins-actb"><b>${esc(a.title)}</b><div class="small muted">${esc(a.detail)}</div>
+          <div class="small ins-meta">${a.savingMonthly ? `<span class="pos"><span>Mulig effekt:</span> ~${kr(a.savingMonthly)}<span>/mnd</span></span>` : ''}${a.needsInvestigation ? '<span class="ins-tag">Krever undersøkelse</span>' : ''}<span class="muted"><span>Sikkerhet:</span> <span>${conf[a.confidence] || esc(a.confidence)}</span></span></div></div>
+          ${INS_LINK[a.link] && allowedView(a.link) ? `<button class="btn sm" data-go="${esc(a.link)}">${INS_LINK[a.link]} →</button>` : ''}</div>`).join('')}</div>
+        <div class="row between ins-pfoot"><span class="small muted">Bygger på deres egne tall i Restoq. Årsaker og tiltak er laget av Claude og kan ta feil – sjekk før dere endrer noe.</span>
+          <span class="row" style="gap:6px;align-items:center"><span class="small muted">Var dette nyttig?</span><button class="btn sm ${fb && fb.vote === 1 ? 'on' : ''}" data-ins-vote="1" data-ins-key="${esc(o.key)}" aria-label="Nyttig">👍</button><button class="btn sm ${fb && fb.vote === -1 ? 'on' : ''}" data-ins-vote="-1" data-ins-key="${esc(o.key)}" aria-label="Ikke nyttig">👎</button></span></div>`;
+    } else {
+      h += `<div class="small muted ins-sec">${ai ? 'Trykk «Forklar med AI», så foreslår Claude mulige årsaker og konkrete tiltak ut fra tallene deres.' : 'Forklaring og tiltak krever AI-hjelp.'}</div>`;
+      if (o.go && allowedView(o.go)) h += `<div><button class="btn sm" data-go="${esc(o.go)}">Se tallene →</button></div>`;
+    }
+    h += `</div>`;
+  }
+  return h + `</div>`;
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-ins-run],[data-ins-open],[data-ins-all],[data-ins-vote]'); if (!t) return;
+  e.preventDefault();
+  if (t.hasAttribute('data-ins-run')){ if (!t.disabled) runInsights(); return; }
+  if (t.dataset.insOpen){ UI.insOpen = UI.insOpen === t.dataset.insOpen ? null : t.dataset.insOpen; render(); setTimeout(() => { const p = document.querySelector('.ins-panel'); if (p && UI.insOpen) p.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }, 50); return; }
+  if (t.hasAttribute('data-ins-all')){ UI.insAll = !UI.insAll; render(); return; }
+  if (t.dataset.insVote) insVote(t.dataset.insKey, Number(t.dataset.insVote));
+});
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ins-star')){ e.preventDefault(); e.target.click(); } });
 /* ================= OVERSIKT (hovedsiden) =================
  * Samler det viktigste fra modulene brukeren har tilgang til: Dispo (lager og innkjøp), Staff, Booking og P/L.
  * Har brukeren ikke tilgang til en modul, vises ingenting fra den. */
@@ -985,6 +1169,8 @@ function vHome(){
   const today = C.today;
   const dispoOn = !NO_RESTOQ && !PL_ONLY;
   const staffOn = !!(MODE_API && BOOT && BOOT.staff), plOn = !!(MODE_API && BOOT && BOOT.pl), bookOn = !!(MODE_API && BOOT && BOOT.easytable);
+  // Restoq-innsikt først (regner ut avvikene, som også gir stjernene på nøkkeltallskortene)
+  const insH = dispoOn ? insightsCardHtml() : '';
   let h = `<div class="row between"><div><h2>God ${greet()}</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</div></div>
     <div class="row head-acts">${clockHtml()}</div></div>`;
   if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
@@ -1045,6 +1231,7 @@ function vHome(){
     cards.push(`<div class="card grid home-card home-wide" style="gap:12px"><div class="row between"><h3>Økonomi</h3><button class="btn sm" data-go="pl">Åpne Økonomi</button></div>${body}</div>`);
   }
 
+  h += insH;
   // Kassetall fra Katria (administrator og P/L-tilgang)
   if (MODE_API && (PERMS.admin || plOn)) h += katriaCardHtml();
   // Kalenderen øverst: bestillingsfrister, leveranser, omsetning og (med Staff-tilgang) timer og effektivitet

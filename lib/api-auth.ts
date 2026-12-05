@@ -35,6 +35,8 @@ function permissionDenied(u: CurrentUser, req: Request): string | null {
   if (path === "/api/lang" || path.startsWith("/api/i18n/") || path.startsWith("/api/health") || path === "/api/feedback") return null;
   if (path === "/api/pl" || path.startsWith("/api/pl/")) return p.pl && req.method === "GET" ? null : "Du har ikke tilgang til resultatregnskapet (P/L).";
   if (path === "/api/easytable" || path.startsWith("/api/easytable/")) return p.bookings ? null : "Du har ikke tilgang til Bookings.";
+  // Restoq-innsikt bygger på omsetningstall: samme tilgang som kassetallene, og krever Restoq-tilgang (lagerdataene)
+  if (path === "/api/insights") return p.pl && p.restoq !== "none" ? null : "Ingen tilgang til innsikt.";
   if (path === "/api/katria") return p.pl && req.method === "GET" ? null : "Ingen tilgang til kassetallene.";
   if (path === "/api/hvelv" || path.startsWith("/api/hvelv/")) return "Bare administrator har tilgang til hvelvet.";
   if (path === "/api/planday/skift") return p.staff && req.method === "GET" ? null : "Du har ikke tilgang til Personal.";
