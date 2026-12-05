@@ -61,6 +61,7 @@ nav.tabs .badge{position:absolute;top:4px;right:calc(50% - 22px);background:var(
 .tile:hover{border-color:var(--muted)}
 .tile.red{border-left-color:var(--red)}.tile.amber{border-left-color:var(--amber)}.tile.blue{border-left-color:var(--blue)}.tile.green{border-left-color:var(--green)}
 .tile .lbl{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.tile .tile-per{font-size:12px;font-weight:600;color:var(--ink,inherit);margin-top:-2px}.tile .tile-per .small{font-weight:400}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:10px 16px;font-weight:600;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;gap:8px;justify-content:center}
 .btn:hover{border-color:var(--muted)}
 .btn.primary{background:var(--head);color:var(--head-ink);border-color:var(--head)}
