@@ -10,7 +10,7 @@ function welcomeText(p: Perms, org: string) {
   if (p.restoq === "write") parts.push("lager og innkjøp (bestille, ta imot varer, telle og avskrive)");
   else if (p.restoq === "read") parts.push("lager og innkjøp (lesetilgang)");
   if (p.pl) parts.push("resultatregnskapet (P/L, lesetilgang)");
-  if (p.staff) parts.push("vaktplanen fra Planday (Staff)");
+  if (p.staff) parts.push("vaktplanen fra Planday (Personal)");
   if (p.bookings) parts.push("bookinger fra Easytable");
   return `Du har fått tilgang til ${parts.length ? parts.join(", ") : "Restoq"} for ${org} i Restoq.`;
 }

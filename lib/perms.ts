@@ -58,7 +58,7 @@ export function permsLabel(p: Perms): string {
   if (p.restoq === "write") parts.push("Restoq (registrere)");
   else if (p.restoq === "read") parts.push("Restoq (se)");
   if (p.pl) parts.push("P/L");
-  if (p.staff) parts.push("Staff");
+  if (p.staff) parts.push("Personal");
   if (p.bookings) parts.push("Bookings");
   return parts.length ? parts.join(", ") : "ingen tilgang";
 }
