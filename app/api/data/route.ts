@@ -16,8 +16,8 @@ export async function GET(req: Request) {
   const out: Record<string, unknown[]> = { waste: [], orders: [], counts: [], config: [], invoices: [], slips: [], adjust: [], audits: [] };
   // Uten Restoq-tilgang (bare P/L eller Bookings): ingen lager-, innkjøps- eller fakturadata
   if (u.perms.restoq !== "none") for (const r of rows) (out[r.col] ??= []).push({ ...r.data, id: r.id });
-  // Logo og farger (config/brand) gjelder alle brukere, så appen ser lik ut uansett tilgang
-  else for (const r of rows) if (r.col === "config" && r.id === "brand") out.config.push({ ...r.data, id: r.id });
+  // Logo og farger (config/brand) og kapasitet (config/kapasitet, for RevPASH på Økonomi) gjelder alle brukere
+  else for (const r of rows) if (r.col === "config" && (r.id === "brand" || r.id === "kapasitet")) out.config.push({ ...r.data, id: r.id });
   // Status for koblinger til andre systemer (grønt lys i appen). Ingen hemmeligheter sendes.
   const integ = (await p.query("SELECT provider, info, created_at FROM integrations WHERE org_id = $1", [u.org_id])).rows;
   const one = (prov: string) => integ.find((r) => r.provider === prov);

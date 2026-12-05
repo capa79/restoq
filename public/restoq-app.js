@@ -163,7 +163,7 @@ const store = {
   }
 };
 function upsertLocal(col, id, data){
-  if (col === 'config'){ if (id === 'settings') S.settings = data; if (id === 'items') S.itemcfg = data; if (id === 'brand') S.brand = data; return; }
+  if (col === 'config'){ if (id === 'settings') S.settings = data; if (id === 'items') S.itemcfg = data; if (id === 'brand') S.brand = data; if (id === 'kapasitet') S.kap = data; return; }
   const arr = S[col]; const i = arr.findIndex(x => x.id === id); const rec = {...data, id};
   if (i >= 0) arr[i] = rec; else arr.push(rec);
 }
@@ -177,7 +177,7 @@ function handleWriteErr(e){
 }
 function applyDocs(d){
   S.waste = d.waste || []; S.orders = d.orders || []; S.counts = d.counts || []; S.invoices = d.invoices || []; S.slips = d.slips || []; S.adjust = d.adjust || []; S.audits = (d.audits || []).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
-  (d.config || []).forEach(c => { const {id, ...data} = c; if (id === 'settings') S.settings = data; if (id === 'items') S.itemcfg = data; if (id === 'brand') S.brand = data; if (id === 'planday') S.planday = data; if (id === 'ttxinbox') S.ttxinbox = data; if (id === 'accounting') S.accounting = data; });
+  (d.config || []).forEach(c => { const {id, ...data} = c; if (id === 'settings') S.settings = data; if (id === 'items') S.itemcfg = data; if (id === 'brand') S.brand = data; if (id === 'kapasitet') S.kap = data; if (id === 'planday') S.planday = data; if (id === 'ttxinbox') S.ttxinbox = data; if (id === 'accounting') S.accounting = data; });
 }
 /* ---- Koblinger til andre systemer: grønt lys når de er koblet til ---- */
 function integrationList(){
@@ -219,7 +219,10 @@ async function apiLoad(first){
 }
 async function connect(){
   // Bare P/L-tilgang: ingen lagerdata hentes (serveren ville avvist det) – bare P/L-modulen vises
-  if (PL_ONLY){ S.me = {name: BOOT.name, email: BOOT.email, org: BOOT.org}; S.canManage = false; S.features = {}; S.mode = 'shared'; S.ready = true; render(); return; }
+  if (PL_ONLY){ S.me = {name: BOOT.name, email: BOOT.email, org: BOOT.org}; S.canManage = false; S.features = {}; S.mode = 'shared'; S.ready = true;
+    // Logo, farger og kapasitet (serveren sender bare disse til brukere uten Restoq-tilgang)
+    try { const j = await api('GET', '/api/data'); ((j.docs || {}).config || []).forEach(c => { const {id, ...data} = c; if (id === 'brand') S.brand = data; if (id === 'kapasitet') S.kap = data; }); applyBrand && applyBrand(); } catch(e){}
+    render(); return; }
   if (MODE_API){
     await apiLoad(true);
     setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - lastLocalWrite > 3000) apiLoad(false); }, 20000);
@@ -1851,6 +1854,91 @@ function newItemModal(pre = {}, onAdded){
   });
 }
 
+/* ================= KAPASITET OG REVPASH ================= */
+// Kapasitet (seter inne/ute) og åpningstider per ukedag, med unntak per dato. Lagres i config/kapasitet.
+// RevPASH = netto salg (Katria) ÷ setetimer, der setetimer = tilgjengelige seter × åpne timer den dagen.
+const WD_ISO = ['Mandag','Tirsdag','Onsdag','Torsdag','Fredag','Lørdag','Søndag'];
+const KAP = () => S.kap || null;
+const kapReady = k => !!(k && k.seatsIn > 0 && k.days && Object.values(k.days).some(d => d && !d.closed && d.open && d.close));
+const hm = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? Number(m[1]) + Number(m[2]) / 60 : null; };
+/** Åpne timer mellom to klokkeslett; 23:59 regnes som midnatt, og stengetid før åpningstid betyr over midnatt */
+const openHours = (o, c) => { let a = hm(o), b = hm(c); if (a == null || b == null) return 0; if (c === '23:59') b = 24; if (b <= a) b += 24; return Math.round((b - a) * 100) / 100; };
+/** Utesesong som MM-DD fra–til (kan gå over nyttår) */
+const inSeason = (k, date) => { if (!k.seatsOut || !k.outFrom || !k.outTo) return false; const md = date.slice(5); return k.outFrom <= k.outTo ? md >= k.outFrom && md <= k.outTo : md >= k.outFrom || md <= k.outTo; };
+/** Kapasiteten en gitt dato: åpningstid, timer, seter og setetimer (null = stengt eller ikke satt opp) */
+function kapDay(k, date){
+  if (!kapReady(k)) return null;
+  const ex = (k.exc || []).find(x => x.date === date);
+  let o, c, note = '';
+  if (ex){ if (ex.closed) return {closed: true, note: ex.note || ''}; o = ex.open; c = ex.close; note = ex.note || ''; }
+  else { const d = k.days[String((pd(date).getDay() + 6) % 7 + 1)]; if (!d || d.closed) return {closed: true}; o = d.open; c = d.close; }
+  const hours = openHours(o, c); if (!hours) return {closed: true};
+  const seats = (k.seatsIn || 0) + (inSeason(k, date) ? (k.seatsOut || 0) : 0);
+  return {open: o, close: c, hours, seats, seatHours: Math.round(seats * hours), note};
+}
+/** RevPASH for en periode (fra–til, begge med): bare dager med både åpningstid og kassetall telles */
+function revpash(from, to){
+  const k = KAP(), days = (KATRIA && KATRIA.days) || {};
+  let net = 0, sh = 0, n = 0, open = 0;
+  for (let d = from; d <= to; d = addDays(d, 1)){ const c = kapDay(k, d); if (!c || c.closed) continue; open++; const x = days[d]; if (!x || x.net == null) continue; net += x.net; sh += c.seatHours; n++; }
+  return {net, seatHours: sh, days: n, openDays: open, v: sh ? net / sh : null};
+}
+function revpashCardHtml(){
+  const k = KAP();
+  if (!KATRIA) loadKatria();
+  if (!KATRIA || KATRIA.loading || KATRIA.err || !Object.keys(KATRIA.days || {}).length) return '';
+  if (!kapReady(k)) return S.canManage && allowedView('oppsett') ? `<div class="card grid home-card" style="gap:10px"><div class="row between"><h3>RevPASH – omsetning per setetime</h3>${S.canManage && allowedView('oppsett') ? '<button class="btn sm" data-go="oppsett">Legg inn kapasitet</button>' : ''}</div><div class="small muted">Legg inn antall seter og åpningstider under Innstillinger → Kapasitet og åpningstider, så regner Restoq ut omsetning per setetime fra kassetallene.</div></div>` : '';
+  const today = C.today, yd = addDays(today, -1);
+  const mon = addDays(today, -((pd(today).getDay() + 6) % 7));
+  const pMon = addDays(mon, -7), pSun = addDays(mon, -1);
+  const f4 = addDays(mon, -28);
+  const R = {yd: revpash(yd, yd), wk: revpash(mon, yd), pw: revpash(pMon, pSun), w4: revpash(f4, pSun)};
+  const v = r => r.v == null ? '–' : `${nf0.format(Math.round(r.v))} kr`;
+  const sub = r => r.v == null ? (r.openDays ? '<span>mangler kassetall</span>' : '<span>stengt</span>') : `${kr(r.net)} · ${nf0.format(r.seatHours)} <span>setetimer</span>${r.days < r.openDays ? ` · ${r.days}/${r.openDays} <span>dager med kassetall</span>` : ''}`;
+  const per = (a, b) => `<span class="notranslate">${fmtD(a)}–${fmtD(b)}</span>`;
+  const tile = (lbl, perTxt, r) => `<div class="tile"><span class="lbl">${lbl}</span><span class="tile-per">${perTxt}</span><span class="big">${v(r)}</span><span class="small muted">${sub(r)}</span></div>`;
+  // Per ukedag siste 4 hele uker
+  const wd = WD_ISO.map((name, i) => { let net = 0, sh = 0; for (let w = 0; w < 4; w++){ const d = addDays(f4, w * 7 + i); const c = kapDay(k, d), x = (KATRIA.days || {})[d]; if (c && !c.closed && x && x.net != null){ net += x.net; sh += c.seatHours; } } return {name, v: sh ? net / sh : null}; });
+  const mx = Math.max(1, ...wd.map(x => x.v || 0));
+  const bars = wd.some(x => x.v != null) ? `<div class="rp-bars">${wd.map(x => `<div class="rp-bar" title="${x.v == null ? '' : nf0.format(Math.round(x.v)) + ' kr'}"><span class="rp-v">${x.v == null ? '–' : nf0.format(Math.round(x.v))}</span><span class="rp-col"><span style="height:${x.v == null ? 0 : Math.max(4, Math.round(x.v / mx * 100))}%"></span></span><span class="rp-l">${x.name.slice(0, 3)}</span></div>`).join('')}</div>` : '';
+  const out = k.seatsOut ? ` <span>Uteseter (${k.seatsOut}) regnes med</span> ${k.outFrom && k.outTo ? `<span class="notranslate">${k.outFrom.slice(3)}.${k.outFrom.slice(0, 2)}.–${k.outTo.slice(3)}.${k.outTo.slice(0, 2)}</span>` : '<span>ikke (sesong ikke satt)</span>'}.` : '';
+  return `<div class="card grid home-card" style="gap:12px" data-pltour="revpash"><div class="row between"><div class="row" style="gap:10px;align-items:baseline"><h3>RevPASH – omsetning per setetime</h3><span class="small muted card-per"><span>Uke ${isoWeek(pd(mon))}</span></span></div>${S.canManage && allowedView('oppsett') ? '<button class="btn sm" data-go="oppsett">Kapasitet</button>' : ''}</div>
+    <div class="grid g4 home-tiles">${tile('I går', `${cap(WDL[pd(yd).getDay()])} ${fmtD(yd)}`, R.yd)}${tile('Denne uka hittil', `<span>Uke ${isoWeek(pd(mon))}</span> ${per(mon, yd)}`, R.wk)}${tile('Forrige uke', `<span>Uke ${isoWeek(pd(pMon))}</span> ${per(pMon, pSun)}`, R.pw)}${tile('Snitt siste 4 uker', per(f4, pSun), R.w4)}</div>
+    ${bars ? `<div class="small" style="font-weight:600">Per ukedag, siste 4 hele uker <span class="muted" style="font-weight:400">(kr per setetime)</span></div>${bars}` : ''}
+    <div class="small muted"><span>Netto salg fra kassen (Katria) delt på setetimer (seter × åpne timer).</span> <span>${k.seatsIn} seter inne.</span>${out} <span>Dagens salg er ikke med før dagen er over.</span></div></div>`;
+}
+/** Innstillinger → Kapasitet og åpningstider */
+function drawKap(){
+  const el = $('#kapCard'); if (!el) return;
+  const k = JSON.parse(JSON.stringify(S.kap || {}));
+  k.days = k.days || {}; k.exc = (k.exc || []).filter(x => x.date >= addDays(C.today, -400)).sort((a, b) => a.date < b.date ? -1 : 1);
+  const md = v => v ? `${v.slice(3)}.${v.slice(0, 2)}` : '';
+  const total = Object.keys(k.days).length ? WD_ISO.reduce((a, _, i) => { const d = k.days[i + 1]; return a + (d && !d.closed ? openHours(d.open, d.close) : 0); }, 0) : 0;
+  el.innerHTML = `<h3>Kapasitet og åpningstider</h3><div class="small muted">Brukes til RevPASH (omsetning per setetime) på Økonomi: netto salg fra kassen delt på seter × åpne timer. Uteseter regnes bare med i utesesongen.</div>
+    <div class="grid g4"><label class="f">Seter inne<input type="text" inputmode="numeric" id="kIn" value="${k.seatsIn || ''}" placeholder="f.eks. 77"></label><label class="f">Seter ute<input type="text" inputmode="numeric" id="kOut" value="${k.seatsOut || ''}" placeholder="0"></label><label class="f">Utesesong fra (dd.mm)<input type="text" id="kOf" value="${md(k.outFrom)}" placeholder="15.04"></label><label class="f">Utesesong til (dd.mm)<input type="text" id="kOt" value="${md(k.outTo)}" placeholder="30.09"></label></div>
+    <div class="tblwrap"><table><thead><tr><th>Ukedag</th><th>Stengt</th><th>Åpner</th><th>Stenger</th><th class="n">Timer</th></tr></thead><tbody>${WD_ISO.map((n, i) => { const d = k.days[i + 1] || {}; return `<tr><td>${n}</td><td><input type="checkbox" data-kc="${i + 1}" ${d.closed ? 'checked' : ''}></td><td><input type="time" data-ko="${i + 1}" value="${d.open || ''}" ${d.closed ? 'disabled' : ''}></td><td><input type="time" data-kz="${i + 1}" value="${d.close || ''}" ${d.closed ? 'disabled' : ''}></td><td class="n">${d.closed || !d.open || !d.close ? '–' : nf1.format(openHours(d.open, d.close))}</td></tr>`; }).join('')}</tbody></table></div>
+    <div class="small muted">${total ? `<span>Sum</span> ${nf1.format(total)} <span>timer i uka</span>${k.seatsIn ? ` · ${nf0.format(Math.round(total * k.seatsIn))} <span>setetimer inne</span>` : ''}. ` : ''}<span>Stenger kl. 23:59 regnes som midnatt; stengetid før åpningstid betyr over midnatt.</span></div>
+    <div><b>Unntak</b> <span class="small muted">(helligdager, ferie, selskap og andre dager med andre åpningstider)</span></div>
+    ${k.exc.length ? `<div class="tblwrap" style="max-height:240px"><table><thead><tr><th>Dato</th><th>Åpningstid</th><th>Merknad</th><th></th></tr></thead><tbody>${k.exc.map(x => `<tr><td>${fmtDL(x.date)}</td><td>${x.closed ? 'Stengt' : `${esc(x.open)}–${esc(x.close)}`}</td><td>${esc(x.note || '')}</td><td><button class="btn sm" data-kdel="${x.date}">Fjern</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div class="grid g4" style="align-items:end"><label class="f">Dato<input type="date" id="keD"></label><label class="f">Åpner<input type="time" id="keO"></label><label class="f">Stenger<input type="time" id="keZ"></label><label class="f">Merknad<input type="text" id="keN" placeholder="f.eks. Julaften" maxlength="60"></label></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><label class="row small" style="gap:6px"><input type="checkbox" id="keC"> <span>Stengt hele dagen</span></label><button class="btn sm" id="keAdd">+ Legg til unntak</button><span style="flex:1"></span><button class="btn primary" id="kSave">Lagre kapasitet og åpningstider</button></div>`;
+  const pmd = v => { const m = /^(\d{1,2})[.\/-](\d{1,2})\.?$/.exec(String(v || '').trim()); if (!m) return null; const dd = Number(m[1]), mm = Number(m[2]); if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null; return `${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`; };
+  const read = () => {
+    const r = {...k, seatsIn: Math.max(0, Math.round(num($('#kIn').value) || 0)), seatsOut: Math.max(0, Math.round(num($('#kOut').value) || 0)), days: {}};
+    const of = $('#kOf').value.trim(), ot = $('#kOt').value.trim();
+    r.outFrom = of ? pmd(of) : null; r.outTo = ot ? pmd(ot) : null;
+    if ((of && !r.outFrom) || (ot && !r.outTo)) throw new Error('Skriv utesesongen som dd.mm, f.eks. 15.04.');
+    for (let i = 1; i <= 7; i++){ const c = el.querySelector(`[data-kc="${i}"]`).checked, o = el.querySelector(`[data-ko="${i}"]`).value, z = el.querySelector(`[data-kz="${i}"]`).value; r.days[i] = c ? {closed: true} : {open: o, close: z}; if (!c && (!o || !z)) r.days[i] = {closed: true}; }
+    return r;
+  };
+  const save = async (r, msg) => { await store.put('config', 'kapasitet', r); S.kap = r; toast(msg); drawKap(); };
+  el.querySelectorAll('[data-kc]').forEach(c => c.onchange = () => { const i = c.dataset.kc; el.querySelector(`[data-ko="${i}"]`).disabled = c.checked; el.querySelector(`[data-kz="${i}"]`).disabled = c.checked; });
+  $('#keC').onchange = () => { $('#keO').disabled = $('#keZ').disabled = $('#keC').checked; };
+  $('#kSave').onclick = async () => { try { const r = read(); if (!r.seatsIn) { toast('Fyll inn antall seter inne.'); return; } await save(r, 'Kapasitet og åpningstider er lagret.'); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); } };
+  $('#keAdd').onclick = async () => { try { const d = $('#keD').value, c = $('#keC').checked, o = $('#keO').value, z = $('#keZ').value, n = $('#keN').value.trim(); if (!d){ toast('Velg dato.'); return; } if (!c && (!o || !z)){ toast('Fyll inn åpningstid eller kryss av for stengt.'); return; } const r = read(); r.exc = (r.exc || []).filter(x => x.date !== d); r.exc.push(c ? {date: d, closed: true, note: n} : {date: d, open: o, close: z, note: n}); await save(r, 'Unntaket er lagt til.'); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); } };
+  el.querySelectorAll('[data-kdel]').forEach(b => b.onclick = async () => { try { const r = read(); r.exc = (r.exc || []).filter(x => x.date !== b.dataset.kdel); await save(r, 'Unntaket er fjernet.'); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); } });
+}
+
 /* ================= INNSTILLINGER ================= */
 function vOppsett(){
   const set = JSON.parse(JSON.stringify(SET()));
@@ -1877,6 +1965,7 @@ function vOppsett(){
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="ttxCard"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Regnskap</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'accounting'))}</h3><div class="small muted">Regnskapssystem: Tripletex</div><div id="ttxBody" class="muted small">Henter status …</div></div>
     <div class="card grid" style="gap:12px" id="keysCard"><div class="row between"><h3>API-nøkler</h3><button class="btn sm" id="kAdd">+ Ny API-nøkkel</button></div><div class="small muted">For skannere, EDI og andre systemer som skal registrere fakturaer og pakksedler i Restoq. Se <a href="/api-dokumentasjon" target="_blank" rel="noopener">API-dokumentasjonen</a>.</div><div id="keysList" class="muted small">Henter …</div></div>`;
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="usersCard"><div class="row between"><h3>Brukere</h3><button class="btn sm" id="uAdd">+ Legg til ansatt</button></div><div class="small muted">Ansatte kan telle, bestille, ta imot varer og føre avskrivning. Administratorer kan i tillegg legge til og fjerne brukere, endre roller og endre innstillinger, varer, leverandører, logo og fakturaer. Det må alltid være minst én administrator.</div><div id="usersList" class="muted small">Henter brukere …</div></div>`;
+  if (MODE_API && S.canManage) h += '<div class="card grid" style="gap:12px" id="kapCard"></div>';
   const B = BRAND();
   h += `<div class="card grid" style="gap:14px"><h3>Logo og firmafarger</h3><div class="small muted">Last opp logoen til baren eller restauranten. Appen foreslår firmafargene fra logoen, og du kan justere dem selv. Da ser appen ut som stedets egen, med «powered by Restoq» ved siden av logoen.</div>
     <div class="row"><img id="bLogoPrev" class="logoprev ${B.logo?'':'hide'}" src="${B.logo||''}" alt="Logo"><label class="btn primary" style="cursor:pointer">${B.logo?'Bytt logo':'Last opp logo'}<input type="file" id="bLogo" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hide" ${roM()}></label>${B.logo?'<button class="btn danger" id="bLogoDel">Fjern logo</button>':''}<span class="small muted">PNG eller SVG med gjennomsiktig bakgrunn ser best ut.</span></div>
@@ -1897,6 +1986,7 @@ function vOppsett(){
   if ($('#etCard')) drawEasytable();
   if ($('#vaultCard')) drawVault();
   if ($('#keysCard')) loadKeys();
+  if ($('#kapCard')) drawKap();
   $('#wkAdd').onclick = async () => { const f = $('#wkFrom').value, v = num($('#wkSales').value.replace(/\s/g,'')), t = num(($('#wkTotal').value || '').replace(/\s/g,'')); if (!f || !v){ toast('Fyll inn dato og salg mat.'); return; } if (t != null && t < v){ toast('Salg totalt kan ikke være lavere enn salg mat.'); return; } const s = read(); s.weeks = s.weeks.filter(w => w.from !== f); s.weeks.push({wk:isoWeek(pd(f)), from:f, sales:v, ...(t != null ? {total:t} : {})}); await saveSettings(s); toast('Uka er lagt til.'); };
   document.querySelectorAll('[data-wkdel]').forEach(b => b.onclick = async () => { const s = read(); s.weeks = s.weeks.filter(w => w.from !== b.dataset.wkdel); await saveSettings(s); });
   const ra = $('#resetAcc'); if (ra) ra.onclick = resetAccountModal;
