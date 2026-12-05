@@ -774,7 +774,10 @@ document.addEventListener('click', async e => {
   catch(err){ toast(err.message || 'Hentingen fra Katria feilet.'); try { KATRIA = await api('GET', '/api/katria'); } catch(_){} }
   KATRIA_SYNCING = false; render();
 });
-async function loadKatria(){ KATRIA = {loading: true}; try { KATRIA = await api('GET', '/api/katria'); } catch(e){ KATRIA = {err: e.message}; } if (view === 'oversikt' || view === 'pl') render(); else headerLamps(); }
+let KATRIA_POLL = 0;
+async function loadKatria(quiet){ if (!quiet) KATRIA = {loading: true}; try { KATRIA = await api('GET', '/api/katria'); } catch(e){ if (!quiet) KATRIA = {err: e.message}; } if (view === 'oversikt' || view === 'pl') render(); else headerLamps();
+  // Serveren henter i bakgrunnen når tallene er gamle: spør igjen om 45 sek (inntil 4 ganger) til hentingen er ferdig
+  clearTimeout(KATRIA_POLL); if (KATRIA && KATRIA.syncing){ const n = (loadKatria.n = (loadKatria.n || 0) + 1); if (n <= 4) KATRIA_POLL = setTimeout(() => loadKatria(true), 45000); } else loadKatria.n = 0; }
 function katriaCardHtml(){
   if (!KATRIA) loadKatria();
   if (!KATRIA || KATRIA.loading || KATRIA.err) return '';
@@ -783,11 +786,13 @@ function katriaCardHtml(){
   const today = C.today; const yd = addDays(today, -1);
   const show = days.filter(d => d <= today).slice(-2);
   const tile = d => { const x = KATRIA.days[d]; const ly = x.netLastYear ? Math.round((x.net / x.netLastYear - 1) * 1000) / 10 : null;
-    return `<div class="tile"><span class="lbl">${d === today ? 'I dag så langt' : d === yd ? 'I går' : fmtD(d)}</span><span class="big">${kr(x.net)}</span><span class="small muted">${x.guests != null ? `${nf0.format(x.guests)} gjester` : ''}${x.tickets != null ? ` · ${nf0.format(x.tickets)} kvitteringer` : ''}</span><span class="small">${x.guests ? `<span>${kr(x.net / x.guests)} per gjest</span>` : ''}${ly != null ? ` · <span class="${ly >= 0 ? 'pos' : 'neg'}">${ly > 0 ? '+' : ''}${nf1.format(ly)} %</span> <span class="muted">mot i fjor</span>` : ''}</span></div>`; };
+    // Hentet før dagen var over (f.eks. sist hentet i går kveld): tallet kan være for lavt
+    const early = d < today && x.fetchedAt && new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Oslo'}).format(new Date(x.fetchedAt)) <= d;
+    return `<div class="tile ${early ? 'amber' : ''}"><span class="lbl">${d === today ? 'I dag så langt' : d === yd ? 'I går' : fmtD(d)}</span>${early ? `<span class="small" style="color:var(--amber)"><span>Ikke komplett – hentet kl.</span> ${new Date(x.fetchedAt).toLocaleTimeString('nb-NO', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo'})}</span>` : ''}<span class="big">${kr(x.net)}</span><span class="small muted">${x.guests != null ? `${nf0.format(x.guests)} gjester` : ''}${x.tickets != null ? ` · ${nf0.format(x.tickets)} kvitteringer` : ''}</span><span class="small">${x.guests ? `<span>${kr(x.net / x.guests)} per gjest</span>` : ''}${ly != null ? ` · <span class="${ly >= 0 ? 'pos' : 'neg'}">${ly > 0 ? '+' : ''}${nf1.format(ly)} %</span> <span class="muted">mot i fjor</span>` : ''}</span></div>`; };
   return `<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Kassen (Katria)</h3><div class="row" style="gap:8px"><span class="small muted">${KATRIA.lastOk ? `hentet ${new Date(KATRIA.lastOk).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}` : ''}</span>${PERMS.admin ? `<button class="btn sm" data-katria-sync title="Hent omsetningen fra kassasystemet nå" ${KATRIA_SYNCING ? 'disabled' : ''}>${KATRIA_SYNCING ? '<span class="spin"></span> Henter …' : '<span aria-hidden="true">↻</span> <span>Hent nå</span>'}</button>` : ''}</div></div>
     ${KATRIA.lastError ? `<div class="note warn small"><div><b>Siste henting feilet:</b> ${esc(KATRIA.lastError)}</div></div>` : ''}
     ${show.length ? `<div class="grid g2 home-tiles">${show.reverse().map(tile).join('')}</div>` : ''}
-    <div class="small muted">Netto salg (eks. mva og rabatter) fra kassasystemet. Hentes automatisk hver time.</div></div>`;
+    <div class="small muted">${KATRIA.syncing && !KATRIA_SYNCING ? '<span class="spin"></span> <span>Henter ferske tall fra kassen …</span> ' : ''}<span>Netto salg (eks. mva og rabatter) fra kassasystemet. Hentes automatisk hver time og når appen åpnes.</span></div></div>`;
 }
 /* ================= VARE OG LAGER (nøkkeltall) =================
  * Varekost %, lagerverdi (med omløp og siste telling) og avskrivning % for valgt måned/kvartal/år.

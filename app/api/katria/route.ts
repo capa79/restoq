@@ -1,6 +1,6 @@
 import { apiUser, json } from "@/lib/api-auth";
-import { audit } from "@/lib/db";
-import { getKatria, syncKatria } from "@/lib/katria";
+import { audit, db } from "@/lib/db";
+import { getKatria, katriaAutoSync, syncKatria } from "@/lib/katria";
 
 export const maxDuration = 180;
 
@@ -9,7 +9,13 @@ export async function GET(req: Request) {
   const u = await apiUser(req);
   if (u instanceof Response) return u;
   if (!u.org_id || !(u.perms.admin || u.perms.pl)) return json({ error: "Ingen tilgang." }, 403);
-  return json(await getKatria(u.org_id));
+  const doc = await getKatria(u.org_id);
+  // Den planlagte hentingen (GitHub Actions) går ikke alltid som planlagt. Er tallene gamle når noen åpner appen,
+  // hentes de i bakgrunnen; appen spør igjen litt senere. Bare når Katria-innloggingen finnes i hvelvet.
+  let syncing = false;
+  const hasLogin = (await (await db()).query("SELECT 1 FROM docs WHERE org_id = $1 AND col = 'vault' AND data->>'kind' = 'katria' LIMIT 1", [u.org_id])).rowCount;
+  if (hasLogin) syncing = katriaAutoSync(u.org_id, doc);
+  return json({ ...doc, syncing });
 }
 export async function POST(req: Request) {
   const u = await apiUser(req, true);
