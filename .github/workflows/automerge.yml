@@ -1,0 +1,29 @@
+# Slår sammen pull requests automatisk når typesjekk og bygg går gjennom.
+# Gjelder bare pull requests fra grener i dette repoet laget av capa79.
+# Etiketten «ikke-flett» stopper sammenslåingen.
+name: Automatisk sammenslåing
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, unlabeled]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  sjekk-og-flett:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.event.pull_request.base.ref == 'main' &&
+      !github.event.pull_request.draft &&
+      !contains(github.event.pull_request.labels.*.name, 'ikke-flett')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh pr merge "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --squash --delete-branch
