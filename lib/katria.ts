@@ -27,9 +27,15 @@ const num = (s: string | undefined) => { if (s == null) return null; const t = s
 /** Leser tallene fra dashbordets tekst (engelsk grensesnitt, som Katria viser i dag) */
 export function parseKatriaText(text: string): Omit<KatriaDay, "fetchedAt"> | null {
   const t = text.replace(/\r/g, "");
-  const m = /Showing\s+\S+\s+(\d{1,2})\.\s*([a-zæøå]{3})\w*\.?\s+(\d{4})/i.exec(t);
-  if (!m || !MON[m[2].toLowerCase()]) return null;
-  const date = `${m[3]}-${String(MON[m[2].toLowerCase()]).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  // Norsk datoformat («Showing fre. 4. des. 2026») eller engelsk («Showing Fri, Dec 4, 2026»)
+  let d: string | undefined, mo: string | undefined, y: string | undefined;
+  const no = /Showing\s+\S+\s+(\d{1,2})\.\s*([a-zæøå]{3})\w*\.?\s+(\d{4})/i.exec(t);
+  const en = /Showing\s+\S+,?\s+([a-z]{3})\w*\.?\s+(\d{1,2}),?\s+(\d{4})/i.exec(t);
+  if (no) [d, mo, y] = [no[1], no[2], no[3]]; else if (en) [d, mo, y] = [en[2], en[1], en[3]];
+  if (!d || !mo || !y || !MON[mo.toLowerCase()]) return null;
+  const date = `${y}-${String(MON[mo.toLowerCase()]).padStart(2, "0")}-${d.padStart(2, "0")}`;
+  // Ingen salg den dagen (f.eks. «i dag» før åpning)
+  if (/No sales recorded/i.test(t) && !/Net sales\s*\n(?:i\s*\n)?\s*[\d−-]/i.test(t)) return { date, net: 0, gross: 0, discounts: 0, vat: 0, tickets: 0, guests: 0, netLastYear: null, ticketsLastYear: null };
   const after = (label: string) => { const r = new RegExp(`${label}\\s*\\n(?:i\\s*\\n)?\\s*([−\\-]?\\s?[\\d\\s\\u00a0\\u202f.,]+?)\\s*(kr)?\\s*\\n`, "i").exec(t); return r ? num(r[1]) : null; };
   const lastYear = (label: string) => { const r = new RegExp(`${label}[\\s\\S]{0,120}?vs\\s+([\\d\\s\\u00a0\\u202f.,]+?)\\s*(kr)?\\s+last year`, "i").exec(t); return r ? num(r[1]) : null; };
   const disc = /Discounts\s*\n\s*[−-]?\s*([\d\s  .,]+)\s*kr/i.exec(t), vat = /VAT\s*\n\s*[−-]?\s*([\d\s  .,]+)\s*kr/i.exec(t);
@@ -44,9 +50,10 @@ async function clickText(page: Page, text: string) {
   if (!ok) throw new Error(`Fant ikke knappen «${text}» i Katria.`);
 }
 async function readPeriod(page: Page, label: "Today" | "Yesterday") {
+  const before = await page.evaluate(() => (/Showing[^\n]*/.exec(document.body.innerText) || [""])[0]);
   await clickText(page, label);
-  // Vent til dashbordet viser riktig periode og tallene er lastet
-  await page.waitForFunction((l) => { const t = document.body.innerText; return /Showing\s/.test(t) && /Net sales\s*\n/.test(t) && (l === "Today" || /yesterday/i.test(t)); }, { timeout: 45_000 }, label);
+  // Vent til dashbordet har byttet periode (ny «Showing»-linje) og tallene er lastet
+  await page.waitForFunction((b) => { const t = document.body.innerText; const sh = (/Showing[^\n]*/.exec(t) || [""])[0]; return !!sh && sh !== b && (/Net sales\s*\n/.test(t) || /No sales recorded/i.test(t)); }, { timeout: 20_000 }, before).catch(() => {});
   await new Promise((r) => setTimeout(r, 2500));
   return parseKatriaText(await page.evaluate(() => document.body.innerText));
 }
@@ -57,20 +64,29 @@ export async function syncKatria(orgId: number): Promise<{ days: KatriaDay[] }> 
   if (!v) throw new Error("Legg inn Katria-innloggingen i hvelvet (Innstillinger → Hvelv).");
   const doc = await getKatria(orgId);
   doc.lastRun = new Date().toISOString();
-  const browser = await puppeteer.launch({ args: [...chromium.args, "--single-process", "--no-zygote"], executablePath: await chromium.executablePath(), headless: true, defaultViewport: { width: 1366, height: 900 } });
+  const browser = await puppeteer.launch({ args: [...chromium.args, "--single-process", "--no-zygote", "--lang=nb-NO"], executablePath: await chromium.executablePath(), headless: true, defaultViewport: { width: 1366, height: 900 } });
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(45_000);
-    await page.goto(`${BASE}/sign-in`, { waitUntil: "networkidle2" });
-    await page.waitForSelector("#email");
-    await page.type("#email", v.secret.username, { delay: 20 });
-    await page.type("#password", v.secret.password, { delay: 20 });
-    await page.keyboard.press("Enter");
-    try {
-      await page.waitForFunction(() => location.pathname.startsWith("/dashboard") || /Here's how your restaurants/i.test(document.body.innerText), { timeout: 45_000 });
-    } catch {
-      const msg = await page.evaluate(() => document.body.innerText.slice(0, 300));
-      throw new Error(/wrong|invalid|feil|incorrect/i.test(msg) ? "Katria avviste innloggingen. Sjekk brukernavn og passord i hvelvet." : "Kom ikke inn i Katria (innloggingen svarte ikke som ventet).");
+    // Opptre som en vanlig nettleser i Norge (norsk dato, Oslo-tid)
+    await page.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    await page.setExtraHTTPHeaders({ "Accept-Language": "nb-NO,nb;q=0.9,en;q=0.8" });
+    await page.emulateTimezone("Europe/Oslo");
+    await page.goto(`${BASE}/sign-in`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    const sel = '#email, input[formcontrolname="email"], input[type="email"]';
+    await page.waitForFunction((s) => !!document.querySelector(s) || location.pathname.startsWith("/dashboard"), { timeout: 60_000 }, sel);
+    if (!page.url().includes("/dashboard")) {
+      await page.type(sel, v.secret.username, { delay: 20 });
+      await page.type('#password, input[formcontrolname="password"], input[type="password"]', v.secret.password, { delay: 20 });
+      const clicked = await page.evaluate(() => { const b = document.querySelector('form button[type="submit"], button[type="submit"]') as HTMLButtonElement | null; if (b) { b.click(); return true; } return false; });
+      if (!clicked) await page.keyboard.press("Enter");
+      try {
+        await page.waitForFunction(() => location.pathname.startsWith("/dashboard") || /Here's how your restaurants/i.test(document.body.innerText), { timeout: 60_000 });
+      } catch {
+        // Ta med hvor vi sto og synlig tekst (ikke feltverdier) for feilsøking
+        const info = await page.evaluate(() => ({ path: location.pathname, text: document.body.innerText.replace(/\s+/g, " ").slice(0, 220) }));
+        throw new Error(/wrong|invalid|incorrect|feil passord|ugyldig/i.test(info.text) ? "Katria avviste innloggingen. Sjekk brukernavn og passord i hvelvet." : `Kom ikke inn i Katria (side ${info.path}: «${info.text}»).`);
+      }
     }
     if (!page.url().includes("/dashboard")) await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle2" });
     const got: KatriaDay[] = [];
