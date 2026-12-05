@@ -70,8 +70,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       for (const k of missing) if (mv[k] && mv[k].salg) { months[k] = mv[k]; src[k] = "tripletex"; }
     }
   }
-  // Første måned med omsetning i fjor, når månedene før er sjekket og er tomme (stedet åpnet i løpet av året)
+  // Første måned med vanlig drift i fjor: første måned med minst 20 % av den høyeste månedsomsetningen.
+  // Små beløp før det (testsalg, arrangementer før åpning) regnes ikke som drift og sammenlignes ikke.
   const found = want.filter((k) => months[k]).sort(); const first = [...want].sort()[0];
-  const started = found.length && found[0] > first && checked && !ttxError ? found[0] : null;
+  const top = Math.max(0, ...found.map((k) => months[k].salg));
+  const firstOp = found.find((k) => months[k].salg >= top * 0.2);
+  const started = firstOp && firstOp > first && checked && !ttxError ? firstOp : null;
+  if (started) for (const k of found) if (k < started) { delete months[k]; delete src[k]; }
   return json({ months, source: src, error: ttxError, started });
 }
