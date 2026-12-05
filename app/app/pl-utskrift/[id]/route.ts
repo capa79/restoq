@@ -1,8 +1,8 @@
 import { getCurrentUser } from "@/lib/session";
 import { getBrand } from "@/lib/brand";
 import { computeStatement } from "@/lib/pl/compute";
-import { buildReport, periodText, type ReportRow } from "@/lib/pl/report";
-import { canUsePl, getPl } from "@/lib/pl/store";
+import { buildReport, periodText, type ReportRow, applyYoY } from "@/lib/pl/report";
+import { canUsePl, getPl, salesAllMonths } from "@/lib/pl/store";
 import { commentSections, flagText } from "@/lib/pl/comments";
 
 // Utskriftsvennlig side for resultatregnskapet (P/L) – skriv ut eller lagre som PDF fra nettleseren.
@@ -22,7 +22,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const doc = await getPl(u.org_id!, id);
   if (!doc) return new Response("Not found", { status: 404 });
   const sp = new URL(req.url).searchParams;
-  const st = doc.statement; const rep = buildReport(st, computeStatement(st), doc.stock);
+  const st = doc.statement; const rep = applyYoY(buildReport(st, computeStatement(st), doc.stock), await salesAllMonths(u.org_id!));
   const k = sp.get("k") === "1" ? 1 : sp.get("k") === "1000" ? 1000 : rep.cols.length > 6 ? 1000 : 1;
   const opt = { kontoer: sp.get("kontoer") === "1", nokkeltall: sp.get("nokkeltall") !== "0", kommentarer: sp.get("kommentarer") !== "0", oppfolging: sp.get("oppfolging") !== "0", skriv: sp.get("skriv") === "1" };
   const brand = await getBrand(u.org_id!);

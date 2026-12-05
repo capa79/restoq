@@ -5,7 +5,7 @@ import { AiCreditError, invoiceReaderEnabled } from "@/lib/invoice-reader";
 import { askStatement } from "@/lib/pl/explain";
 import { applyEdits, commentText, correctionsForClaude, parsePath } from "@/lib/pl/edits";
 import { GROUP_BY_ID, KPIS, TOTALS, type GroupId } from "@/lib/pl/groups";
-import { aiContext, getPl, plUser, putPl, withReport } from "@/lib/pl/store";
+import { aiContext, getPl, plUser, putPl, withReportYoY } from "@/lib/pl/store";
 
 export const maxDuration = 300;
 const DAILY_LIMIT = 40;
@@ -50,5 +50,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   doc.qa = [...(doc.qa ?? []), { q, a, at: new Date().toISOString(), by: u.name || u.email, ...(aboutPath ? { about: aboutPath } : {}) }].slice(-60);
   await putPl(u.org_id!, id, doc, u.id);
   await audit(u.email, ACTION, q.slice(0, 120), u.org_id);
-  return json(withReport(id, doc));
+  return json(await withReportYoY(u.org_id!, id, doc));
 }

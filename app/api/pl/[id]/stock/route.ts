@@ -1,6 +1,6 @@
 import { ID_RE, json } from "@/lib/api-auth";
 import { audit, db } from "@/lib/db";
-import { getPl, plUser, putPl, withReport } from "@/lib/pl/store";
+import { getPl, plUser, putPl, withReportYoY } from "@/lib/pl/store";
 import { parseNum, readStockFile, stockFromRows, type StockEntry, type StockMapping } from "@/lib/pl/stock";
 
 // Varelager per periode i P/L-analysen (bare kundens administrator).
@@ -66,7 +66,7 @@ export async function POST(req: Request, ctx: Ctx) {
   if (doc.explanation) doc.stale = true; // forklaringen ble laget uten dette varelageret
   await putPl(u.org_id!, id, doc, u.id);
   await audit(u.email, "la inn varelager i resultatregnskap", `${doc.name} · ${period === "opening" ? "inngående" : per!.label} · ${Math.round(entry.value)} kr (${entry.source})`, u.org_id);
-  return json(withReport(id, doc));
+  return json(await withReportYoY(u.org_id!, id, doc));
 }
 
 export async function DELETE(req: Request, ctx: Ctx) {
@@ -78,10 +78,10 @@ export async function DELETE(req: Request, ctx: Ctx) {
   if (!doc) return json({ error: "Fant ikke regnskapet." }, 404);
   const b = await req.json().catch(() => null);
   const period = String(b?.period ?? "");
-  if (!doc.stock) return json(withReport(id, doc));
+  if (!doc.stock) return json(await withReportYoY(u.org_id!, id, doc));
   if (period === "opening") doc.stock.opening = null; else { const p = { ...doc.stock.periods }; delete p[period]; doc.stock.periods = p; }
   if (doc.explanation) doc.stale = true;
   await putPl(u.org_id!, id, doc, u.id);
   await audit(u.email, "fjernet varelager i resultatregnskap", `${doc.name} · ${period}`, u.org_id);
-  return json(withReport(id, doc));
+  return json(await withReportYoY(u.org_id!, id, doc));
 }

@@ -5,7 +5,7 @@ import { AiCreditError, invoiceReaderEnabled } from "@/lib/invoice-reader";
 import { withJob } from "@/lib/runtime";
 import { explainStatement } from "@/lib/pl/explain";
 import { correctionsForClaude, keepOnRegenerate } from "@/lib/pl/edits";
-import { aiContext, getPl, plUser, putPl, withReport } from "@/lib/pl/store";
+import { aiContext, getPl, plUser, putPl, withReportYoY } from "@/lib/pl/store";
 
 export const maxDuration = 600;
 const DAILY_LIMIT = 15;
@@ -35,5 +35,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   doc.explainedAt = new Date().toISOString(); doc.stale = false; doc.explanationLang = lang;
   await putPl(u.org_id!, id, doc, u.id);
   await audit(u.email, ACTION, doc.name, u.org_id);
-  return json(withReport(id, doc));
+  return json(await withReportYoY(u.org_id!, id, doc));
 }

@@ -1,9 +1,9 @@
 import ExcelJS from "exceljs";
 import { ID_RE, json } from "@/lib/api-auth";
 import { getBrand } from "@/lib/brand";
-import { buildReport, periodText, type ReportRow } from "@/lib/pl/report";
+import { buildReport, periodText, type ReportRow, applyYoY } from "@/lib/pl/report";
 import { computeStatement } from "@/lib/pl/compute";
-import { getPl, plUser } from "@/lib/pl/store";
+import { getPl, plUser, salesAllMonths } from "@/lib/pl/store";
 import { commentSections, flagText } from "@/lib/pl/comments";
 
 // Resultatregnskapet som Excel i samme oppstilling som i appen (P/L-malens linjer, disposisjon som About Contrasts sin P/L)
@@ -22,7 +22,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const doc = await getPl(u.org_id!, id);
   if (!doc) return json({ error: "Fant ikke regnskapet." }, 404);
   const k = new URL(req.url).searchParams.get("k") === "1000" ? 1000 : 1;
-  const st = doc.statement; const calc = computeStatement(st); const rep = buildReport(st, calc, doc.stock);
+  const st = doc.statement; const calc = computeStatement(st); const rep = applyYoY(buildReport(st, calc, doc.stock), await salesAllMonths(u.org_id!));
   const brand = await getBrand(u.org_id!);
   const HEAD = hex(brand.head, "141A18"), ACC = hex(brand.accent, "D2372B"), HEADINK = ink(HEAD), ACCINK = ink(ACC);
   const SEC = tint(ACC, 0.18), YTD = tint(ACC, 0.1), TOT = tint(HEAD, 0.1), SUB = "F2F2F0";

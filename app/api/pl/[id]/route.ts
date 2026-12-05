@@ -1,7 +1,7 @@
 import { ID_RE, json } from "@/lib/api-auth";
 import { audit, db } from "@/lib/db";
 import { isGroupId } from "@/lib/pl/groups";
-import { getPl, PL_COL, plUser, putPl, recalc, withReport } from "@/lib/pl/store";
+import { getPl, PL_COL, plUser, putPl, recalc, withReportYoY } from "@/lib/pl/store";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -11,7 +11,7 @@ export async function GET(req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   if (!ID_RE.test(id)) return json({ error: "Ugyldig." }, 400);
   const doc = await getPl(u.org_id!, id);
-  return doc ? json(withReport(id, doc)) : json({ error: "Fant ikke regnskapet." }, 404);
+  return doc ? json(await withReportYoY(u.org_id!, id, doc)) : json({ error: "Fant ikke regnskapet." }, 404);
 }
 
 // Endre navn, eller flytt kontoer til en annen gruppe / sett mat eller drikke. Summer og nøkkeltall regnes ut på nytt.
@@ -37,7 +37,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const next = changed ? { ...recalc(doc), stale: !!doc.explanation } : doc;
   await putPl(u.org_id!, id, next, u.id);
   if (changed) await audit(u.email, "endret grupper i resultatregnskap", `${doc.name} · ${changed} endringer`, u.org_id);
-  return json(withReport(id, next));
+  return json(await withReportYoY(u.org_id!, id, next));
 }
 
 export async function DELETE(req: Request, ctx: Ctx) {

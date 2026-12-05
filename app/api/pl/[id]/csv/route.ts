@@ -1,7 +1,7 @@
 import { ID_RE, json } from "@/lib/api-auth";
 import { computeStatement } from "@/lib/pl/compute";
-import { buildReport, periodText } from "@/lib/pl/report";
-import { getPl, plUser } from "@/lib/pl/store";
+import { buildReport, periodText, applyYoY } from "@/lib/pl/report";
+import { getPl, plUser, salesAllMonths } from "@/lib/pl/store";
 
 // Resultatregnskapet som CSV for Excel, Google Regneark eller andre systemer: semikolon som skilletegn, desimalkomma
 // og UTF-8 med BOM (så Excel viser æøå riktig). ?k=1000 gir hele tusen, ?kontoer=0 bare summene.
@@ -17,7 +17,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const sp = new URL(req.url).searchParams;
   const k = sp.get("k") === "1000" ? 1000 : 1;
   const withAccounts = sp.get("kontoer") !== "0";
-  const st = doc.statement; const rep = buildReport(st, computeStatement(st), doc.stock);
+  const st = doc.statement; const rep = applyYoY(buildReport(st, computeStatement(st), doc.stock), await salesAllMonths(u.org_id!));
   const num = (v: number | null, pct?: boolean) => (v == null ? "" : pct ? v.toFixed(1).replace(".", ",") : String(Math.round(v / k)));
   const val = (r: { unit?: string; pct?: boolean }, v: number | null) => num(v, r.pct || r.unit === "days");
   const TYPE: Record<string, string> = { section: "Seksjon", account: "Konto", subtotal: "Sum", total: "Sum", result: "Resultat", final: "Resultat", pct: "Prosent", share: "Prosent" };

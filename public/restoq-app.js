@@ -418,7 +418,7 @@ const TABS = [
   // Staff: vaktplanen fra Planday (når Planday er koblet til) – administratorer og ansatte med Staff-tilgang
   ['staff','Staff','<path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1a4.2 4.2 0 0 1 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/>'],
   // P/L-analyse: tilleggsmodul (koden lastes fra /app/pl-modul.js)
-  ['pl','P/L','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
+  ['pl','Økonomi','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
   // Easytable (bookingsystem): tilleggsmodul per kunde – bare for brukere med tilgang
   ['booking','Booking','<path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14zM7 11h5v5H7z"/>'],
 ].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'staff' || (MODE_API && BOOT && BOOT.staff === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] !== 'dispo'));
@@ -819,7 +819,7 @@ function vHome(){
     if (PL_HOME && PL_HOME.err) body = `<div class="muted small">${esc(PL_HOME.err)}</div>`;
     else if (!PL_HOME || PL_HOME.loading) body = '<div class="muted small">Henter …</div>';
     else body = plHomeHtml(PL_HOME.items || [], today);
-    cards.push(`<div class="card grid home-card home-wide" style="gap:12px"><div class="row between"><h3>P/L</h3><button class="btn sm" data-go="pl">Åpne P/L</button></div>${body}</div>`);
+    cards.push(`<div class="card grid home-card home-wide" style="gap:12px"><div class="row between"><h3>Økonomi</h3><button class="btn sm" data-go="pl">Åpne Økonomi</button></div>${body}</div>`);
   }
 
   // Kassetall fra Katria (administrator og P/L-tilgang)
@@ -2491,7 +2491,7 @@ async function wzRun(){
 /** Kolonnene i tilgangstabellen. P/L og Bookings vises bare når modulen er slått på for kunden. */
 const permCols = () => [
   ['rse', 'Se', 'Restoq'], ['rreg', 'Registrere', 'Restoq'],
-  ...(BOOT && BOOT.plModule ? [['pl', 'Se', 'P/L']] : []),
+  ...(BOOT && BOOT.plModule ? [['pl', 'Se', 'Økonomi']] : []),
   ...(BOOT && BOOT.staffModule ? [['st', 'Se', 'Staff']] : []),
   ...(BOOT && BOOT.easytableModule ? [['bk', 'Se', 'Bookings']] : []),
   ['adm', '', 'Admin'],
