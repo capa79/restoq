@@ -78,14 +78,25 @@ export async function syncKatria(orgId: number): Promise<{ days: KatriaDay[] }> 
     if (!page.url().includes("/dashboard")) {
       await page.type(sel, v.secret.username, { delay: 20 });
       await page.type('#password, input[formcontrolname="password"], input[type="password"]', v.secret.password, { delay: 20 });
-      const clicked = await page.evaluate(() => { const b = document.querySelector('form button[type="submit"], button[type="submit"]') as HTMLButtonElement | null; if (b) { b.click(); return true; } return false; });
+      const filled = await page.evaluate(() => { const e = document.querySelector('#email, input[type="email"]') as HTMLInputElement | null, p = document.querySelector('#password, input[type="password"]') as HTMLInputElement | null; return { e: e?.value.length ?? 0, p: p?.value.length ?? 0 }; });
+      if (!filled.e || !filled.p) throw new Error("Klarte ikke å fylle ut innloggingsskjemaet i Katria.");
+      // Klikk knappen som heter «Sign in» (ikke «Sign in with passkey»)
+      const clicked = await page.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => /^\s*(sign in|logg inn)\s*$/i.test(x.textContent || "")) as HTMLButtonElement | undefined; if (b) { b.click(); return true; } return false; });
       if (!clicked) await page.keyboard.press("Enter");
-      try {
-        await page.waitForFunction(() => location.pathname.startsWith("/dashboard") || /Here's how your restaurants/i.test(document.body.innerText), { timeout: 60_000 });
-      } catch {
-        // Ta med hvor vi sto og synlig tekst (ikke feltverdier) for feilsøking
-        const info = await page.evaluate(() => ({ path: location.pathname, text: document.body.innerText.replace(/\s+/g, " ").slice(0, 220) }));
-        throw new Error(/wrong|invalid|incorrect|feil passord|ugyldig/i.test(info.text) ? "Katria avviste innloggingen. Sjekk brukernavn og passord i hvelvet." : `Kom ikke inn i Katria (side ${info.path}: «${info.text}»).`);
+      // Følg med i opptil 60 sek og noter eventuelle feilmeldinger som dukker opp underveis (de forsvinner ofte etter noen sekunder)
+      let seenErr = "";
+      const until = Date.now() + 60_000;
+      let ok = false;
+      while (Date.now() < until) {
+        const st = await page.evaluate(() => ({ path: location.pathname, text: document.body.innerText.replace(/\s+/g, " ") }));
+        if (st.path.startsWith("/dashboard") || /Here's how your restaurants/i.test(st.text)) { ok = true; break; }
+        const m = /[^.]{0,80}(wrong|invalid|incorrect|not found|failed|too many|locked|verify|verification|code|feil|ugyldig)[^.]{0,80}/i.exec(st.text.replace(/Forgot password\?|What's a passkey\?|No password needed\./gi, ""));
+        if (m && !seenErr) seenErr = m[0].trim();
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      if (!ok) {
+        const info = await page.evaluate(() => ({ path: location.pathname, text: document.body.innerText.replace(/\s+/g, " ").slice(0, 160) }));
+        throw new Error(seenErr ? `Katria svarte: «${seenErr.slice(0, 160)}». Sjekk innloggingen i hvelvet.` : `Kom ikke inn i Katria – innloggingen ble ikke godtatt uten feilmelding (side ${info.path}, knapp ${clicked ? "klikket" : "ikke funnet"}). Sjekk e-post og passord i hvelvet.`);
       }
     }
     if (!page.url().includes("/dashboard")) await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle2" });
