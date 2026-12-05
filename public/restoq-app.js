@@ -687,12 +687,15 @@ function katriaInfoHtml(inline){
 }
 /** Perioden og tidspunktet nøkkeltallene gjelder for (vises under overskriften) */
 /** started: første måned med omsetning («ÅÅÅÅ-MM») når stedet åpnet i løpet av fjoråret */
-function kfPeriodHtml(started){
+function kfPeriodHtml(started, admin){
   const D = KF_HOME && KF_HOME.data; if (!D || !D.periods || D.periods.length < 2) return '';
   const P = D.periods; const f = s => { const [y, m, dd] = String(s).split('-'); return `${+dd}.${+m}.${y}`; };
   let at = '';
-  if (D.fetchedAt){ const t = new Date(D.fetchedAt); at = ` · <span>hentet fra Tripletex</span> ${t.getDate()}.${t.getMonth() + 1}.${t.getFullYear()} <span>kl.</span> ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; }
-  return `<div class="small muted" style="margin-top:2px"><b><span>Periode:</span> ${f(P[1].from)}–${f(P[1].to)}</b>${at}<br><span>Lønnsomhet regnes av resultatet i perioden, likviditet og soliditet av balansen per</span> ${f(P[1].to)}. <span>Tallene merket</span> «${esc(P[0].label)}» <span>gjelder hele året, med balansen per</span> ${f(P[0].to)}.${started && started.slice(0, 4) === String(P[0].label) ? `</div><div class="note warn small" style="margin:6px 0 0"><div><b><span>Merk:</span></b> <span>Tallene for</span> ${esc(P[0].label)} <span>er ikke komplette – stedet åpnet i</span> <span translate="no">${new Date(Date.UTC(+started.slice(0, 4), +started.slice(5) - 1, 1)).toLocaleDateString((document.documentElement.getAttribute('lang') || 'nb').replace(/^nb$/, 'nb-NO'), {month: 'long', year: 'numeric', timeZone: 'UTC'})}</span> <span>(første måned med vanlig drift). Vurderingene for</span> ${esc(P[0].label)} <span>bygger derfor på et kort driftsår og kan ikke sammenlignes direkte med i år.</span></div>` : ''}</div>`;
+  if (D.fetchedAt){ const t = new Date(D.fetchedAt); at = ` (<span>hentet fra Tripletex</span> ${t.getDate()}.${t.getMonth() + 1}.${t.getFullYear()} <span>kl.</span> ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')})`; }
+  const mon = started ? new Date(Date.UTC(+started.slice(0, 4), +started.slice(5) - 1, 1)).toLocaleDateString((document.documentElement.getAttribute('lang') || 'nb').replace(/^nb$/, 'nb-NO'), {month: 'long', year: 'numeric', timeZone: 'UTC'}) : '';
+  const warn = started && started.slice(0, 4) === String(P[0].label) ? ` <span style="color:var(--ink);font-weight:600">⚠ <span>Tallene for</span> ${esc(P[0].label)} <span>er ikke komplette – stedet åpnet i</span> <span translate="no">${esc(mon)}</span><span>, så vurderingene for</span> ${esc(P[0].label)} <span>bygger på et kort driftsår.</span></span>` : '';
+  const edit = admin ? ` <a href="#" data-kfopened>${started ? 'Endre åpningsmåned' : 'Åpnet nylig? Legg inn åpningsmåned'}</a>` : '';
+  return `<div class="small muted plfj" style="margin-top:0"><b><span>Periode:</span> ${f(P[1].from)}–${f(P[1].to)}</b>${at}. <span>Lønnsomhet regnes av resultatet i perioden, likviditet og soliditet av balansen per</span> ${f(P[1].to)}<span>;</span> «${esc(P[0].label)}» <span>er hele året, med balansen per</span> ${f(P[0].to)}.${warn}${edit}</div>`;
 }
 /** Bor ned i et nøkkeltall: formel, tallene bak (fra Tripletex) for begge perioder, hva det betyr og vurderingsskala */
 const KF_DEF = {
