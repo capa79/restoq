@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET ?? "";
   if (secret.length < 16 || req.headers.get("authorization") !== `Bearer ${secret}`) return json({ error: "Ikke tilgang." }, 401);
   const only = new URL(req.url).searchParams.get("bare");
-  // Katria (kassasystemet) via innlogging i hvelvet: bare når det bes om (?bare=katria, hver natt)
+  // Katria (kassasystemet) via innlogging i hvelvet: bare når det bes om (?bare=katria, hver time)
   if (only === "katria") {
     const res: Record<string, unknown>[] = [];
     for (const org of await katriaOrgs()) {

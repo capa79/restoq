@@ -55,7 +55,7 @@ export async function POST(req: Request) {
       if (!tt?.connected) return json({ error: "Tripletex er ikke koblet til. Koble til under Innstillinger → Regnskap." }, 400);
       statement = await withJob(u.org_id, `Resultatregnskap fra Tripletex ${from}–${to}`, null, () => statementFromTripletex(u.org_id!, from, to, u.org_name ?? ""));
       source = { type: "tripletex", from, to };
-      name = String(b?.name ?? "").trim().slice(0, 80) || `Tripletex ${statement.periods[0].label} – ${statement.periods[statement.periods.length - 1].label}`;
+      name = String(b?.name ?? "").trim().slice(0, 80) || `P/L ${statement.periods[0].label} – ${statement.periods[statement.periods.length - 1].label}`;
     }
   } catch (e) {
     // Originalfilen beholdes bare når regnskapet faktisk ble lest

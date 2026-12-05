@@ -113,7 +113,8 @@ export async function restoqContext(orgId: number, st: Statement) {
 /** Svar til appen: regnskapet med summer regnet ut på nytt (samme kode som nå) og oppstillingen (report.ts). */
 export function withReport(id: string, doc: PlDoc) {
   const calc = computeStatement(doc.statement);
-  return { id, ...doc, calc, report: buildReport(doc.statement, calc, doc.stock), view: applyEdits(doc.explanation, doc.edits) };
+  // Regnskap hentet fra Tripletex heter «P/L …» i visningen (kilden står i source)
+  return { id, ...doc, name: doc.name.replace(/^Tripletex(?= )/, "P/L"), calc, report: buildReport(doc.statement, calc, doc.stock), view: applyEdits(doc.explanation, doc.edits) };
 }
 
 /** Som withReport, med salgsvekst mot samme måned i fjor fra alle innleste regnskap */

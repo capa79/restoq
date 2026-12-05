@@ -1,9 +1,9 @@
 # Henter dagens og gårsdagens tall fra Katria (kassasystemet) for kunder med Katria-innlogging i hvelvet.
-# Kjøres hver natt etter stenging (03:40 UTC = 04:40 vintertid / 05:40 sommertid i Norge).
-name: Henting fra Katria (hver natt)
+# Kjøres hver time (minutt 23), så dagens omsetning er oppdatert gjennom dagen; kjøringen etter stenging fanger opp gårsdagen.
+name: Henting fra Katria (hver time)
 on:
   schedule:
-    - cron: "40 3 * * *"
+    - cron: "23 * * * *"
   workflow_dispatch: {}
 jobs:
   hent:

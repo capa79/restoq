@@ -1,7 +1,7 @@
 // Henting fra Katria (kassasystemet) uten API: Restoq logger inn på admin.katria.no som en vanlig bruker med
 // innloggingen fra hvelvet, åpner dashbordet og leser dagens og gårsdagens tall (netto salg, kvitteringer, gjester,
 // brutto, rabatter, mva). Katria krypterer API-svarene sine, så tallene leses fra siden slik en bruker ser dem.
-// Kjøres hver natt (GitHub Actions → /api/cron?bare=katria) og når administrator trykker «Hent nå».
+// Kjøres hver time (GitHub Actions → /api/cron?bare=katria) og når administrator trykker «Hent nå».
 import chromium from "@sparticuz/chromium";
 import puppeteer, { type Page } from "puppeteer-core";
 import { db } from "./db";
