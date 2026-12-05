@@ -43,6 +43,9 @@ services:
       # Valgfri: automatisk oversettelse av manglende tekster (Utvikler → Oversettelser)
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Valgfri: vær per dag fra MET (Restoq-innsikt). Gratis klient-ID fra https://frost.met.no/auth/requestCredentials.html
+      - key: FROST_CLIENT_ID
+        sync: false
       # Personvern / bunntekst
       - key: LEGAL_ENTITY
         sync: false

@@ -2667,3 +2667,53 @@ vs. forrige periode	vs. previous period	vs. Vorperiode	vs. poprzedni okres	vs. p
 År	Year	Jahr	Rok	Año
 Kasse	Till	Kasse	Kasa	Caja
 Status for koblingene	Connection status	Status der Verbindungen	Status połączeń	Estado de las conexiones
+Restoq-innsikt	Restoq insight	Restoq-Insight	Restoq-wgląd	Restoq-análisis
+avvik krever oppmerksomhet	deviations need attention	Abweichungen erfordern Aufmerksamkeit	odchyleń wymaga uwagi	desviaciones requieren atención
+Ingen avvik akkurat nå	No deviations right now	Derzeit keine Abweichungen	Brak odchyleń w tej chwili	Sin desviaciones ahora mismo
+analysert	analysed	analysiert	przeanalizowano	analizado
+kritisk	critical	kritisch	krytyczne	crítica
+kritiske	critical	kritische	krytyczne	críticas
+advarsel	warning	Warnung	ostrzeżenie	advertencia
+advarsler	warnings	Warnungen	ostrzeżenia	advertencias
+Kritisk	Critical	Kritisch	Krytyczne	Crítico
+Advarsel	Warning	Warnung	Ostrzeżenie	Advertencia
+Trend	Trend	Trend	Trend	Tendencia
+Forklar med AI	Explain with AI	Mit KI erklären	Wyjaśnij z AI	Explicar con IA
+Forklar nye avvik	Explain new deviations	Neue Abweichungen erklären	Wyjaśnij nowe odchylenia	Explicar nuevas desviaciones
+Oppdater forklaringen	Update the explanation	Erklärung aktualisieren	Zaktualizuj wyjaśnienie	Actualizar la explicación
+Analyserer …	Analysing …	Analysiere …	Analizuję …	Analizando …
+Restoq sjekker varekost, avskrivning, overlager, svinnrisiko, prisøkninger og varetelling hver gang du åpner siden. 👍	Restoq checks cost of goods, write-offs, overstock, waste risk, price increases and stock counts every time you open the page. 👍	Restoq prüft Wareneinsatz, Abschreibungen, Überbestand, Verderbrisiko, Preiserhöhungen und Inventur bei jedem Öffnen der Seite. 👍	Restoq sprawdza koszt towarów, odpisy, nadmierny zapas, ryzyko strat, podwyżki cen i inwentaryzację przy każdym otwarciu strony. 👍	Restoq revisa el coste de mercancía, las mermas, el exceso de existencias, el riesgo de merma, las subidas de precio y el recuento cada vez que abres la página. 👍
+AI-hjelp er ikke satt opp (ANTHROPIC_API_KEY i Render). Avvikene vises, men uten forklaring og tiltak.	AI help is not set up (ANTHROPIC_API_KEY in Render). Deviations are shown, but without explanation and actions.	KI-Hilfe ist nicht eingerichtet (ANTHROPIC_API_KEY in Render). Abweichungen werden angezeigt, aber ohne Erklärung und Maßnahmen.	Pomoc AI nie jest skonfigurowana (ANTHROPIC_API_KEY w Render). Odchylenia są widoczne, ale bez wyjaśnień i działań.	La ayuda de IA no está configurada (ANTHROPIC_API_KEY en Render). Se muestran las desviaciones, pero sin explicación ni medidas.
+tiltak foreslått	actions suggested	Maßnahmen vorgeschlagen	sugerowane działania	medidas sugeridas
+Ikke forklart ennå	Not explained yet	Noch nicht erklärt	Jeszcze nie wyjaśniono	Aún sin explicar
+Vis →	Show →	Anzeigen →	Pokaż →	Ver →
+Skjul →	Hide →	Ausblenden →	Ukryj →	Ocultar →
+Vis færre	Show fewer	Weniger anzeigen	Pokaż mniej	Ver menos
+Se alle ({0})	See all ({0})	Alle anzeigen ({0})	Zobacz wszystkie ({0})	Ver todas ({0})
+Mulige årsaker	Possible causes	Mögliche Ursachen	Możliwe przyczyny	Posibles causas
+Foreslåtte tiltak	Suggested actions	Vorgeschlagene Maßnahmen	Sugerowane działania	Medidas sugeridas
+Mest sannsynlig	Most likely	Am wahrscheinlichsten	Najbardziej prawdopodobne	Más probable
+Mulig	Possible	Möglich	Możliwe	Posible
+Mindre sannsynlig	Less likely	Weniger wahrscheinlich	Mniej prawdopodobne	Menos probable
+Mulig effekt:	Possible effect:	Mögliche Wirkung:	Możliwy efekt:	Efecto posible:
+/mnd	/month	/Monat	/mies.	/mes
+Krever undersøkelse	Needs investigation	Erfordert Prüfung	Wymaga sprawdzenia	Requiere investigación
+Sikkerhet:	Confidence:	Sicherheit:	Pewność:	Confianza:
+Bygger på deres egne tall i Restoq. Årsaker og tiltak er laget av Claude og kan ta feil – sjekk før dere endrer noe.	Based on your own figures in Restoq. Causes and actions are written by Claude and may be wrong – check before you change anything.	Basiert auf Ihren eigenen Zahlen in Restoq. Ursachen und Maßnahmen stammen von Claude und können falsch sein – prüfen Sie sie, bevor Sie etwas ändern.	Na podstawie Waszych danych w Restoq. Przyczyny i działania przygotował Claude i mogą być błędne – sprawdźcie przed zmianami.	Basado en vuestras propias cifras en Restoq. Las causas y medidas las redacta Claude y pueden ser erróneas: comprobadlas antes de cambiar nada.
+Var dette nyttig?	Was this useful?	War das hilfreich?	Czy to było przydatne?	¿Te ha sido útil?
+Trykk «Forklar med AI», så foreslår Claude mulige årsaker og konkrete tiltak ut fra tallene deres.	Press «Explain with AI» and Claude will suggest possible causes and concrete actions based on your figures.	Tippen Sie auf «Mit KI erklären», dann schlägt Claude mögliche Ursachen und konkrete Maßnahmen anhand Ihrer Zahlen vor.	Naciśnij «Wyjaśnij z AI», a Claude zaproponuje możliwe przyczyny i konkretne działania na podstawie Waszych danych.	Pulsa «Explicar con IA» y Claude propondrá posibles causas y medidas concretas a partir de vuestras cifras.
+Forklaring og tiltak krever AI-hjelp.	Explanation and actions require AI help.	Erklärung und Maßnahmen erfordern KI-Hilfe.	Wyjaśnienie i działania wymagają pomocy AI.	La explicación y las medidas requieren ayuda de IA.
+Se tallene →	See the figures →	Zahlen ansehen →	Zobacz dane →	Ver las cifras →
+Åpne Bestill →	Open Order →	Bestellen öffnen →	Otwórz Zamów →	Abrir Pedir →
+Åpne Varer →	Open Items →	Artikel öffnen →	Otwórz Towary →	Abrir Artículos →
+Åpne Avskrivning →	Open Write-offs →	Abschreibung öffnen →	Otwórz Odpisy →	Abrir Mermas →
+Gå til varetelling →	Go to stock count →	Zur Inventur →	Przejdź do inwentaryzacji →	Ir al recuento →
+Åpne Leverandører →	Open Suppliers →	Lieferanten öffnen →	Otwórz Dostawców →	Abrir Proveedores →
+Åpne Varekontroll →	Open Goods check →	Warenkontrolle öffnen →	Otwórz Kontrolę towarów →	Abrir Control de mercancía →
+Åpne revisjonen →	Open the review →	Prüfung öffnen →	Otwórz audyt →	Abrir la revisión →
+Åpne Personal →	Open Staff →	Personal öffnen →	Otwórz Personel →	Abrir Personal →
+Åpne Økonomi →	Open Finance →	Finanzen öffnen →	Otwórz Finanse →	Abrir Finanzas →
+Åpne Innstillinger →	Open Settings →	Einstellungen öffnen →	Otwórz Ustawienia →	Abrir Ajustes →
+Claude ser på avvikene – det tar vanligvis under ett minutt …	Claude is looking at the deviations – it usually takes less than a minute …	Claude prüft die Abweichungen – das dauert meist weniger als eine Minute …	Claude analizuje odchylenia – zwykle trwa to mniej niż minutę …	Claude está revisando las desviaciones; suele tardar menos de un minuto …
+Takk for tilbakemeldingen.	Thanks for the feedback.	Danke für das Feedback.	Dziękujemy za opinię.	Gracias por tu opinión.
+Ingen avvik å forklare akkurat nå.	No deviations to explain right now.	Derzeit keine Abweichungen zu erklären.	Brak odchyleń do wyjaśnienia.	No hay desviaciones que explicar ahora.

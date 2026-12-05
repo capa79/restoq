@@ -5,10 +5,11 @@ import { syncPlanday } from "@/lib/planday";
 import { syncEasytable } from "@/lib/easytable";
 import { logError } from "@/lib/error-log";
 import { katriaOrgs, syncKatria } from "@/lib/katria";
+import { syncWeather, weatherConfigured } from "@/lib/weather";
 
 // Planlagt henting for alle kunder (Render Cron Job eller annen planlegger):
 //   GET /api/cron med «Authorization: Bearer <CRON_SECRET>»
-// Henter fakturaer fra bilagsmottaket i Tripletex, omsetning fra Planday og bookinger fra Easytable.
+// Henter fakturaer fra bilagsmottaket i Tripletex, omsetning fra Planday, bookinger fra Easytable og vær fra MET (Frost).
 // ?bare=easytable henter bare bookinger (kjøres hver time).
 export const maxDuration = 300;
 export async function GET(req: Request) {
@@ -36,6 +37,14 @@ export async function GET(req: Request) {
       const msg = e instanceof Error ? e.message : String(e);
       out.push({ org: r.org_id, provider: r.provider, error: msg });
       await logError({ source: "server", message: `cron ${r.provider}: ${msg}`, path: "/api/cron", orgId: r.org_id }).catch(() => {});
+    }
+  }
+  // Vær per dag fra MET (Frost) for alle aktive kunder med org.nr. – lagres for å forklare avvik og lage prognoser senere
+  if ((!only || only === "weather") && weatherConfigured()) {
+    const orgs = (await p.query("SELECT id FROM orgs WHERE archived_at IS NULL AND orgnr <> ''")).rows as { id: number }[];
+    for (const o of orgs) {
+      try { out.push({ org: o.id, weather: await syncWeather(o.id) }); }
+      catch (e) { const msg = e instanceof Error ? e.message : String(e); out.push({ org: o.id, provider: "weather", error: msg }); await logError({ source: "server", message: `cron weather: ${msg}`, path: "/api/cron", orgId: o.id }).catch(() => {}); }
     }
   }
   return json({ ok: true, ran: out.length, results: out });
