@@ -45,6 +45,7 @@ export default async function AppPage() {
           </a>
           <div className="sp" />
           <LangSwitch current={lang} />
+          <span className="hlamps hide" id="hLamps" aria-label="Status for koblingene" />
           <span className="sync" id="sync"><i /><span>Kobler til …</span></span>
           {me.role === "admin" ? <a className="iconbtn" href="/admin">Admin</a> : null}
           {me.is_developer ? <a className="iconbtn" href="/utvikler">Utvikler</a> : null}
