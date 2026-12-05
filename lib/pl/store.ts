@@ -134,3 +134,15 @@ export async function aiContext(orgId: number, doc: Pick<PlDoc, "statement" | "s
 export function recalc(doc: PlDoc): PlDoc {
   return { ...doc, calc: computeStatement(doc.statement) };
 }
+
+/** Innstillinger for P/L-modulen per kunde (docs «plset»/«oppsett»): åpningsmåned («ÅÅÅÅ-MM») når stedet åpnet nylig */
+export type PlSettings = { opened?: string | null };
+export async function getPlSettings(orgId: number): Promise<PlSettings> {
+  const r = (await (await db()).query("SELECT data FROM docs WHERE org_id = $1 AND col = 'plset' AND id = 'oppsett'", [orgId])).rows[0];
+  return (r?.data as PlSettings) ?? {};
+}
+export async function putPlSettings(orgId: number, s: PlSettings, userId: number) {
+  await (await db()).query(
+    `INSERT INTO docs (org_id, col, id, data, updated_by, updated_at) VALUES ($1, 'plset', 'oppsett', $2, $3, now())
+     ON CONFLICT (org_id, col, id) DO UPDATE SET data = EXCLUDED.data, updated_by = EXCLUDED.updated_by, updated_at = now()`, [orgId, JSON.stringify(s), userId]);
+}

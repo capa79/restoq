@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { tripletexStatus } from "@/lib/tripletex";
 import { computeStatement } from "@/lib/pl/compute";
 import { buildReport, type Report } from "@/lib/pl/report";
-import { getPl, PL_COL, plUser, type PlDoc } from "@/lib/pl/store";
+import { getPl, getPlSettings, PL_COL, plUser, type PlDoc } from "@/lib/pl/store";
 import { statementFromTripletex } from "@/lib/pl/tripletex";
 
 // Fjorårets tall for de samme månedene som regnskapet dekker (justert: bare de samme månedene sammenlignes).
@@ -75,7 +75,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const found = want.filter((k) => months[k]).sort(); const first = [...want].sort()[0];
   const top = Math.max(0, ...found.map((k) => months[k].salg));
   const firstOp = found.find((k) => months[k].salg >= top * 0.2);
-  const started = firstOp && firstOp > first && checked && !ttxError ? firstOp : null;
+  // Åpningsmåned lagt inn av administrator går foran anslaget
+  const opened = (await getPlSettings(u.org_id!)).opened ?? null;
+  const auto = firstOp && firstOp > first && checked && !ttxError ? firstOp : null;
+  const started = opened ? (opened > first ? opened : null) : auto;
   if (started) for (const k of found) if (k < started) { delete months[k]; delete src[k]; }
-  return json({ months, source: src, error: ttxError, started });
+  return json({ months, source: src, error: ttxError, started, opened, auto });
 }
