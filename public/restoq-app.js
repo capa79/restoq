@@ -673,13 +673,24 @@ function kfHomeHtml(collapsible){
     ${D.mismatch ? `<div class="note warn small"><div><b>Avvik i ${D.mismatch.year}:</b> <span>Tripletex viser</span> ${kr(D.mismatch.tripletex)} <span>i driftsinntekter, mens det innsendte årsregnskapet viser</span> ${kr(D.mismatch.brreg)}. <span>Nøkkeltallene for</span> ${D.mismatch.year} <span>bruker årsregnskapet. Be regnskapsføreren sjekke posteringene i Tripletex.</span></div></div>` : ''}
     <div class="small muted">${D.sources && D.sources[0] === 'brreg' ? `<span>${esc(P[0].label)}:</span> <span>innsendt årsregnskap fra Brønnøysundregistrene (samme kilde som Proff), avskrivninger fra Tripletex.</span> <span>${esc(P[1].label)}:</span> <span>regnet ut fra Tripletex,</span>` : `<span>Regnet ut fra Tripletex:</span> <span>${esc(P[0].label)}</span> <span>er hele året,</span>`} <span>${esc(P[1].label)}</span> <span>er</span> ${fmtD(P[1].from)}–${fmtD(P[1].to)} <span>(ikke omregnet til helt år).</span> <span>Vurderingene følger vanlige tommelfingerregler: likviditetsgrad 1 over 2 er meget god og under 0,5 ikke tilfredsstillende; totalrentabilitet over 15 % er meget god og under 1 % ikke tilfredsstillende; egenkapitalandel over 40 % er meget god og under 3 % ikke tilfredsstillende.</span> <span>Trykk på et tall for å se hvordan det er regnet ut.</span> <button class="btn sm" id="kfRef">Hent på nytt</button></div>${collapsible ? '</details>' : ''}`;
 }
+/** Kort infolinje: omsetning fra kassen (Katria) hentes hver time, og når den sist ble hentet */
+function katriaInfoHtml(){
+  if (!KATRIA) loadKatria();
+  if (!KATRIA || KATRIA.loading || KATRIA.err || !(KATRIA.lastOk || KATRIA.lastError)) return '';
+  const osloDay = t => new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Oslo'}).format(t); const today = osloDay(new Date());
+  const at = s => { const t = new Date(s); const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; return osloDay(t) === today ? `<span>i dag kl.</span> ${hm}` : `${t.getDate()}.${t.getMonth() + 1}.${t.getFullYear()} <span>kl.</span> ${hm}`; };
+  const td = KATRIA.days && KATRIA.days[today];
+  const failed = KATRIA.lastError && (!KATRIA.lastOk || KATRIA.lastRun > KATRIA.lastOk);
+  return `<div class="small muted">🕐 <span>Omsetning fra kassen (Katria) hentes automatisk hver time</span>${KATRIA.lastOk ? ` – <span>sist hentet</span> ${at(KATRIA.lastOk)}${td && td.net != null ? ` (<span>i dag så langt</span> ${kr(td.net)})` : ''}` : ''}. <span>Resultatregnskapet bygger på Tripletex og oppdateres når bilagene er bokført.</span>${failed ? ` <span style="color:var(--red)"><span>Siste henting feilet:</span> ${esc(KATRIA.lastError)}</span>` : ''}</div>`;
+}
 /** Perioden og tidspunktet nøkkeltallene gjelder for (vises under overskriften) */
-function kfPeriodHtml(){
+/** started: første måned med omsetning («ÅÅÅÅ-MM») når stedet åpnet i løpet av fjoråret */
+function kfPeriodHtml(started){
   const D = KF_HOME && KF_HOME.data; if (!D || !D.periods || D.periods.length < 2) return '';
   const P = D.periods; const f = s => { const [y, m, dd] = String(s).split('-'); return `${+dd}.${+m}.${y}`; };
   let at = '';
   if (D.fetchedAt){ const t = new Date(D.fetchedAt); at = ` · <span>hentet fra Tripletex</span> ${t.getDate()}.${t.getMonth() + 1}.${t.getFullYear()} <span>kl.</span> ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; }
-  return `<div class="small muted" style="margin-top:2px"><b><span>Periode:</span> ${f(P[1].from)}–${f(P[1].to)}</b>${at}<br><span>Lønnsomhet regnes av resultatet i perioden, likviditet og soliditet av balansen per</span> ${f(P[1].to)}. <span>Tallene merket</span> «${esc(P[0].label)}» <span>gjelder hele året, med balansen per</span> ${f(P[0].to)}.</div>`;
+  return `<div class="small muted" style="margin-top:2px"><b><span>Periode:</span> ${f(P[1].from)}–${f(P[1].to)}</b>${at}<br><span>Lønnsomhet regnes av resultatet i perioden, likviditet og soliditet av balansen per</span> ${f(P[1].to)}. <span>Tallene merket</span> «${esc(P[0].label)}» <span>gjelder hele året, med balansen per</span> ${f(P[0].to)}.${started && started.slice(0, 4) === String(P[0].label) ? `</div><div class="note warn small" style="margin:6px 0 0"><div><b><span>Merk:</span></b> <span>Tallene for</span> ${esc(P[0].label)} <span>er ikke komplette – stedet åpnet i</span> <span translate="no">${new Date(Date.UTC(+started.slice(0, 4), +started.slice(5) - 1, 1)).toLocaleDateString((document.documentElement.getAttribute('lang') || 'nb').replace(/^nb$/, 'nb-NO'), {month: 'long', year: 'numeric', timeZone: 'UTC'})}</span> <span>(første måned med omsetning). Vurderingene for</span> ${esc(P[0].label)} <span>bygger derfor på et kort driftsår og kan ikke sammenlignes direkte med i år.</span></div>` : ''}</div>`;
 }
 /** Bor ned i et nøkkeltall: formel, tallene bak (fra Tripletex) for begge perioder, hva det betyr og vurderingsskala */
 const KF_DEF = {
@@ -725,9 +736,9 @@ function bindKf(root){
   const dm = (root || document).querySelector('.kf-more'); if (dm) dm.ontoggle = () => { UI.kfOpen = dm.open; const sm = dm.querySelector('summary'); if (sm) sm.textContent = dm.open ? 'Skjul nøkkeltallstabellen' : 'Vis alle nøkkeltall'; };
   const r = (root || document).querySelector('#kfRef'); if (r) r.onclick = e => { e.stopPropagation(); KF_HOME = null; loadKfHome(true); render(); };
 }
-/* Kassen (Katria): i går og i dag, hentet hver natt via innloggingen i hvelvet */
+/* Kassen (Katria): i går og i dag, hentet hver time via innloggingen i hvelvet */
 let KATRIA = null;
-async function loadKatria(){ KATRIA = {loading: true}; try { KATRIA = await api('GET', '/api/katria'); } catch(e){ KATRIA = {err: e.message}; } if (view === 'oversikt') render(); }
+async function loadKatria(){ KATRIA = {loading: true}; try { KATRIA = await api('GET', '/api/katria'); } catch(e){ KATRIA = {err: e.message}; } if (view === 'oversikt' || view === 'pl') render(); }
 function katriaCardHtml(){
   if (!KATRIA) loadKatria();
   if (!KATRIA || KATRIA.loading || KATRIA.err) return '';
@@ -740,7 +751,7 @@ function katriaCardHtml(){
   return `<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Kassen (Katria)</h3><span class="small muted">${KATRIA.lastOk ? `hentet ${new Date(KATRIA.lastOk).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}` : ''}</span></div>
     ${KATRIA.lastError ? `<div class="note warn small"><div><b>Siste henting feilet:</b> ${esc(KATRIA.lastError)}</div></div>` : ''}
     ${show.length ? `<div class="grid g2 home-tiles">${show.reverse().map(tile).join('')}</div>` : ''}
-    <div class="small muted">Netto salg (eks. mva og rabatter) fra kassasystemet. Hentes automatisk hver natt.</div></div>`;
+    <div class="small muted">Netto salg (eks. mva og rabatter) fra kassasystemet. Hentes automatisk hver time.</div></div>`;
 }
 /* ================= OVERSIKT (hovedsiden) =================
  * Samler det viktigste fra modulene brukeren har tilgang til: Dispo (lager og innkjøp), Staff, Booking og P/L.

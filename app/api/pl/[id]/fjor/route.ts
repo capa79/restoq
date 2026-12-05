@@ -47,10 +47,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   }
   // 2) Resten fra Tripletex
   const missing = want.filter((k) => !months[k]).sort();
-  let ttxError: string | null = null;
+  let ttxError: string | null = null; let checked = !missing.length;
   if (missing.length) {
     const tt = await tripletexStatus(u.org_id!).catch(() => null);
     if (tt?.connected) {
+      checked = true;
       const from = missing[0], to = missing[missing.length - 1];
       const cacheId = `${from}_${to}`;
       const c = (await p.query("SELECT data, updated_at FROM docs WHERE org_id = $1 AND col = 'plfjor' AND id = $2", [u.org_id, cacheId])).rows[0];
@@ -69,5 +70,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       for (const k of missing) if (mv[k] && mv[k].salg) { months[k] = mv[k]; src[k] = "tripletex"; }
     }
   }
-  return json({ months, source: src, error: ttxError });
+  // Første måned med omsetning i fjor, når månedene før er sjekket og er tomme (stedet åpnet i løpet av året)
+  const found = want.filter((k) => months[k]).sort(); const first = [...want].sort()[0];
+  const started = found.length && found[0] > first && checked && !ttxError ? found[0] : null;
+  return json({ months, source: src, error: ttxError, started });
 }
