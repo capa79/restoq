@@ -742,7 +742,15 @@ function bindKf(root){
   const r = (root || document).querySelector('#kfRef'); if (r) r.onclick = e => { e.stopPropagation(); KF_HOME = null; loadKfHome(true); render(); };
 }
 /* Kassen (Katria): i går og i dag, hentet hver time via innloggingen i hvelvet */
-let KATRIA = null;
+let KATRIA = null, KATRIA_SYNCING = false;
+/** «Hent nå» på kassekortet (administrator): henter omsetningen fra Katria med en gang. Kortet vises både på Oversikt og Økonomi, derfor ett felles klikk-lytter. */
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-katria-sync]'); if (!b || KATRIA_SYNCING) return;
+  KATRIA_SYNCING = true; b.disabled = true; b.innerHTML = '<span class="spin"></span> Henter …';
+  try { const r = await api('POST', '/api/katria', {}); KATRIA = r.doc; toast(`Hentet fra Katria: ${r.days.map(d => `${fmtD(d.date)} ${kr(d.net)}`).join(' · ')}`); }
+  catch(err){ toast(err.message || 'Hentingen fra Katria feilet.'); try { KATRIA = await api('GET', '/api/katria'); } catch(_){} }
+  KATRIA_SYNCING = false; render();
+});
 async function loadKatria(){ KATRIA = {loading: true}; try { KATRIA = await api('GET', '/api/katria'); } catch(e){ KATRIA = {err: e.message}; } if (view === 'oversikt' || view === 'pl') render(); }
 function katriaCardHtml(){
   if (!KATRIA) loadKatria();
@@ -753,7 +761,7 @@ function katriaCardHtml(){
   const show = days.filter(d => d <= today).slice(-2);
   const tile = d => { const x = KATRIA.days[d]; const ly = x.netLastYear ? Math.round((x.net / x.netLastYear - 1) * 1000) / 10 : null;
     return `<div class="tile"><span class="lbl">${d === today ? 'I dag så langt' : d === yd ? 'I går' : fmtD(d)}</span><span class="big">${kr(x.net)}</span><span class="small muted">${x.guests != null ? `${nf0.format(x.guests)} gjester` : ''}${x.tickets != null ? ` · ${nf0.format(x.tickets)} kvitteringer` : ''}</span><span class="small">${x.guests ? `<span>${kr(x.net / x.guests)} per gjest</span>` : ''}${ly != null ? ` · <span class="${ly >= 0 ? 'pos' : 'neg'}">${ly > 0 ? '+' : ''}${nf1.format(ly)} %</span> <span class="muted">mot i fjor</span>` : ''}</span></div>`; };
-  return `<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Kassen (Katria)</h3><span class="small muted">${KATRIA.lastOk ? `hentet ${new Date(KATRIA.lastOk).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}` : ''}</span></div>
+  return `<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Kassen (Katria)</h3><div class="row" style="gap:8px"><span class="small muted">${KATRIA.lastOk ? `hentet ${new Date(KATRIA.lastOk).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}` : ''}</span>${PERMS.admin ? `<button class="btn sm" data-katria-sync title="Hent omsetningen fra kassasystemet nå" ${KATRIA_SYNCING ? 'disabled' : ''}>${KATRIA_SYNCING ? '<span class="spin"></span> Henter …' : '<span aria-hidden="true">↻</span> <span>Hent nå</span>'}</button>` : ''}</div></div>
     ${KATRIA.lastError ? `<div class="note warn small"><div><b>Siste henting feilet:</b> ${esc(KATRIA.lastError)}</div></div>` : ''}
     ${show.length ? `<div class="grid g2 home-tiles">${show.reverse().map(tile).join('')}</div>` : ''}
     <div class="small muted">Netto salg (eks. mva og rabatter) fra kassasystemet. Hentes automatisk hver time.</div></div>`;
