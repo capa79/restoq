@@ -45,9 +45,13 @@ export function parseKatriaText(text: string): Omit<KatriaDay, "fetchedAt"> | nu
   };
 }
 
+const LABELS: Record<string, string[]> = { Today: ["Today", "I dag"], Yesterday: ["Yesterday", "I går"] };
 async function clickText(page: Page, text: string) {
-  const ok = await page.evaluate((t) => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent?.trim() === t); if (b) { (b as HTMLButtonElement).click(); return true; } return false; }, text);
-  if (!ok) throw new Error(`Fant ikke knappen «${text}» i Katria.`);
+  const names = LABELS[text] ?? [text];
+  // Vent til knappen finnes (dashbordet lastes etter innlogging)
+  await page.waitForFunction((n) => [...document.querySelectorAll("button")].some((x) => n.includes(x.textContent?.trim() || "")), { timeout: 45_000 }, names).catch(() => {});
+  const ok = await page.evaluate((n) => { const b = [...document.querySelectorAll("button")].find((x) => n.includes(x.textContent?.trim() || "")); if (b) { (b as HTMLButtonElement).click(); return true; } return false; }, names);
+  if (!ok) { const t = await page.evaluate(() => `${location.pathname}: ${document.body.innerText.replace(/\s+/g, " ").slice(0, 160)}`); throw new Error(`Fant ikke knappen «${text}» i Katria (${t}).`); }
 }
 async function readPeriod(page: Page, label: "Today" | "Yesterday") {
   const before = await page.evaluate(() => (/Showing[^\n]*/.exec(document.body.innerText) || [""])[0]);
@@ -64,13 +68,13 @@ export async function syncKatria(orgId: number): Promise<{ days: KatriaDay[] }> 
   if (!v) throw new Error("Legg inn Katria-innloggingen i hvelvet (Innstillinger → Hvelv).");
   const doc = await getKatria(orgId);
   doc.lastRun = new Date().toISOString();
-  const browser = await puppeteer.launch({ args: [...chromium.args, "--single-process", "--no-zygote", "--lang=nb-NO"], executablePath: await chromium.executablePath(), headless: true, defaultViewport: { width: 1366, height: 900 } });
+  const browser = await puppeteer.launch({ args: [...chromium.args, "--single-process", "--no-zygote", "--lang=en-US"], executablePath: await chromium.executablePath(), headless: true, defaultViewport: { width: 1366, height: 900 } });
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(45_000);
-    // Opptre som en vanlig nettleser i Norge (norsk dato, Oslo-tid)
+    // Vanlig nettleser med engelsk grensesnitt (som Katria-dashbordet tolkes etter) og Oslo-tid
     await page.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-    await page.setExtraHTTPHeaders({ "Accept-Language": "nb-NO,nb;q=0.9,en;q=0.8" });
+    await page.setExtraHTTPHeaders({ "Accept-Language": "en-US,en;q=0.9" });
     await page.emulateTimezone("Europe/Oslo");
     await page.goto(`${BASE}/sign-in`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     const sel = '#email, input[formcontrolname="email"], input[type="email"]';
