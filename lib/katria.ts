@@ -68,9 +68,12 @@ export async function syncKatria(orgId: number): Promise<{ days: KatriaDay[] }> 
   if (!v) throw new Error("Legg inn Katria-innloggingen i hvelvet (Innstillinger → Hvelv).");
   const doc = await getKatria(orgId);
   doc.lastRun = new Date().toISOString();
-  const browser = await puppeteer.launch({ args: [...chromium.args, "--single-process", "--no-zygote", "--lang=en-US"], executablePath: await chromium.executablePath(), headless: true, defaultViewport: { width: 1366, height: 900 } });
+  const browser = await puppeteer.launch({ args: [...chromium.args, "--single-process", "--no-zygote", "--lang=en-US", "--js-flags=--max-old-space-size=160", "--disable-extensions", "--mute-audio", "--no-first-run", "--disable-background-networking", "--renderer-process-limit=1"], executablePath: await chromium.executablePath(), headless: true, defaultViewport: { width: 1100, height: 800 } });
   try {
     const page = await browser.newPage();
+    // Spar minne (serveren har lite): ikke last bilder, skrifter, video eller sporing
+    await page.setRequestInterception(true);
+    page.on("request", (r) => { const t = r.resourceType(); if (t === "image" || t === "media" || t === "font" || /google-analytics|googletagmanager|hotjar|sentry|intercom/i.test(r.url())) r.abort().catch(() => {}); else r.continue().catch(() => {}); });
     page.setDefaultTimeout(45_000);
     // Vanlig nettleser med engelsk grensesnitt (som Katria-dashbordet tolkes etter) og Oslo-tid
     await page.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
