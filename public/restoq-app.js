@@ -809,10 +809,10 @@ function vHome(){
       for (let d = from; d <= to; d = addDays(d, 1)){ const m = sh.filter(x => x.date === d).reduce((t, x) => t + x.minutes, 0); const r = rev[d] || {}; if (r.actual != null){ aRev += r.actual; aMin += m; } if (r.plan != null){ pRev += r.plan; pMin += m; } }
       const open = cd.data.shifts.filter(x => !x.employeeId && x.date >= today).length;
       body = `<div class="grid g4 home-tiles">
-        <div class="tile"><span class="lbl">Timer i dag</span><span class="big">${hrs(tMin)}</span><span class="small muted">${tPeople} på vakt</span></div>
-        <div class="tile"><span class="lbl">Timer denne uka</span><span class="big">${hrs(wMin)}</span><span class="small muted">${sh.length} vakter</span></div>
-        <div class="tile"><span class="lbl">Effektivitet hittil</span><span class="big">${aMin ? nf0.format(Math.round(aRev / (aMin / 60))) : '–'}</span><span class="small muted">kr per planlagte time</span></div>
-        <div class="tile ${open ? 'amber' : ''}"><span class="lbl">Effektivitet plan</span><span class="big">${pMin ? nf0.format(Math.round(pRev / (pMin / 60))) : '–'}</span><span class="small muted">${open ? `${open} ledige vakter` : 'kr per planlagte time'}</span></div>
+        <div class="tile"><span class="lbl">Timer i dag</span><span class="tile-per">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</span><span class="big">${hrs(tMin)}</span><span class="small muted">${tPeople} på vakt</span></div>
+        <div class="tile"><span class="lbl">Timer denne uka</span><span class="tile-per"><span>Uke ${isoWeek(pd(from))}</span> <span class="notranslate">${fmtD(from)}–${fmtD(to)}</span></span><span class="big">${hrs(wMin)}</span><span class="small muted">${sh.length} vakter</span></div>
+        <div class="tile"><span class="lbl">Effektivitet hittil</span><span class="tile-per"><span>Uke ${isoWeek(pd(from))}</span> <span class="notranslate">${fmtD(from)}–${fmtD(today)}</span></span><span class="big">${aMin ? nf0.format(Math.round(aRev / (aMin / 60))) : '–'}</span><span class="small muted">kr per planlagte time</span></div>
+        <div class="tile ${open ? 'amber' : ''}"><span class="lbl">Effektivitet plan</span><span class="tile-per"><span>Uke ${isoWeek(pd(from))}</span> <span class="notranslate">${fmtD(from)}–${fmtD(to)}</span></span><span class="big">${pMin ? nf0.format(Math.round(pRev / (pMin / 60))) : '–'}</span><span class="small muted">${open ? `${open} ledige vakter` : 'kr per planlagte time'}</span></div>
       </div>`;
     }
     cards.push(`<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Staff</h3><button class="btn sm" data-go="staff">Åpne Staff</button></div>${body}</div>`);
@@ -2825,7 +2825,7 @@ function vStaff(){
   const mins = staffed.reduce((t, x) => t + x.minutes, 0);
   const people = new Set(staffed.map(x => x.employeeId)).size;
   const days = []; for (let x = from; x <= to; x = addDays(x, 1)) days.push(x);
-  const wkNo = dd => { const x = pd(dd); x.setDate(x.getDate() + 3 - (x.getDay() + 6) % 7); const y1 = new Date(x.getFullYear(), 0, 4); return 1 + Math.round(((x - y1) / 864e5 - 3 + (y1.getDay() + 6) % 7) / 7); };
+  const wkNo = dd => isoWeek(pd(dd));
   const monthName = dd => new Intl.DateTimeFormat(CLOCK_LOC[UI_LANG()] || 'nb-NO', {month: 'long', year: 'numeric'}).format(pd(dd));
   const label = per === 'uke' ? `<span>Uke ${wkNo(from)}</span> <span class="muted small">${fmtD(from)}–${fmtD(to)}</span>` : per === 'mnd' ? `<span class="notranslate">${esc(cap(monthName(day)))}</span>` : `${cap(WDL[pd(day).getDay()])} ${fmtD(day)}`;
   const stepTxt = {dag: ['Forrige dag', 'Neste dag'], uke: ['Forrige uke', 'Neste uke'], mnd: ['Forrige måned', 'Neste måned']}[per];
@@ -2833,9 +2833,11 @@ function vStaff(){
   const etDays = ((S.integrations || {}).easytable || {}).days || [];
   const guests = etDays.filter(x => x.d >= from && x.d <= to).reduce((t, x) => t + x.guests, 0);
   let h = `<div class="row between"><div><h2>Staff</h2><div class="muted">Planlagte vakter og arbeidstimer fra Planday${d && d.departments && d.departments.length ? ` <span class="notranslate">(${esc(d.departments.join(', '))})</span>` : ''}.</div></div><button class="btn" id="stSync">Hent nå</button></div>`;
-  h += `<div class="grid g3"><div class="tile"><span class="lbl">Planlagte timer</span><span class="big">${d ? hrs(mins) : '–'}</span><span class="small muted">${d ? `${nf0.format(staffed.length)} vakter` : ''}</span></div>
-    <div class="tile"><span class="lbl">Ansatte på vakt</span><span class="big">${d ? nf0.format(people) : '–'}</span><span class="small muted">${d && people ? `${hrs(mins / people)} t per ansatt` : ''}</span></div>
-    <div class="tile ${open.length ? 'amber' : ''}"><span class="lbl">Ledige vakter</span><span class="big">${d ? nf0.format(open.length) : '–'}</span><span class="small muted">${d && open.length ? `${hrs(open.reduce((t, x) => t + x.minutes, 0))} t ikke besatt` : (d ? 'alle vakter er besatt' : '')}</span></div></div>`;
+  // Perioden tallene gjelder (samme som valgt nedenfor), vist i hver boks
+  const perTag = `<span class="tile-per">${label}</span>`;
+  h += `<div class="grid g3"><div class="tile"><span class="lbl">Planlagte timer</span>${perTag}<span class="big">${d ? hrs(mins) : '–'}</span><span class="small muted">${d ? `${nf0.format(staffed.length)} vakter` : ''}</span></div>
+    <div class="tile"><span class="lbl">Ansatte på vakt</span>${perTag}<span class="big">${d ? nf0.format(people) : '–'}</span><span class="small muted">${d && people ? `${hrs(mins / people)} t per ansatt` : ''}</span></div>
+    <div class="tile ${open.length ? 'amber' : ''}"><span class="lbl">Ledige vakter</span>${perTag}<span class="big">${d ? nf0.format(open.length) : '–'}</span><span class="small muted">${d && open.length ? `${hrs(open.reduce((t, x) => t + x.minutes, 0))} t ikke besatt` : (d ? 'alle vakter er besatt' : '')}</span></div></div>`;
   if (d && guests && mins) h += `<div class="note info"><div><b>Bookinger:</b> <span>${nf0.format(guests)} gjester i perioden</span><span> · </span><span>${(Math.round(guests / (mins / 60) * 10) / 10).toLocaleString('nb-NO')} gjester per planlagte time</span></div></div>`;
   if (d && d.missing && d.missing.length) h += `<div class="note warn"><div>Planday ga ikke tilgang til ${esc(d.missing.join(', '))}, så navn, grupper eller farger kan mangle. Gi Restoq-appen disse tilgangene i Planday og koble til på nytt.</div></div>`;
   h += `<div class="card grid" style="gap:12px">
