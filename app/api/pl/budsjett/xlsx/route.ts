@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   const b = Number.isInteger(year) ? await getBudget(u.org_id!, year) : null;
   if (!b) return json({ error: "Fant ikke budsjettet." }, 404);
   const k = sp.get("k") === "1000" ? 1000 : 1;
-  const { rows, lastYearMonths, changeMonths } = budgetRows(b.lines, await monthlyActuals(u.org_id!), year);
+  const { rows, lastYearMonths, changeMonths, cmpYear, vsActual } = budgetRows(b.lines, await monthlyActuals(u.org_id!), year);
   const brand = await getBrand(u.org_id!);
   const HEAD = hex(brand.head, "141A18"), ACC = hex(brand.accent, "D2372B"), HI = ink(HEAD), AI = ink(ACC);
   const wb = new ExcelJS.Workbook(); wb.creator = "Restoq"; wb.created = new Date();
@@ -26,14 +26,14 @@ export async function GET(req: Request) {
   const N = 16;
   const amt = k === 1000 ? '#,##0,;(#,##0,);"–"' : '#,##0;(#,##0);"–"', pct = '0.0%;(0.0%);"–"';
   ws.getColumn(1).width = 44; for (let i = 2; i <= N; i++) ws.getColumn(i).width = i >= 14 ? 15 : 11;
-  const chgLbl = changeMonths.length && changeMonths.length < 12 ? `${MONTHS_SHORT[changeMonths[0]]}–${MONTHS_SHORT[changeMonths[changeMonths.length - 1]]}` : `${year} mot ${year - 1}`;
+  const chgLbl = changeMonths.length && changeMonths.length < 12 ? `${MONTHS_SHORT[changeMonths[0]]}–${MONTHS_SHORT[changeMonths[changeMonths.length - 1]]}` : vsActual ? "" : `${year} mot ${cmpYear}`;
   const span = (r: number) => { ws.mergeCells(r, 1, r, N); return ws.getCell(r, 1); };
   const t = span(1); t.value = `BUDSJETT ${year}`; t.font = { bold: true, size: 16, color: { argb: "FF" + HI } }; t.fill = fill(HEAD); ws.getRow(1).height = 28; t.alignment = { vertical: "middle", indent: 1 };
   const s2 = span(2); s2.value = `${u.org_name || ""}  ·  ${k === 1000 ? "Beløp i 1 000 kr" : "Beløp i kr"}  ·  ${b.source === "ai" ? "Forslag fra Claude, justert av administrator" : "Lagt inn av administrator"}  ·  Laget i Restoq ${new Date().toLocaleDateString("nb-NO")}`;
   s2.font = { size: 10, color: { argb: "FF" + (HI === "FFFFFF" ? tint(ACC, 0.55) : ACC) } }; s2.fill = fill(HEAD); s2.alignment = { indent: 1 };
   ws.getRow(3).height = 6; span(4).fill = fill(ACC); ws.getRow(4).height = 4;
   const hr = ws.getRow(5); hr.height = 30;
-  [k === 1000 ? "Beløp i 1 000 kr" : "Beløp i kr", ...MONTHS_SHORT, `Sum ${year}`, `Faktisk ${year - 1}${lastYearMonths && lastYearMonths < 12 ? `\n(${lastYearMonths} mnd)` : ""}`, `Endring\n${chgLbl}`].forEach((v, i) => {
+  [k === 1000 ? "Beløp i 1 000 kr" : "Beløp i kr", ...MONTHS_SHORT, `Sum ${year}`, `Faktisk ${cmpYear}${lastYearMonths && lastYearMonths < 12 ? `\n(${lastYearMonths} mnd)` : ""}`, `${vsActual ? "Avvik faktisk\nmot budsjett" : "Endring"}${chgLbl ? `\n${chgLbl}` : ""}`].forEach((v, i) => {
     const c = hr.getCell(i + 1); c.value = v; const y = i === 13;
     c.font = { bold: true, size: 10, color: { argb: "FF" + (y ? AI : HI) } }; c.fill = fill(y ? ACC : HEAD);
     c.alignment = { horizontal: i === 0 ? "left" : "right", vertical: "middle", wrapText: true, indent: i === 0 ? 1 : 0 };

@@ -20,7 +20,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ ar: string }> }
   const sp = new URL(req.url).searchParams;
   const k = sp.get("k") === "1" ? 1 : 1000;
   const opt = { forutsetninger: sp.get("forutsetninger") !== "0" && !!(b.assumptions?.length || b.comment), skriv: sp.get("skriv") === "1" };
-  const { rows, lastYearMonths, changeMonths } = budgetRows(b.lines, await monthlyActuals(u.org_id!), year);
+  const { rows, lastYearMonths, changeMonths, cmpYear, vsActual } = budgetRows(b.lines, await monthlyActuals(u.org_id!), year);
   const brand = await getBrand(u.org_id!);
   const HEAD = hex(brand.head, "#141A18"), ACC = hex(brand.accent, "#D2372B");
   const logo = typeof brand.logo === "string" && (brand.logo.startsWith("/") || brand.logo.startsWith("data:image/")) ? brand.logo : null;
@@ -28,10 +28,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ ar: string }> }
   const fa = (v: number | null) => { if (v == null) return ""; const x = Math.round(v / k); return x === 0 ? "–" : x < 0 ? `(${nf0.format(-x)})` : nf0.format(x); };
   const fp = (v: number | null) => (v == null ? "" : `${v < 0 ? "−" : ""}${nf1.format(Math.abs(v))} %`);
   const unit = k === 1000 ? "Beløp i 1 000 kr" : "Beløp i kr";
-  const lyLbl = `${year - 1}${lastYearMonths && lastYearMonths < 12 ? ` (${lastYearMonths} mnd)` : ""}`;
-  const chgLbl = changeMonths.length && changeMonths.length < 12 ? `${MONTHS_SHORT[changeMonths[0]]}–${MONTHS_SHORT[changeMonths[changeMonths.length - 1]]}` : `${year} mot ${year - 1}`;
+  const lyLbl = `${cmpYear}${lastYearMonths && lastYearMonths < 12 ? ` (${lastYearMonths} mnd)` : ""}`;
+  const chgLbl = changeMonths.length && changeMonths.length < 12 ? `${MONTHS_SHORT[changeMonths[0]]}–${MONTHS_SHORT[changeMonths[changeMonths.length - 1]]}` : vsActual ? "" : `${year} mot ${cmpYear}`;
   const fc = (r: BudgetRow) => { if (r.change == null) return ""; const v = r.change; const good = r.cost ? v < 0 : v > 0; return `<span class="${Math.abs(v) < 0.05 ? "" : good ? "up" : "down"}">${v > 0 ? "+" : v < 0 ? "−" : ""}${nf1.format(Math.abs(v))} ${r.kind === "pct" ? "pp" : "%"}</span>`; };
-  const head = `<tr><th class="l">${unit}</th>${MONTHS_SHORT.map((m) => `<th>${m}</th>`).join("")}<th class="ytd">Sum ${year}</th><th>${esc(lyLbl)}<br>faktisk</th><th>Endring<br>${esc(chgLbl)}</th></tr>`;
+  const head = `<tr><th class="l">${unit}</th>${MONTHS_SHORT.map((m) => `<th>${m}</th>`).join("")}<th class="ytd">Sum ${year}</th><th>${esc(lyLbl)}<br>faktisk</th><th>${vsActual ? "Avvik faktisk<br>mot budsjett" : "Endring"}${chgLbl ? `<br>${esc(chgLbl)}` : ""}</th></tr>`;
   const row = (r: BudgetRow) => {
     if (r.kind === "section") return `<tr class="sec"><td colspan="16">${esc(r.label)}</td></tr>`;
     const f = r.kind === "pct" ? fp : fa;
@@ -74,7 +74,7 @@ tr.pct td{font-size:.85em;color:#666;font-style:italic;border-bottom-style:dotte
 <div class="band"><div><h1>Budsjett ${year}</h1></div>${logo ? `<img src="${esc(logo)}" alt="">` : ""}<div class="sub">${esc(company)} · ${unit} · Prosent av salgsinntektene · Negative tall i parentes · ${b.source === "ai" ? "Forslag fra Claude, justert av administrator" : "Lagt inn av administrator"} · Sist endret ${esc(String(b.updatedAt).slice(0, 10))}</div></div>
 <table><thead>${head}</thead><tbody>${rows.map(row).join("")}</tbody></table>
 ${assumptions}
-<div class="foot">Laget i Restoq ${new Date().toLocaleDateString("nb-NO")} av ${esc(u.name || u.email)}. ${esc(lyLbl)} faktisk er hentet fra regnskapet som er lest inn i P/L. Endringen sammenligner budsjettet med de samme månedene som har faktiske tall i fjor (${esc(chgLbl)}); prosentlinjene viser endring i prosentpoeng (pp).</div>
+<div class="foot">Laget i Restoq ${new Date().toLocaleDateString("nb-NO")} av ${esc(u.name || u.email)}. ${esc(lyLbl)} faktisk er hentet fra regnskapet som er lest inn i P/L. ${vsActual ? `Avviket viser faktiske tall mot budsjettet for månedene som er bokført${chgLbl ? ` (${esc(chgLbl)})` : ""}` : `Endringen sammenligner budsjettet med de samme månedene som har faktiske tall i ${cmpYear}${chgLbl ? ` (${esc(chgLbl)})` : ""}`}; prosentlinjene viser endring i prosentpoeng (pp).</div>
 </div>
 ${opt.skriv ? `<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),400))</script>` : ""}
 </body></html>`;
