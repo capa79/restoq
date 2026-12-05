@@ -2619,3 +2619,49 @@ Omsetningen fra kassasystemet i dag så langt og i går, med gjester, kvittering
 Hent omsetningen fra kassasystemet nå	Fetch revenue from the POS system now	Umsatz jetzt aus dem Kassensystem abrufen	Pobierz teraz obrót z systemu kasowego	Obtener ahora la facturación del sistema de caja
 Planlagte timer og effektivitet (omsetning per planlagte time) fra Planday denne uka. Perioden står øverst i kortet og i hver boks. «Åpne Personal» viser hele vaktplanen.	Planned hours and efficiency (revenue per planned hour) from Planday this week. The period is shown at the top of the card and in each box. "Open Staff" shows the full rota.	Geplante Stunden und Effizienz (Umsatz pro geplanter Stunde) aus Planday diese Woche. Der Zeitraum steht oben in der Karte und in jedem Feld. „Personal öffnen“ zeigt den ganzen Dienstplan.	Zaplanowane godziny i efektywność (obrót na zaplanowaną godzinę) z Planday w tym tygodniu. Okres jest widoczny u góry karty i w każdym polu. „Otwórz Personel” pokazuje cały grafik.	Horas planificadas y eficiencia (facturación por hora planificada) de Planday esta semana. El periodo aparece arriba en la tarjeta y en cada recuadro. «Abrir Personal» muestra todo el cuadrante.
 Du har ikke tilgang til Personal.	You do not have access to Staff.	Sie haben keinen Zugriff auf Personal.	Nie masz dostępu do modułu Personel.	No tiene acceso a Personal.
+(fakturaer mangler for starten av perioden)	(invoices missing for the start of the period)	(Rechnungen fehlen für den Beginn des Zeitraums)	(brak faktur z początku okresu)	(faltan facturas del inicio del periodo)
+(omsetning mangler for noen dager)	(revenue missing for some days)	(Umsatz fehlt für einige Tage)	(brak obrotu za niektóre dni)	(falta la facturación de algunos días)
+(samme dager)	(same days)	(gleiche Tage)	(te same dni)	(mismos días)
+Avskrivning %	Write-offs %	Abschreibung %	Odpisy %	Mermas %
+Avskrivning regnes av kassert vare; personalmat og representasjon er uttak og holdes utenfor. Alle beløp eks. mva.	Write-offs are based on discarded goods; staff meals and entertainment are withdrawals and excluded. All amounts excl. VAT.	Abschreibungen beziehen sich auf entsorgte Ware; Personalessen und Bewirtung sind Entnahmen und nicht enthalten. Alle Beträge ohne MwSt.	Odpisy liczone są od wyrzuconych towarów; posiłki pracownicze i reprezentacja to pobrania i są pominięte. Wszystkie kwoty bez VAT.	Las mermas se calculan sobre la mercancía desechada; las comidas del personal y la representación son autoconsumo y se excluyen. Todos los importes sin IVA.
+Forrige periode	Previous period	Vorperiode	Poprzedni okres	Periodo anterior
+Ingen fjorårstall	No figures for last year	Keine Vorjahreszahlen	Brak danych z ubiegłego roku	Sin cifras del año anterior
+Ingen tall for forrige periode	No figures for the previous period	Keine Zahlen für die Vorperiode	Brak danych za poprzedni okres	Sin cifras del periodo anterior
+Ingen tall å sammenligne med	No figures to compare with	Keine Vergleichszahlen	Brak danych do porównania	Sin cifras para comparar
+Ingen varetelling ennå	No stock count yet	Noch keine Inventur	Brak inwentaryzacji	Aún no hay recuento de existencias
+Innenfor målet	Within target	Im Ziel	W granicach celu	Dentro del objetivo
+Kassen	Till	Kasse	Kasa	Caja
+Koble til kassen, Planday eller les inn resultatregnskap for å regne ut andelen av omsetningen.	Connect the till, Planday or import an income statement to calculate the share of revenue.	Verbinden Sie die Kasse oder Planday oder lesen Sie eine Gewinn- und Verlustrechnung ein, um den Anteil am Umsatz zu berechnen.	Połącz kasę, Planday lub wczytaj rachunek zysków i strat, aby obliczyć udział w obrocie.	Conecta la caja, Planday o importa una cuenta de resultados para calcular la proporción de la facturación.
+Krever varekjøp i perioden.	Requires purchases in the period.	Erfordert Wareneinkäufe im Zeitraum.	Wymaga zakupów w okresie.	Requiere compras en el periodo.
+Kvartal	Quarter	Quartal	Kwartał	Trimestre
+Neste periode	Next period	Nächste Periode	Następny okres	Periodo siguiente
+Omløp vises når det finnes varekjøp de siste 4 ukene.	Stock turnover is shown when there are purchases in the last 4 weeks.	Die Reichweite wird angezeigt, wenn es in den letzten 4 Wochen Wareneinkäufe gibt.	Rotacja jest pokazywana, gdy są zakupy z ostatnich 4 tygodni.	La rotación se muestra cuando hay compras en las últimas 4 semanas.
+Omsetning fra	Revenue from	Umsatz aus	Obrót z	Facturación de
+Over målet	Above target	Über dem Ziel	Powyżej celu	Por encima del objetivo
+Planday	Planday	Planday	Planday	Planday
+Registrer leverandørfakturaer for å se varekostnaden.	Register supplier invoices to see the cost of goods.	Erfassen Sie Lieferantenrechnungen, um den Wareneinsatz zu sehen.	Zarejestruj faktury dostawców, aby zobaczyć koszt towarów.	Registra facturas de proveedores para ver el coste de mercancía.
+Samme tid i fjor:	Same time last year:	Gleiche Zeit im Vorjahr:	Ten sam czas rok temu:	Misma fecha del año pasado:
+Status for datagrunnlaget	Data source status	Status der Datengrundlage	Status źródeł danych	Estado de las fuentes de datos
+Vare og lager	Goods and stock	Waren und Lager	Towary i magazyn	Mercancía y existencias
+Varekjøp	Purchases	Wareneinkauf	Zakupy towarów	Compras
+Varekjøp fra	Purchases from	Wareneinkauf aus	Zakupy z	Compras de
+Varekost %	Cost of goods %	Wareneinsatz %	Koszt towarów %	Coste de mercancía %
+Varekostnaden er korrigert for endring i varelageret (tellinger ved start og slutt av perioden).	The cost of goods is adjusted for changes in stock (counts at the start and end of the period).	Der Wareneinsatz ist um die Bestandsveränderung korrigiert (Inventuren zu Beginn und Ende des Zeitraums).	Koszt towarów jest skorygowany o zmianę stanu magazynu (inwentaryzacje na początku i końcu okresu).	El coste de mercancía está ajustado por la variación de existencias (recuentos al inicio y al final del periodo).
+Varekostnaden er varekjøp i perioden, ikke korrigert for lagerendring (krever varetelling ved start og slutt av perioden).	The cost of goods is purchases in the period, not adjusted for changes in stock (requires stock counts at the start and end of the period).	Der Wareneinsatz entspricht dem Wareneinkauf im Zeitraum, nicht um Bestandsveränderungen korrigiert (erfordert Inventuren zu Beginn und Ende des Zeitraums).	Koszt towarów to zakupy w okresie, bez korekty o zmianę stanu (wymaga inwentaryzacji na początku i końcu okresu).	El coste de mercancía son las compras del periodo, sin ajustar por la variación de existencias (requiere recuentos al inicio y al final del periodo).
+dag siden	day ago	Tag her	dzień temu	día
+dager siden	days ago	Tagen	dni temu	días
+i dag	today	heute	dzisiaj	hoy
+i varekjøp	in purchases	Wareneinkauf	zakupów	en compras
+kassen	the till	der Kasse	kasy	la caja
+kassert av	discarded of	entsorgt von	wyrzucone z	desechado de
+leverandørfakturaer	supplier invoices	Lieferantenrechnungen	faktur dostawców	facturas de proveedores
+mottatte bestillinger	received orders	erhaltenen Bestellungen	odebranych zamówień	pedidos recibidos
+regnskapet	the accounts	der Buchhaltung	księgowości	la contabilidad
+tell på nytt	count again	neu zählen	policz ponownie	vuelve a contar
+ukers omløp	weeks of stock	Wochen Lagerreichweite	tyg. rotacji	semanas de rotación
+varekjøp fra	purchases from	Wareneinkauf aus	zakupy z	compras de
+varekjøp siste 4 uker	purchases last 4 weeks	Wareneinkauf letzte 4 Wochen	zakupy z ostatnich 4 tygodni	compras de las últimas 4 semanas
+vs.	vs.	vs.	vs.	vs.
+vs. fjoråret	vs. last year	vs. Vorjahr	vs. ubiegły rok	vs. año anterior
+vs. forrige periode	vs. previous period	vs. Vorperiode	vs. poprzedni okres	vs. periodo anterior
+År	Year	Jahr	Rok	Año
