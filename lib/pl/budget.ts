@@ -116,7 +116,11 @@ export async function proposeBudget(orgId: number, year: number, input: Budget["
 export type BudgetRow = { kind: "section" | "sub" | "tot" | "res" | "fin" | "pct"; label: string; key?: BudgetKey; values: (number | null)[]; total: number | null; lastYear: number | null; change?: number | null; cost?: boolean };
 export const MONTHS_SHORT = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"];
 
-export function budgetRows(L: Record<BudgetKey, number[]>, actuals: Record<string, Partial<Record<BudgetKey, number>>>, year: number): { rows: BudgetRow[]; lastYearMonths: number; changeMonths: number[] } {
+/** Faktiske tall budsjettet sammenlignes med: inneværende år mot årets faktiske tall, senere år mot siste faktiske år (i år) */
+export function compareYear(year: number) { return Math.min(year, +new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date()).slice(0, 4)); }
+
+export function budgetRows(L: Record<BudgetKey, number[]>, actuals: Record<string, Partial<Record<BudgetKey, number>>>, year: number, cmpYear = compareYear(year)): { rows: BudgetRow[]; lastYearMonths: number; changeMonths: number[]; cmpYear: number; vsActual: boolean } {
+  const vs = cmpYear === year;
   const sum = (a: number[]) => a.reduce((t, x) => t + (x || 0), 0);
   const zip = (f: (i: number) => number) => Array.from({ length: 12 }, (_, i) => f(i));
   const brutto = zip((i) => L.salg[i] - L.varekost[i]);
@@ -125,12 +129,13 @@ export function budgetRows(L: Record<BudgetKey, number[]>, actuals: Record<strin
   const ebit = zip((i) => ebitda[i] - L.avskrivning[i]);
   const res = zip((i) => ebit[i] + L.netto_finans[i]);
   // Fjorårets faktiske tall (måneder som finnes)
-  const lyAll = Array.from({ length: 12 }, (_, i) => actuals[`${year - 1}-${String(i + 1).padStart(2, "0")}`]);
+  const lyAll = Array.from({ length: 12 }, (_, i) => actuals[`${cmpYear}-${String(i + 1).padStart(2, "0")}`]);
   const lyMonths = lyAll.filter(Boolean) as Partial<Record<BudgetKey, number>>[];
   // Endring regnes på de samme månedene som har faktiske tall i fjor (f.eks. jan–nov), så sammenligningen blir rettferdig
   const idx = lyAll.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
   const same = (vals: number[]) => idx.reduce((t, i) => t + (vals[i] || 0), 0);
-  const chg = (vals: number[], lyv: number | null) => (lyv == null || !lyv || !idx.length ? null : Math.round(((same(vals) - lyv) / Math.abs(lyv)) * 1000) / 10);
+  // Samme år: avvik faktisk mot budsjett; senere år: budsjett mot siste faktiske år
+  const chg = (vals: number[], lyv: number | null) => { if (lyv == null || !idx.length) return null; const b = same(vals); if (vs) return b ? Math.round(((lyv - b) / Math.abs(b)) * 1000) / 10 : null; return lyv ? Math.round(((b - lyv) / Math.abs(lyv)) * 1000) / 10 : null; };
   const ly = (f: (a: Partial<Record<BudgetKey, number>>) => number) => (lyMonths.length ? lyMonths.reduce((t, a) => t + f(a), 0) : null);
   const g = (a: Partial<Record<BudgetKey, number>>, k: BudgetKey) => a[k] ?? 0;
   const lyBr = ly((a) => g(a, "salg") - g(a, "varekost"));
@@ -142,7 +147,7 @@ export function budgetRows(L: Record<BudgetKey, number[]>, actuals: Record<strin
   const pctOf = (v: number | null, s: number | null) => (v == null || !s ? null : Math.round((v / s) * 1000) / 10);
   const pctRow = (label: string, vals: number[], tot: number, lyv: number | null, cost = false): BudgetRow => {
     const a = pctOf(same(vals), same(L.salg)), b = pctOf(lyv, lySalg);
-    return { kind: "pct", label, values: vals.map((v, i) => pctOf(v, L.salg[i])), total: pctOf(tot, salgT), lastYear: b, change: a == null || b == null || !idx.length ? null : Math.round((a - b) * 10) / 10, cost };
+    return { kind: "pct", label, values: vals.map((v, i) => pctOf(v, L.salg[i])), total: pctOf(tot, salgT), lastYear: b, change: a == null || b == null || !idx.length ? null : Math.round((vs ? b - a : a - b) * 10) / 10, cost };
   };
   const COST = new Set<BudgetKey>(["varekost", "lonn", "lokaler", "other_opex", "avskrivning"]);
   const input = (key: BudgetKey, label: string): BudgetRow => { const lyv = ly((a) => g(a, key)); return { kind: "sub", label, key, values: L[key], total: sum(L[key]), lastYear: lyv, change: chg(L[key], lyv), cost: COST.has(key) }; };
@@ -163,5 +168,5 @@ export function budgetRows(L: Record<BudgetKey, number[]>, actuals: Record<strin
     sec("Finansposter"), input("netto_finans", "Netto finansposter (inntekter − kostnader)"),
     calc("fin", "Resultat før skatt", res, lyRes), pctRow("Resultatmargin før skatt", res, sum(res), lyRes),
   ];
-  return { rows, lastYearMonths: lyMonths.length, changeMonths: idx };
+  return { rows, lastYearMonths: lyMonths.length, changeMonths: idx, cmpYear, vsActual: vs };
 }
