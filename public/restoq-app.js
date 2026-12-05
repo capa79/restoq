@@ -416,7 +416,7 @@ const TABS = [
   // Dispo: lager og innkjøp (krever Restoq-tilgang)
   ['dispo','Dispo','<path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 5H21l-2 8H7.4l-.4 2H19v2H4.6l1.6-8L4 3H1V1h4.2z"/>'],
   // Staff: vaktplanen fra Planday (når Planday er koblet til) – administratorer og ansatte med Staff-tilgang
-  ['staff','Staff','<path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1a4.2 4.2 0 0 1 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/>'],
+  ['staff','Personal','<path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1a4.2 4.2 0 0 1 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/>'],
   // P/L-analyse: tilleggsmodul (koden lastes fra /app/pl-modul.js)
   ['pl','Økonomi','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
   // Easytable (bookingsystem): tilleggsmodul per kunde – bare for brukere med tilgang
@@ -538,7 +538,7 @@ function calHtml(){
     }
     h += `${wHasP || wHasA ? `<div class="calwsum small"><span>Uke ${weekNo(ws)}</span>: ${wHasP ? `<span>Plan</span> <span>${kk(wPlan)}</span>` : ''}${wHasA ? `${wHasP ? ' · ' : ''}<span>Faktisk</span> <b>${kk(wAct)}</b>` : ''}${wHasP && wHasA && wPlanAct ? ` · <span>${wAct >= wPlanAct ? '+' : ''}${Math.round((wAct / wPlanAct - 1) * 100)} %</span> <span>mot plan</span>${wPlanAct < wPlan ? ' <span>hittil</span>' : ''}` : ''}${staffOn && wMin ? ` · <span>${hrs(wMin)} t</span>${wHasA && wMinA ? ` · <span>${nf0.format(Math.round(wAct / (wMinA / 60)))} kr/t</span>` : wHasP ? ` · <span>${nf0.format(Math.round(wPlan / (wMin / 60)))} kr/t</span> <span class="muted">(plan)</span>` : ''}` : ''}</div>` : ''}</div>`;
   }
-  h += `</div><div class="small muted callegend"><span class="cchip ord">🛒 Bestill</span><span>siste dag å bestille til neste levering</span> · <span class="cchip del bestilt">📦</span><span>bestilt levering</span> · <span class="cchip del mulig">📦</span><span>mulig leveringsdag</span> · <span class="cchip del mottatt">✓</span><span>mottatt</span>${staffOn ? ' · <span>t = planlagte timer, kr/t = omsetning per planlagte time (Staff)</span>' : ''}${connected ? ` · <span>Planday hentet</span> <span translate="no">${new Date(S.planday.syncedAt).toLocaleString('nb-NO', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}</span>` : S.canManage ? ' · <a href="#oppsett">Koble til Planday</a> <span>for omsetningsplan og faktisk omsetning</span>' : ''}</div></div>`;
+  h += `</div><div class="small muted callegend"><span class="cchip ord">🛒 Bestill</span><span>siste dag å bestille til neste levering</span> · <span class="cchip del bestilt">📦</span><span>bestilt levering</span> · <span class="cchip del mulig">📦</span><span>mulig leveringsdag</span> · <span class="cchip del mottatt">✓</span><span>mottatt</span>${staffOn ? ' · <span>t = planlagte timer, kr/t = omsetning per planlagte time (Personal)</span>' : ''}${connected ? ` · <span>Planday hentet</span> <span translate="no">${new Date(S.planday.syncedAt).toLocaleString('nb-NO', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}</span>` : S.canManage ? ' · <a href="#oppsett">Koble til Planday</a> <span>for omsetningsplan og faktisk omsetning</span>' : ''}</div></div>`;
   return h;
 }
 function bindCal(){
@@ -771,6 +771,32 @@ function katriaCardHtml(){
  * Har brukeren ikke tilgang til en modul, vises ingenting fra den. */
 let PL_HOME = null;
 async function loadPlHome(){ PL_HOME = {loading: true}; try { const r = await api('GET', '/api/pl'); PL_HOME = {items: r.items || []}; } catch(e){ PL_HOME = {err: e.message || 'Kunne ikke hente.'}; } if (view === 'oversikt') render(); }
+/** Personal-kortet (vaktplan fra Planday denne uka): brukes på Oversikt og på Økonomi. Perioden står i kortets topplinje og i hver boks. */
+function staffCardHtml(){
+  const today = C.today;
+  const from = isoMon(today), to = addDays(from, 6), key = from + ':' + to, cd = STD[key];
+  if (!cd || (!cd.data && !cd.loading && !cd.err) || (cd.at && Date.now() - cd.at > 10 * 6e4 && !cd.loading)) loadStaff(from, to);
+  let body = '';
+  if (cd && cd.err) body = `<div class="note warn"><div>${esc(cd.err)}</div></div>`;
+  else if (!cd || !cd.data) body = '<div class="muted small">Henter vaktplanen fra Planday …</div>';
+  else {
+    const sh = cd.data.shifts.filter(x => x.employeeId), rev = cd.data.revenue || {};
+    const tMin = sh.filter(x => x.date === today).reduce((t, x) => t + x.minutes, 0);
+    const tPeople = new Set(sh.filter(x => x.date === today).map(x => x.employeeId)).size;
+    const wMin = sh.reduce((t, x) => t + x.minutes, 0);
+    let aRev = 0, aMin = 0, pRev = 0, pMin = 0;
+    for (let d = from; d <= to; d = addDays(d, 1)){ const m = sh.filter(x => x.date === d).reduce((t, x) => t + x.minutes, 0); const r = rev[d] || {}; if (r.actual != null){ aRev += r.actual; aMin += m; } if (r.plan != null){ pRev += r.plan; pMin += m; } }
+    const open = cd.data.shifts.filter(x => !x.employeeId && x.date >= today).length;
+    body = `<div class="grid g4 home-tiles">
+      <div class="tile"><span class="lbl">Timer i dag</span><span class="tile-per">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</span><span class="big">${hrs(tMin)}</span><span class="small muted">${tPeople} på vakt</span></div>
+      <div class="tile"><span class="lbl">Timer denne uka</span><span class="tile-per"><span>Uke ${isoWeek(pd(from))}</span> <span class="notranslate">${fmtD(from)}–${fmtD(to)}</span></span><span class="big">${hrs(wMin)}</span><span class="small muted">${sh.length} vakter</span></div>
+      <div class="tile"><span class="lbl">Effektivitet hittil</span><span class="tile-per"><span>Uke ${isoWeek(pd(from))}</span> <span class="notranslate">${fmtD(from)}–${fmtD(today)}</span></span><span class="big">${aMin ? nf0.format(Math.round(aRev / (aMin / 60))) : '–'}</span><span class="small muted">kr per planlagte time</span></div>
+      <div class="tile ${open ? 'amber' : ''}"><span class="lbl">Effektivitet plan</span><span class="tile-per"><span>Uke ${isoWeek(pd(from))}</span> <span class="notranslate">${fmtD(from)}–${fmtD(to)}</span></span><span class="big">${pMin ? nf0.format(Math.round(pRev / (pMin / 60))) : '–'}</span><span class="small muted">${open ? `${open} ledige vakter` : 'kr per planlagte time'}</span></div>
+    </div>`;
+  }
+  const per = `<span class="small muted card-per"><span>Uke ${isoWeek(pd(from))}</span> <span class="notranslate">· ${fmtD(from)}–${fmtD(to)}${pd(from).getFullYear()}</span></span>`;
+  return `<div class="card grid home-card" style="gap:12px"><div class="row between"><div class="row" style="gap:10px;align-items:baseline"><h3>Personal</h3>${per}</div><button class="btn sm" data-go="staff">Åpne Personal</button></div>${body}</div>`;
+}
 function vHome(){
   const today = C.today;
   const dispoOn = !NO_RESTOQ && !PL_ONLY;
@@ -801,30 +827,8 @@ function vHome(){
       </div>${notes.length ? `<div class="small muted">${notes.join(' · ')}</div>` : ''}</div>`);
   }
 
-  // Staff: vaktplanen fra Planday (denne uka)
-  if (staffOn){
-    const from = isoMon(today), to = addDays(from, 6), key = from + ':' + to, cd = STD[key];
-    if (!cd || (!cd.data && !cd.loading && !cd.err) || (cd.at && Date.now() - cd.at > 10 * 6e4 && !cd.loading)) loadStaff(from, to);
-    let body = '';
-    if (cd && cd.err) body = `<div class="note warn"><div>${esc(cd.err)}</div></div>`;
-    else if (!cd || !cd.data) body = '<div class="muted small">Henter vaktplanen fra Planday …</div>';
-    else {
-      const sh = cd.data.shifts.filter(x => x.employeeId), rev = cd.data.revenue || {};
-      const tMin = sh.filter(x => x.date === today).reduce((t, x) => t + x.minutes, 0);
-      const tPeople = new Set(sh.filter(x => x.date === today).map(x => x.employeeId)).size;
-      const wMin = sh.reduce((t, x) => t + x.minutes, 0);
-      let aRev = 0, aMin = 0, pRev = 0, pMin = 0;
-      for (let d = from; d <= to; d = addDays(d, 1)){ const m = sh.filter(x => x.date === d).reduce((t, x) => t + x.minutes, 0); const r = rev[d] || {}; if (r.actual != null){ aRev += r.actual; aMin += m; } if (r.plan != null){ pRev += r.plan; pMin += m; } }
-      const open = cd.data.shifts.filter(x => !x.employeeId && x.date >= today).length;
-      body = `<div class="grid g4 home-tiles">
-        <div class="tile"><span class="lbl">Timer i dag</span><span class="tile-per">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</span><span class="big">${hrs(tMin)}</span><span class="small muted">${tPeople} på vakt</span></div>
-        <div class="tile"><span class="lbl">Timer denne uka</span><span class="tile-per"><span>Uke ${isoWeek(pd(from))}</span> <span class="notranslate">${fmtD(from)}–${fmtD(to)}</span></span><span class="big">${hrs(wMin)}</span><span class="small muted">${sh.length} vakter</span></div>
-        <div class="tile"><span class="lbl">Effektivitet hittil</span><span class="tile-per"><span>Uke ${isoWeek(pd(from))}</span> <span class="notranslate">${fmtD(from)}–${fmtD(today)}</span></span><span class="big">${aMin ? nf0.format(Math.round(aRev / (aMin / 60))) : '–'}</span><span class="small muted">kr per planlagte time</span></div>
-        <div class="tile ${open ? 'amber' : ''}"><span class="lbl">Effektivitet plan</span><span class="tile-per"><span>Uke ${isoWeek(pd(from))}</span> <span class="notranslate">${fmtD(from)}–${fmtD(to)}</span></span><span class="big">${pMin ? nf0.format(Math.round(pRev / (pMin / 60))) : '–'}</span><span class="small muted">${open ? `${open} ledige vakter` : 'kr per planlagte time'}</span></div>
-      </div>`;
-    }
-    cards.push(`<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Staff</h3><button class="btn sm" data-go="staff">Åpne Staff</button></div>${body}</div>`);
-  }
+  // Personal: vaktplanen fra Planday (denne uka) – samme kort vises på Økonomi
+  if (staffOn) cards.push(staffCardHtml());
 
   // Booking: bookinger fra Easytable
   if (bookOn){
@@ -2524,7 +2528,7 @@ async function wzRun(){
 const permCols = () => [
   ['rse', 'Se', 'Restoq'], ['rreg', 'Registrere', 'Restoq'],
   ...(BOOT && BOOT.plModule ? [['pl', 'Se', 'Økonomi']] : []),
-  ...(BOOT && BOOT.staffModule ? [['st', 'Se', 'Staff']] : []),
+  ...(BOOT && BOOT.staffModule ? [['st', 'Se', 'Personal']] : []),
   ...(BOOT && BOOT.easytableModule ? [['bk', 'Se', 'Bookings']] : []),
   ['adm', '', 'Admin'],
 ];
@@ -2758,7 +2762,7 @@ async function loadStaff(from, to){
   STD[k] = {...(c || {}), loading: true, err: null};
   try { const r = await api('GET', `/api/planday/skift?fra=${from}&til=${to}`); STD[k] = {data: r, at: Date.now()}; }
   catch(e){ STD[k] = {...(c || {}), loading: false, err: e.message || 'Kunne ikke hente vaktplanen.'}; }
-  if (view === 'staff' || view === 'oversikt' || view === 'dispo') render();
+  if (view === 'staff' || view === 'oversikt' || view === 'dispo' || view === 'pl') render();
 }
 const hrs = m => { const h = m / 60; return (Math.round(h * 10) / 10).toLocaleString('nb-NO'); };
 const stColor = x => x.color || 'var(--blue)';
@@ -2840,7 +2844,7 @@ function vStaff(){
   // Bookede gjester samme periode (fra Easytable) til sammenligning, hvis tilgjengelig
   const etDays = ((S.integrations || {}).easytable || {}).days || [];
   const guests = etDays.filter(x => x.d >= from && x.d <= to).reduce((t, x) => t + x.guests, 0);
-  let h = `<div class="row between"><div><h2>Staff</h2><div class="muted">Planlagte vakter og arbeidstimer fra Planday${d && d.departments && d.departments.length ? ` <span class="notranslate">(${esc(d.departments.join(', '))})</span>` : ''}.</div></div><button class="btn" id="stSync">Hent nå</button></div>`;
+  let h = `<div class="row between"><div><h2>Personal</h2><div class="muted">Planlagte vakter og arbeidstimer fra Planday${d && d.departments && d.departments.length ? ` <span class="notranslate">(${esc(d.departments.join(', '))})</span>` : ''}.</div></div><button class="btn" id="stSync">Hent nå</button></div>`;
   // Perioden tallene gjelder (samme som valgt nedenfor), vist i hver boks
   const perTag = `<span class="tile-per">${label}</span>`;
   h += `<div class="grid g3"><div class="tile"><span class="lbl">Planlagte timer</span>${perTag}<span class="big">${d ? hrs(mins) : '–'}</span><span class="small muted">${d ? `${nf0.format(staffed.length)} vakter` : ''}</span></div>
