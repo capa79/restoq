@@ -186,6 +186,31 @@ export function buildReport(st: Statement, calc = computeStatement(st), stock?: 
 const MONTH = /^(januar|februar|mars|april|mai|juni|juli|august|september|oktober|november|desember|january|february|march|may|june|july|october|december)\s+(\d{4})$/i;
 const SHORT: Record<string, string> = { januar: "jan", january: "jan", februar: "feb", february: "feb", mars: "mar", march: "mar", april: "apr", mai: "mai", may: "mai", juni: "jun", june: "jun", juli: "jul", july: "jul", august: "aug", september: "sep", oktober: "okt", october: "okt", november: "nov", desember: "des", december: "des" };
 /** «Januar 2026» → «jan 2026», ellers uendret */
+/** Salg per måned (YYYY-MM) fra en oppstilling */
+export function monthlySales(rep: Report): Record<string, number> {
+  const row = rep.rows.find((r) => r.key === "salg" && r.kind === "subtotal");
+  const out: Record<string, number> = {};
+  if (row) rep.cols.forEach((c, i) => { const v = row.values[i]; if (c.kind === "actual" && /^\d{4}-\d{2}$/.test(c.key) && v != null) out[c.key] = v; });
+  return out;
+}
+/** Bytter salgsveksten til «mot samme måned i fjor» når fjorårets månedstall finnes (fra alle innleste regnskap) */
+export function applyYoY(rep: Report, sales: Record<string, number>): Report {
+  const i = rep.kpis.findIndex((r) => r.key === "salg" && r.kind === "pct");
+  const row = rep.kpis.find((r) => r.key === "salg" && r.kind === "subtotal");
+  if (i < 0 || !row) return rep;
+  const prev = (k: string) => `${+k.slice(0, 4) - 1}${k.slice(4)}`;
+  const pct = (a: number | null | undefined, b: number | null | undefined) => (a == null || b == null || !(b > 0) ? null : Math.round(((a - b) / b) * 1000) / 10);
+  const actualKeys = rep.cols.filter((c) => c.kind === "actual" && /^\d{4}-\d{2}$/.test(c.key)).map((c) => c.key);
+  if (!actualKeys.some((k) => sales[prev(k)] != null)) return rep;
+  const values = rep.cols.map((c, j) => {
+    if (c.kind === "actual") return /^\d{4}-\d{2}$/.test(c.key) ? pct(row.values[j], sales[prev(c.key)]) : null;
+    if (c.kind === "ytd") { const ly = actualKeys.map((k) => sales[prev(k)]); return ly.every((x) => x != null) ? pct(row.values[j], ly.reduce((a, b) => a! + b!, 0)) : null; }
+    return null;
+  });
+  const kpis = [...rep.kpis]; kpis[i] = { ...kpis[i], label: "Salgsvekst mot samme måned i fjor", values };
+  return { ...rep, kpis };
+}
+
 export function shortLabel(s: string) {
   const m = s.trim().match(MONTH);
   return m ? `${SHORT[m[1].toLowerCase()]} ${m[2]}` : s;

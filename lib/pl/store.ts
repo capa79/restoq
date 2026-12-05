@@ -9,7 +9,7 @@ import { db } from "../db";
 import type { CurrentUser } from "../session";
 import { computeStatement, type Calc, type Statement } from "./compute";
 import type { Explanation } from "./explain";
-import { buildReport } from "./report";
+import { buildReport, applyYoY, monthlySales } from "./report";
 import { applyEdits, type Edits } from "./edits";
 import { stockByPeriod, type Stock } from "./stock";
 
@@ -81,7 +81,19 @@ export async function putPl(orgId: number, id: string, doc: PlDoc, userId: numbe
 
 export async function listPl(orgId: number) {
   const { rows } = await (await db()).query("SELECT id, data FROM docs WHERE org_id = $1 AND col = $2 ORDER BY updated_at DESC", [orgId, PL_COL]);
-  return rows.map((r) => withReport(r.id as string, r.data as PlDoc));
+  const items = rows.map((r) => withReport(r.id as string, r.data as PlDoc));
+  // Salgsvekst mot samme måned i fjor, med fjorårets tall fra de andre innleste regnskapene
+  const sales: Record<string, number> = {};
+  for (const it of [...items].reverse()) Object.assign(sales, monthlySales(it.report));
+  return items.map((it) => ({ ...it, report: applyYoY(it.report, sales) }));
+}
+
+/** Salg per måned fra alle innleste regnskap (til eksport og utskrift) */
+export async function salesAllMonths(orgId: number) {
+  const { rows } = await (await db()).query("SELECT id, data FROM docs WHERE org_id = $1 AND col = $2 ORDER BY updated_at ASC", [orgId, PL_COL]);
+  const sales: Record<string, number> = {};
+  for (const r of rows) { const d = r.data as PlDoc; Object.assign(sales, monthlySales(buildReport(d.statement, computeStatement(d.statement), d.stock))); }
+  return sales;
 }
 
 /** Restoq-tall for samme perioder, så varekostnaden kan sammenlignes med registrerte leverandørfakturaer. */
@@ -102,6 +114,12 @@ export async function restoqContext(orgId: number, st: Statement) {
 export function withReport(id: string, doc: PlDoc) {
   const calc = computeStatement(doc.statement);
   return { id, ...doc, calc, report: buildReport(doc.statement, calc, doc.stock), view: applyEdits(doc.explanation, doc.edits) };
+}
+
+/** Som withReport, med salgsvekst mot samme måned i fjor fra alle innleste regnskap */
+export async function withReportYoY(orgId: number, id: string, doc: PlDoc) {
+  const r = withReport(id, doc);
+  return { ...r, report: applyYoY(r.report, await salesAllMonths(orgId)) };
 }
 
 /** Kontekst til Claude: Restoq-fakturaer og varelageret (start, slutt, korrigert varekostnad og lagerdager per periode) */

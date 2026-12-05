@@ -1,7 +1,7 @@
 import { ID_RE, json } from "@/lib/api-auth";
 import { audit } from "@/lib/db";
 import { cleanValue, parsePath } from "@/lib/pl/edits";
-import { getPl, plUser, putPl, withReport } from "@/lib/pl/store";
+import { getPl, plUser, putPl, withReportYoY } from "@/lib/pl/store";
 
 // Kundens administrator retter, sletter eller legger til en kommentar i forklaringen.
 // { path, value } lagrer en rettelse (value null = slett), { path, reset: true } tilbakestiller til teksten fra Claude.
@@ -29,5 +29,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   doc.edits = edits;
   await putPl(u.org_id!, id, doc, u.id);
   await audit(u.email, `${what} i resultatregnskap`, `${doc.name} · ${path}`, u.org_id);
-  return json(withReport(id, doc));
+  return json(await withReportYoY(u.org_id!, id, doc));
 }
