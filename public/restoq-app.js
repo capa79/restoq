@@ -200,10 +200,6 @@ function integrationList(){
 }
 const dotHtml = st => `<span class="idot ${st}" aria-hidden="true"></span>`;
 const STATE_TXT = {ok: 'Koblet til', warn: 'Koblet til – ikke oppdatert', err: 'Feil', off: 'Ikke koblet til', na: 'Ikke tilgjengelig'};
-function integrationsStrip(){
-  const L = integrationList();
-  return `<div class="card integ"><div class="row between"><h3>Koblinger</h3>${S.canManage ? '<a class="small" href="#oppsett">Innstillinger</a>' : ''}</div><div class="integrow">${L.map(x => `<${S.canManage ? 'a href="#oppsett"' : 'div'} class="ichip ${x.state}" title="${esc(STATE_TXT[x.state])}"><span>${dotHtml(x.state)}</span><span class="ichip-t"><b>${esc(x.name)}</b><span class="small muted">${esc(x.note)}</span></span></${S.canManage ? 'a' : 'div'}>`).join('')}</div></div>`;
-}
 /** Statuslamper i topplinjen, ved siden av «Koblet til server»: Planday, regnskap (Tripletex) og kassen (Katria).
  *  Vises for administrator, leder og dem med P/L-tilgang. Trykk åpner innstillingene (for dem som kan endre dem). */
 function headerLamps(){
@@ -605,7 +601,6 @@ function vDispo(){
     <button class="tile ${wr.length?'amber':'green'}" data-filter="svinn"><span class="lbl">Svinnrisiko</span><span class="big">${wr.length}</span><span class="small muted">går ut før det brukes opp</span></button>
     <button class="tile blue" data-go="varer"><span class="lbl">Lagerverdi nå</span><span class="big">${C.cur ? kr(value) : '–'}</span><span class="small muted">${C.cur ? 'beregnet, eks. mva' : 'krever telling'}</span></button>
   </div>`;
-  h += integrationsStrip();
   h += calHtml();
   // går tom først
   const crit = act.filter(r => r.status==='bestill' || r.status==='snart').sort((a,b) => (a.cover??999)-(b.cover??999)).slice(0,12);
