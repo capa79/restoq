@@ -769,6 +769,172 @@ function katriaCardHtml(){
     ${show.length ? `<div class="grid g2 home-tiles">${show.reverse().map(tile).join('')}</div>` : ''}
     <div class="small muted">Netto salg (eks. mva og rabatter) fra kassasystemet. Hentes automatisk hver time.</div></div>`;
 }
+/* ================= VARE OG LAGER (nøkkeltall) =================
+ * Varekost %, lagerverdi (med omløp og siste telling) og avskrivning % for valgt måned/kvartal/år.
+ * Hovedsammenligningen er mot samme periode i fjor (bransjen er sesongbasert); forrige periode vises som en mindre linje.
+ * Mangler fjorårstall (f.eks. nyåpnet sted), brukes forrige periode som hovedsammenligning.
+ * Vises på Oversikt og på Økonomi for administrator og dem med P/L-tilgang (bygger på omsetningstall). */
+const VL_TARGET_VAREKOST = 30; // mål for varekost i % av omsetning (vanlig tommelfingerregel for norske serveringssteder)
+const VL_PER = [['m', 'Måned'], ['q', 'Kvartal'], ['y', 'År']];
+(function(){ try { const s = JSON.parse(localStorage.getItem('restoq-vl') || '{}'); UI.vlPer = s.per || 'm'; UI.vlCmp = s.cmp || 'yoy'; } catch(e){ UI.vlPer = 'm'; UI.vlCmp = 'yoy'; } UI.vlOff = 0; })();
+const vlSave = () => { try { localStorage.setItem('restoq-vl', JSON.stringify({per: UI.vlPer, cmp: UI.vlCmp})); } catch(e){} };
+const vlIso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+const vlLastDay = (y, m) => new Date(y, m, 0).getDate();
+/** Periode nr. off (0 = nåværende) av typen per: {from, to (hele perioden), y, m (første måned), n (antall måneder)} */
+function vlPeriod(per, off, today){
+  const y0 = +today.slice(0, 4), m0 = +today.slice(5, 7);
+  const n = per === 'y' ? 12 : per === 'q' ? 3 : 1;
+  let idx = per === 'y' ? y0 * 12 : y0 * 12 + (per === 'q' ? Math.floor((m0 - 1) / 3) * 3 : m0 - 1);
+  idx += off * n;
+  const y = Math.floor(idx / 12), m = idx % 12 + 1;
+  const ey = Math.floor((idx + n - 1) / 12), em = (idx + n - 1) % 12 + 1;
+  return {from: vlIso(y, m, 1), to: vlIso(ey, em, vlLastDay(ey, em)), y, m, n, per};
+}
+function vlLabel(P){
+  const loc = CLOCK_LOC[UI_LANG()] || 'nb-NO';
+  if (P.per === 'y') return String(P.y);
+  if (P.per === 'q'){ const q = Math.floor((P.m - 1) / 3) + 1; return UI_LANG() === 'nb' ? `${q}. kv. ${P.y}` : `Q${q} ${P.y}`; }
+  return cap(new Intl.DateTimeFormat(loc, {month: 'long', year: 'numeric'}).format(new Date(P.y, P.m - 1, 1)));
+}
+/** Flytter en dato et antall måneder (dag kappes til siste dag i måneden) */
+function vlShiftMonths(s, k){ const y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10); const idx = y * 12 + m - 1 + k; const ny = Math.floor(idx / 12), nm = idx % 12 + 1; return vlIso(ny, nm, Math.min(d, vlLastDay(ny, nm))); }
+/** Omsetning (eks. mva) i perioden: per dag fra kassen (Katria) eller Planday, ellers hele måneder fra innleste resultatregnskap */
+function vlRevenue(from, to){
+  const kd = (KATRIA && KATRIA.days) || {}, pdd = (S.planday && S.planday.days) || {};
+  let sum = 0, have = 0, days = 0; const srcs = new Set();
+  for (let d = from; d <= to; d = addDays(d, 1)){
+    days++;
+    const k = kd[d], p = pdd[d];
+    if (k && k.net != null){ sum += k.net; have++; srcs.add('kassen'); }
+    else if (p && p.actual != null){ sum += p.actual; have++; srcs.add('Planday'); }
+  }
+  const cov = days ? have / days : 0;
+  // Resultatregnskap: bare når perioden består av hele måneder og alle finnes
+  const M = PL_HOME && PL_HOME.items ? plMonths(PL_HOME.items) : {};
+  if (cov < 0.9 && from.slice(8) === '01' && to === vlIso(+to.slice(0, 4), +to.slice(5, 7), vlLastDay(+to.slice(0, 4), +to.slice(5, 7)))){
+    let s = 0, ok = true; for (let d = from.slice(0, 7); d <= to.slice(0, 7); d = vlShiftMonths(d + '-01', 1).slice(0, 7)){ if (!M[d] || M[d].salg == null){ ok = false; break; } s += M[d].salg; }
+    if (ok) return {v: s, src: 'regnskapet', partial: false};
+  }
+  if (!have) return null;
+  return {v: sum, src: [...srcs].join(' og '), partial: cov < 0.9};
+}
+/** Varekjøp (eks. mva) i perioden: godkjente leverandørfakturaer; uten fakturaer i Restoq brukes mottatte bestillinger */
+function vlPurchases(from, to){
+  if (S.invoices.length){
+    const first = S.invoices.map(i => i.invoiceDate).filter(Boolean).sort()[0];
+    if (!first || to < first) return null;
+    const v = S.invoices.filter(i => i.status !== 'avvist' && i.invoiceDate && i.invoiceDate >= from && i.invoiceDate <= to).reduce((t, i) => t + (i.amountExVat ?? i.amount ?? 0), 0);
+    return {v, src: 'leverandørfakturaer', partial: daysBetween(from, first) > 7};
+  }
+  const rcv = S.orders.filter(o => o.status === 'mottatt' && o.deliveryDate);
+  const first = rcv.map(o => o.deliveryDate).sort()[0];
+  if (!first || to < first) return null;
+  const v = rcv.filter(o => o.deliveryDate >= from && o.deliveryDate <= to).reduce((s, o) => s + o.lines.reduce((a, l) => a + (l.recv != null ? l.recv : l.qty) * (l.price ?? vlPrice(l.id) ?? 0), 0), 0);
+  return {v, src: 'mottatte bestillinger', partial: daysBetween(from, first) > 7};
+}
+/** Innpris for en vare (fra varelista) */
+function vlPrice(id){ const r = C && C.items ? C.items.find(x => x.id === id) : null; return r ? r.price || 0 : 0; }
+/** Verdien av en fullført varetelling */
+function vlCountValue(c){
+  if (c.signed && c.signed.actualValue != null) return c.signed.actualValue;
+  return Object.entries(c.lines || {}).reduce((s, [id, l]) => s + (l && l.q != null && l.q !== '' ? Number(l.q) * (l.p ?? vlPrice(id) ?? 0) : 0), 0);
+}
+/** Lagerverdi på en dato: telling innenfor ±7 dager, eller beregnet verdi nå når datoen er i dag */
+function vlStockAt(d){
+  if (d >= C.today && C.cur) return {v: C.items.reduce((s, r) => s + r.value, 0), date: C.today, calc: true};
+  const done = S.counts.filter(c => c.status === 'fullført' && c.date && Math.abs(daysBetween(c.date, d)) <= 7).sort((a, b) => Math.abs(daysBetween(a.date, d)) - Math.abs(daysBetween(b.date, d)));
+  return done[0] ? {v: vlCountValue(done[0]), date: done[0].date} : null;
+}
+/** Kassert (ikke uttak) i perioden */
+function vlWaste(from, to){ return S.waste.filter(w => w.date >= from && w.date <= to && reasonInfo(w.reason).t !== 'uttak').reduce((s, w) => s + (w.value || 0), 0); }
+/** Alle tallene for ett tidsrom */
+function vlFigures(from, to, cmp){
+  const rev = vlRevenue(from, to), buy = vlPurchases(from, to);
+  // Sammenligningsperioder med ufullstendige tall (før dataene startet) brukes ikke – de ville gitt misvisende endringer
+  if (cmp && ((buy && buy.partial) || (rev && rev.partial))) return {rev: null, buy: null, vk: null, sv: null};
+  const s0 = vlStockAt(addDays(from, -1)), s1 = vlStockAt(to);
+  const adj = buy && s0 && s1 ? s0.v - s1.v : null;
+  const cogs = buy ? buy.v + (adj || 0) : null;
+  // Avskrivninger registreres først etter at stedet begynte å telle i Restoq: tidligere perioder sammenlignes ikke
+  const fc = firstCountDate(); const wasteOk = !cmp || (fc && from >= addDays(fc, -7));
+  return {rev, buy, adjusted: adj != null, cogs, vk: rev && rev.v > 0 && cogs != null ? cogs / rev.v * 100 : null,
+    waste: vlWaste(from, to), sv: wasteOk && buy && buy.v > 0 ? vlWaste(from, to) / buy.v * 100 : null};
+}
+function vlCard(opts){
+  if (!KATRIA && MODE_API) loadKatria();
+  if (!PL_HOME && MODE_API && BOOT && BOOT.pl) loadPlHome();
+  const today = C.today;
+  const P = vlPeriod(UI.vlPer, UI.vlOff, today);
+  if (P.from > today){ UI.vlOff = 0; return vlCard(opts); }
+  const to = P.to < today ? P.to : today; const partial = to < P.to;
+  const len = daysBetween(P.from, to);
+  // Sammenligning: samme datoer i fjor, og forrige periode med like mange dager (så «hittil» sammenlignes med «hittil»)
+  const yFrom = vlShiftMonths(P.from, -12), yTo = vlShiftMonths(to, -12);
+  const pFrom = vlShiftMonths(P.from, -P.n), pTo = (() => { const e = addDays(pFrom, len); const pEnd = addDays(P.from, -1); return e < pEnd ? e : pEnd; })();
+  const A = vlFigures(P.from, to), Y = vlFigures(yFrom, yTo, true), Pp = vlFigures(pFrom, pTo, true);
+  const yLbl = vlLabel({...P, y: P.y - 1}), pLbl = vlLabel(vlPeriod(UI.vlPer, UI.vlOff - 1, today));
+  const same = partial ? ' <span>(samme dager)</span>' : '';
+  const pp = (a, b) => a == null || b == null ? null : a - b;
+  // Hovedendring (stor, fargekodet) og sekundær (liten). Mangler hovedsammenligningen, flyttes den andre opp.
+  const chg = (a, y, p, unit, lowerIsGood) => {
+    const fmt = (d, lbl) => { if (d == null) return null; const good = lowerIsGood ? d <= 0 : d >= 0; const s = unit === 'pp' ? `${d > 0 ? '+' : ''}${nf1.format(d)} pp` : `${d > 0 ? '+' : ''}${nf1.format(d)} %`; return {s, good, lbl}; };
+    const dY = unit === 'pp' ? pp(a, y) : a != null && y ? (a / y - 1) * 100 : null;
+    const dP = unit === 'pp' ? pp(a, p) : a != null && p ? (a / p - 1) * 100 : null;
+    const yo = fmt(dY, yLbl), mo = fmt(dP, pLbl);
+    let main = UI.vlCmp === 'yoy' ? yo : mo, sec = UI.vlCmp === 'yoy' ? mo : yo, note = '';
+    if (!main && sec){ note = UI.vlCmp === 'yoy' ? '<span>Ingen fjorårstall</span> – ' : '<span>Ingen tall for forrige periode</span> – '; main = sec; sec = null; }
+    if (!main) return `<span class="small muted">${a == null ? '' : 'Ingen tall å sammenligne med'}</span>`;
+    return `<span class="vl-chg ${main.good ? 'pos' : 'neg'}">${note ? `<span class="muted vl-fb">${note}</span>` : ''}${main.s} <span>vs.</span> <span class="notranslate">${esc(main.lbl)}</span>${same}</span>${sec ? `<span class="small muted">${sec.s} <span>vs.</span> <span class="notranslate">${esc(sec.lbl)}</span>${same}</span>` : ''}`;
+  };
+  // Varekost %
+  let vkTile;
+  if (A.vk != null){
+    const over = A.vk > VL_TARGET_VAREKOST;
+    vkTile = `<div class="tile vl-tile ${over ? 'red vl-alert' : 'green'}"><span class="lbl">Varekost %</span><span class="big">${nf1.format(A.vk)} %</span>
+      <span class="small ${over ? 'neg' : 'pos'}">${over ? '<span>Over målet</span>' : '<span>Innenfor målet</span>'} (≤ ${VL_TARGET_VAREKOST} %)</span>${chg(A.vk, Y.vk, Pp.vk, 'pp', true)}
+      <span class="small muted">${kr(A.cogs)} <span>av</span> ${kr(A.rev.v)}${A.rev.partial ? ' <span>(omsetning mangler for noen dager)</span>' : ''}${A.buy.partial ? ' <span>(fakturaer mangler for starten av perioden)</span>' : ''}</span></div>`;
+  } else {
+    vkTile = `<div class="tile vl-tile"><span class="lbl">Varekost %</span><span class="big">–</span><span class="small muted">${!A.buy ? '<span>Registrer leverandørfakturaer for å se varekostnaden.</span>' : `<span>Varekjøp</span> ${kr(A.buy.v)}. <span>Koble til kassen, Planday eller les inn resultatregnskap for å regne ut andelen av omsetningen.</span>`}</span></div>`;
+  }
+  // Lagerverdi nå, omløp og siste telling
+  const stock = C.cur ? C.items.reduce((s, r) => s + r.value, 0) : null;
+  const last4 = vlPurchases(addDays(today, -27), today); const perWeek = last4 && last4.v > 0 ? last4.v / 4 : null;
+  const turn = stock != null && perWeek ? stock / perWeek : null;
+  const age = C.cur ? daysBetween(C.cur.date, today) : null;
+  const ageCls = age == null ? 'neg' : age > 35 ? 'neg' : age > 21 ? 'warn' : 'muted';
+  const yStock = vlStockAt(vlShiftMonths(today, -12));
+  const lvTile = `<button class="tile vl-tile ${age == null || age > 35 ? 'amber' : 'blue'}" data-go="telling"><span class="lbl">Lagerverdi nå</span><span class="big">${stock != null ? kr(stock) : '–'}</span>
+    ${turn != null ? `<span class="small"><b>${nf1.format(turn)}</b> <span>ukers omløp</span> <span class="muted">(<span>varekjøp siste 4 uker</span>)</span></span>` : '<span class="small muted">Omløp vises når det finnes varekjøp de siste 4 ukene.</span>'}
+    <span class="small vl-age ${ageCls}">${age == null ? '<span>Ingen varetelling ennå</span>' : `<span>Talt</span> ${age === 0 ? '<span>i dag</span>' : `${age} <span>${age === 1 ? 'dag' : 'dager'} siden</span>`}${age > 35 ? ' – <span>tell på nytt</span>' : ''}`}</span>
+    ${stock != null && yStock ? `<span class="small muted"><span>Samme tid i fjor:</span> ${kr(yStock.v)}</span>` : ''}</button>`;
+  // Avskrivning % (kassert, ikke personalmat/representasjon) av varekjøp
+  const svTile = `<button class="tile vl-tile" data-go="svinn"><span class="lbl">Avskrivning %</span><span class="big">${A.sv != null ? nf1.format(A.sv) + ' %' : '–'}</span>
+    ${A.sv != null ? chg(A.sv, Y.sv, Pp.sv, 'pp', true) : ''}<span class="small muted">${A.sv != null ? `${kr(A.waste)} <span>kassert av</span> ${kr(A.buy.v)} <span>i varekjøp</span>` : '<span>Krever varekjøp i perioden.</span>'}</span></button>`;
+  // Statuslamper for datagrunnlaget
+  const L = integrationList().filter(x => x.key === 'accounting' || x.key === 'planday');
+  if (KATRIA && (KATRIA.lastOk || KATRIA.lastError)){ const failed = KATRIA.lastError && (!KATRIA.lastOk || KATRIA.lastRun > KATRIA.lastOk); const stale = KATRIA.lastOk && Date.now() - new Date(KATRIA.lastOk) > 6 * 36e5; L.push({key: 'katria', name: 'Kassen', state: failed ? 'err' : stale ? 'warn' : 'ok', note: failed ? KATRIA.lastError : 'Katria'}); }
+  const lamps = `<div class="vl-lamps" aria-label="Status for datagrunnlaget">${L.map(x => `<span class="vl-lamp" title="${esc(x.name)}: ${esc(x.note || STATE_TXT[x.state])}">${dotHtml(x.state)}<span>${esc(x.name)}</span></span>`).join('')}</div>`;
+  const src = [A.rev && `<span>Omsetning fra</span> ${esc(A.rev.src)}`, A.buy && `<span>${A.rev ? 'varekjøp fra' : 'Varekjøp fra'}</span> ${esc(A.buy.src)}`].filter(Boolean).join(', ');
+  const per = `${vlLabel(P)}${partial ? ` <span class="muted">(${fmtD(P.from)}–${fmtD(to)})</span>` : ''}`;
+  return `<div class="card grid home-card home-wide vl" style="gap:12px"${opts && opts.tour ? ' data-pltour="varelager"' : ''}>
+    <div class="row between vl-head"><h3>Vare og lager</h3>${lamps}</div>
+    <div class="row between vl-ctrl">
+      <div class="row vl-nav"><button class="btn sm" data-vl-off="-1" aria-label="Forrige periode">‹</button><b class="notranslate">${per}</b><button class="btn sm" data-vl-off="1" aria-label="Neste periode" ${UI.vlOff >= 0 ? 'disabled' : ''}>›</button></div>
+      <div class="row vl-tg"><div class="segsm">${[['yoy', 'vs. fjoråret'], ['mom', 'vs. forrige periode']].map(([k, l]) => `<button class="btn sm ${UI.vlCmp === k ? 'on' : ''}" data-vl-cmp="${k}">${l}</button>`).join('')}</div>
+      <div class="segsm">${VL_PER.map(([k, l]) => `<button class="btn sm ${UI.vlPer === k ? 'on' : ''}" data-vl-per="${k}">${l}</button>`).join('')}</div></div>
+    </div>
+    <div class="grid g3 home-tiles">${vkTile}${lvTile}${svTile}</div>
+    <div class="small muted">${src ? src + '. ' : ''}${A.cogs != null ? (A.adjusted ? '<span>Varekostnaden er korrigert for endring i varelageret (tellinger ved start og slutt av perioden).</span> ' : '<span>Varekostnaden er varekjøp i perioden, ikke korrigert for lagerendring (krever varetelling ved start og slutt av perioden).</span> ') : ''}<span>Avskrivning regnes av kassert vare; personalmat og representasjon er uttak og holdes utenfor. Alle beløp eks. mva.</span></div>
+  </div>`;
+}
+// Knappene i kortet (delegert, så de virker både på Oversikt og Økonomi)
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-vl-off],[data-vl-cmp],[data-vl-per]'); if (!b) return;
+  if (b.dataset.vlOff) UI.vlOff = Math.min(0, UI.vlOff + Number(b.dataset.vlOff));
+  if (b.dataset.vlCmp){ UI.vlCmp = b.dataset.vlCmp; vlSave(); }
+  if (b.dataset.vlPer){ UI.vlPer = b.dataset.vlPer; UI.vlOff = 0; vlSave(); }
+  render();
+});
 /* ================= OVERSIKT (hovedsiden) =================
  * Samler det viktigste fra modulene brukeren har tilgang til: Dispo (lager og innkjøp), Staff, Booking og P/L.
  * Har brukeren ikke tilgang til en modul, vises ingenting fra den. */
@@ -829,6 +995,9 @@ function vHome(){
         <button class="tile ${wr ? 'amber' : 'green'}" data-go="dispo"><span class="lbl">Svinnrisiko</span><span class="big">${wr}</span><span class="small muted">varer</span></button>
       </div>${notes.length ? `<div class="small muted">${notes.join(' · ')}</div>` : ''}</div>`);
   }
+
+  // Vare og lager: varekost %, lagerverdi og avskrivning – for administrator og dem med P/L-tilgang (bygger på omsetningstall)
+  if (dispoOn && MODE_API && (PERMS.admin || plOn)) cards.push(vlCard());
 
   // Personal: vaktplanen fra Planday (denne uka) – samme kort vises på Økonomi
   if (staffOn) cards.push(staffCardHtml());

@@ -441,3 +441,20 @@ tr.sel td{background:var(--blue-bg)}
 .kf-more[open]>summary{margin-bottom:10px}
 
 .rp-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:130px}.rp-bar{display:flex;flex-direction:column;align-items:center;gap:4px;height:100%}.rp-col{flex:1;width:100%;max-width:56px;display:flex;align-items:flex-end;background:var(--grey-bg);border-radius:8px;overflow:hidden}.rp-col>span{display:block;width:100%;background:var(--brand);border-radius:8px 8px 0 0}.rp-v{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}.rp-l{font-size:12px;color:var(--muted)}
+/* Vare og lager (nøkkeltall på Oversikt og Økonomi) */
+.vl-head{flex-wrap:wrap;gap:8px}
+.vl-lamps{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
+.vl-lamp{display:inline-flex;align-items:center;gap:6px}
+.vl-lamp .idot{width:8px;height:8px}
+.vl-ctrl{flex-wrap:wrap;gap:8px}
+.vl-nav{gap:10px;align-items:center}
+.vl-nav b{min-width:120px;text-align:center}
+.vl-tg{gap:8px;flex-wrap:wrap}
+.vl-tile{cursor:default}
+button.vl-tile{cursor:pointer}
+.vl-tile .vl-chg{font-size:14px;font-weight:600}
+.vl-tile .vl-fb{font-weight:400;font-size:12px}
+.vl-tile.vl-alert{border-color:color-mix(in srgb,var(--red) 55%,var(--line))}
+.vl-age.warn{color:var(--amber)}
+.vl-age.neg{color:var(--red)}
+@media (max-width:640px){.vl-tg{width:100%;flex-direction:column;align-items:stretch}.vl-tg .segsm{display:flex;width:100%}.vl-tg .segsm .btn{flex:1;white-space:nowrap;padding-left:6px;padding-right:6px}}
