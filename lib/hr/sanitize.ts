@@ -1,0 +1,84 @@
+// Kontroll av data fra skjemaene i Personal før lagring.
+import { newId } from "./store";
+import type { Employee, HrSettings, SickLeave } from "./types";
+import { DEFAULT_SETTINGS } from "./store";
+
+const str = (v: unknown, max = 200) => (typeof v === "string" ? v.replace(/\s+$/g, "").slice(0, max) : "");
+const line = (v: unknown, max = 200) => str(v, max).replace(/\s+/g, " ").trim();
+const date = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : "");
+const numb = (v: unknown, min: number, max: number) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) && String(v ?? "").trim() !== "" ? Math.min(max, Math.max(min, n)) : undefined; };
+const ID = /^[a-z0-9]{4,40}$/;
+
+function sick(v: unknown): SickLeave[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 60).map((x) => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    const from = date(o.from);
+    if (!from) return null;
+    const to = date(o.to);
+    return {
+      id: typeof o.id === "string" && ID.test(o.id) ? o.id : newId("s"),
+      from, to: to && to >= from ? to : null,
+      grade: numb(o.grade, 1, 100) ?? 100,
+      kind: o.kind === "egenmelding" ? "egenmelding" : "sykmelding",
+      planAt: date(o.planAt) || null, planSentAt: date(o.planSentAt) || null, dialog1At: date(o.dialog1At) || null,
+      dialog2At: date(o.dialog2At) || null, planNavAt: date(o.planNavAt) || null,
+      planNotNeeded: o.planNotNeeded === true, dialog1NotNeeded: o.dialog1NotNeeded === true,
+      note: line(o.note, 300),
+    } as SickLeave;
+  }).filter((x): x is SickLeave => !!x).sort((a, b) => b.from.localeCompare(a.from));
+}
+
+export function sanitizeEmployee(input: unknown, prev: Employee | null, by: string): Employee | string {
+  const o = (input ?? {}) as Record<string, unknown>;
+  const name = line(o.name, 120);
+  if (!name) return "Navn må fylles inn.";
+  const email = line(o.email, 160);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Ugyldig e-postadresse.";
+  const employment = o.employment === "midlertidig" ? "midlertidig" : "fast";
+  const ag = (o.agreements ?? {}) as Record<string, unknown>;
+  const now = new Date().toISOString();
+  const e: Employee = {
+    id: prev?.id ?? newId("e"),
+    name, email, phone: line(o.phone, 40), address: line(o.address, 200), birthDate: date(o.birthDate),
+    status: o.status === "sluttet" ? "sluttet" : "aktiv",
+    position: line(o.position, 120), description: str(o.description, 1500).trim(), department: line(o.department, 80),
+    workplace: line(o.workplace, 200), manager: line(o.manager, 120),
+    startDate: date(o.startDate), endDate: date(o.endDate),
+    employment, tempGround: employment === "midlertidig" && ["a", "b", "c"].includes(String(o.tempGround)) ? (o.tempGround as "a" | "b" | "c") : "",
+    tempReason: employment === "midlertidig" ? line(o.tempReason, 300) : "",
+    percent: numb(o.percent, 1, 100), hoursWeek: numb(o.hoursWeek, 0.5, 60), workPattern: str(o.workPattern, 1000).trim(),
+    payType: o.payType === "maaned" ? "maaned" : "time", pay: numb(o.pay, 0, 10_000_000), supplements: str(o.supplements, 600).trim(), payday: line(o.payday, 80),
+    probationMonths: numb(o.probationMonths, 0, 12) ?? 0, probationExtend: o.probationExtend === true, noticeMonths: numb(o.noticeMonths, 0, 12) ?? 1,
+    vacation: str(o.vacation, 400).trim(), holidayPayPct: numb(o.holidayPayPct, 0, 20) ?? 10.2,
+    pension: line(o.pension, 160), insurance: line(o.insurance, 160), tariff: line(o.tariff, 200), training: str(o.training, 600).trim(), breaks: str(o.breaks, 800).trim(),
+    agreements: { sunday: ag.sunday === true, averaging: ag.averaging === true },
+    plandayId: numb(o.plandayId, 1, 1e12) ?? null,
+    contract: { generatedAt: prev?.contract?.generatedAt ?? null, signedAt: date((o.contract as Record<string, unknown> | undefined)?.signedAt) || null, lang: prev?.contract?.lang },
+    appraisals: Array.isArray(o.appraisals) ? (o.appraisals as Record<string, unknown>[]).slice(0, 50).map((a) => ({ id: typeof a?.id === "string" && ID.test(a.id) ? a.id : newId("m"), date: date(a?.date), note: line(a?.note, 300) })).filter((a) => a.date).sort((a, b) => b.date.localeCompare(a.date)) : prev?.appraisals ?? [],
+    sick: "sick" in o ? sick(o.sick) : prev?.sick ?? [],
+    createdAt: prev?.createdAt ?? now, updatedAt: now, updatedBy: by,
+  };
+  if (e.endDate && e.startDate && e.endDate < e.startDate) return "Sluttdato kan ikke være før startdato.";
+  return e;
+}
+
+export function sanitizeSettings(input: unknown, prev: HrSettings): HrSettings {
+  const o = (input ?? {}) as Record<string, unknown>;
+  const em = (o.employer ?? {}) as Record<string, unknown>;
+  const org = (o.org ?? {}) as Record<string, unknown>;
+  const tariffBound = o.tariffBound === true;
+  return {
+    ...DEFAULT_SETTINGS, ...prev,
+    employer: { name: line(em.name, 160), orgnr: line(em.orgnr, 20).replace(/[^\d ]/g, ""), address: line(em.address, 200), workplace: line(em.workplace, 200), signer: line(em.signer, 120) },
+    tariffBound, tariffName: line(o.tariffName, 200),
+    // Kortere hvile og utvidede overtidsrammer forutsetter tariffavtale (avtale med tillitsvalgte)
+    dailyRest: tariffBound ? numb(o.dailyRest, 8, 11) ?? 11 : 11,
+    weeklyRest: tariffBound ? numb(o.weeklyRest, 28, 35) ?? 35 : 35,
+    overtime: tariffBound && o.overtime === "tillitsvalgt" ? "tillitsvalgt" : "lov",
+    appraisalMonths: numb(o.appraisalMonths, 0, 36) ?? 12,
+    leadDays: numb(o.leadDays, 1, 60) ?? 14,
+    weeklyMail: o.weeklyMail !== false,
+    org: { safetyRep: line(org.safetyRep, 160), safetyRepAt: date(org.safetyRepAt), hmsCourseAt: date(org.hmsCourseAt), injuryInsurance: line(org.injuryInsurance, 160), pensionScheme: line(org.pensionScheme, 160) },
+  };
+}

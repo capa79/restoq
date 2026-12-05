@@ -6,6 +6,7 @@ import { getUiLang } from "@/lib/i18n";
 import { LangSwitch } from "../lang-switch";
 import { canUsePl, plEnabled } from "@/lib/pl/store";
 import { canUseEasytable, easytableEnabled } from "@/lib/modules";
+import { canUseHr } from "@/lib/hr/store";
 import { db } from "@/lib/db";
 
 export const metadata = { title: "Restoq", robots: { index: false } };
@@ -29,8 +30,11 @@ export default async function AppPage() {
   const [easytable, easytableModule] = await Promise.all([canUseEasytable(me), me.role === "owner" || me.role === "admin" ? easytableEnabled(me.org_id) : Promise.resolve(false)]);
   // Staff (vaktplan fra Planday): vises når Planday er koblet til, for administratorer og ansatte med Staff-tilgang
   const plandayOn = !!(await (await db()).query("SELECT 1 FROM integrations WHERE org_id = $1 AND provider = 'planday'", [me.org_id])).rows[0];
-  const staff = plandayOn && (me.perms.admin || me.perms.staff);
-  const boot = JSON.stringify({ name: me.name, email: me.email, role: me.role, org: me.org_name, dev: me.is_developer, pl, perms: me.perms, plOnly: me.perms.restoq === "none" && pl && !easytable && !staff, staff, staffModule: me.perms.admin && plandayOn, plModule: me.perms.admin && me.org_id ? await plEnabled(me.org_id) : false, easytable, easytableModule, version: (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) }).replace(/</g, "\\u003c");
+  const staffPlan = plandayOn && (me.perms.admin || me.perms.staff);
+  // Personal (ansattregister, kontroll, kontraktsautomat): kundens administrator, når modulen er på. Fanen Personal vises da også uten Planday.
+  const hr = await canUseHr(me);
+  const staff = staffPlan || hr;
+  const boot = JSON.stringify({ name: me.name, email: me.email, role: me.role, org: me.org_name, dev: me.is_developer, pl, perms: me.perms, plOnly: me.perms.restoq === "none" && pl && !easytable && !staff, staff, staffPlan, hr, staffModule: me.perms.admin && plandayOn, plModule: me.perms.admin && me.org_id ? await plEnabled(me.org_id) : false, easytable, easytableModule, version: (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) }).replace(/</g, "\\u003c");
   return (
     <>
       <link rel="stylesheet" href={`/restoq-app.css?v=${ASSET_V}`} precedence="default" />
@@ -59,6 +63,7 @@ export default async function AppPage() {
       <script id="boot" type="application/json" dangerouslySetInnerHTML={{ __html: boot }} />
       <Script src={`/restoq-app.js?v=${ASSET_V}`} strategy="afterInteractive" />
       {pl ? <Script src={`/app/pl-modul.js?v=${ASSET_V}`} strategy="lazyOnload" /> : null}
+      {hr ? <Script src={`/app/personal-modul.js?v=${ASSET_V}`} strategy="lazyOnload" /> : null}
     </>
   );
 }

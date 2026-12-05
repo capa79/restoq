@@ -3,7 +3,7 @@ import { audit, db } from "@/lib/db";
 import { requirePassword } from "@/lib/reauth";
 
 // Nullstiller kundens konto: sletter leverandører, varer, tellinger, bestillinger, avskrivning, fakturaer,
-// pakksedler, innstillinger og opplastede filer. Brukere, logo/farger og stedets side (/v/…) beholdes.
+// pakksedler, innstillinger og opplastede filer. Brukere, logo/farger, stedets side (/v/…) og personalregisteret (col «hr») beholdes.
 // Krever administrator, bekreftelse og passord. Koblinger (Tripletex, Planday) slettes bare hvis kunden ber om det.
 export async function POST(req: Request) {
   const u = await apiUser(req, true);
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const c = await p.connect();
   try {
     await c.query("BEGIN");
-    const docs = (await c.query("DELETE FROM docs WHERE org_id = $1 AND NOT (col = 'config' AND id = 'brand')", [orgId])).rowCount ?? 0;
+    const docs = (await c.query("DELETE FROM docs WHERE org_id = $1 AND NOT (col = 'config' AND id = 'brand') AND col <> 'hr'", [orgId])).rowCount ?? 0;
     const files = (await c.query("DELETE FROM files WHERE org_id = $1 AND id <> 'brand-hero'", [orgId])).rowCount ?? 0;
     const integ = b?.integrations === true ? (await c.query("DELETE FROM integrations WHERE org_id = $1", [orgId])).rowCount ?? 0 : 0;
     await c.query("COMMIT");

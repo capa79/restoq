@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const p = await db();
   // P/L-analyser (col «pl») er bare for kundens administrator og hentes via /api/pl, og innsiktsanalysene (col «insights», med
   // omsetningstall) via /api/insights – aldri her, der alle ansatte får dataene
-  const { rows } = await p.query("SELECT col, id, data, extract(epoch from updated_at)*1000 AS ts FROM docs WHERE org_id = $1 AND col NOT IN ('pl', 'insights')", [u.org_id]);
+  const { rows } = await p.query("SELECT col, id, data, extract(epoch from updated_at)*1000 AS ts FROM docs WHERE org_id = $1 AND col NOT IN ('pl', 'insights', 'hr')", [u.org_id]);
   const out: Record<string, unknown[]> = { waste: [], orders: [], counts: [], config: [], invoices: [], slips: [], adjust: [], audits: [] };
   // Uten Restoq-tilgang (bare P/L eller Bookings): ingen lager-, innkjøps- eller fakturadata
   if (u.perms.restoq !== "none") for (const r of rows) (out[r.col] ??= []).push({ ...r.data, id: r.id });

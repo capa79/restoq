@@ -431,11 +431,16 @@ const DISPO = [
   ['dispo','Oversikt'], ['bestill','Bestill'], ['leverandorer','Leverandører'], ['varer','Varer'], ['faktura','Varekontroll'], ['svinn','Avskrivning'], ['telling','Varetelling'],
 ];
 const DISPO_VIEWS = new Set(DISPO.map(x => x[0]));
+/* Personal: vaktplanen fra Planday og personalmodulen (ansattregister, kontroll mot arbeidsmiljøloven og kontraktsautomat –
+ * bare kundens administrator; koden lastes fra /app/personal-modul.js). Egen meny inne i Personal når det er flere sider. */
+const PERSONAL = [['staff','Vaktplan'], ['hrkontroll','Kontroll'], ['hransatte','Ansatte'], ['hrkontrakt','Kontraktsautomat']]
+  .filter(([k]) => k === 'staff' ? !!(MODE_API && BOOT && BOOT.staffPlan) : !!(MODE_API && BOOT && BOOT.hr));
+const PERSONAL_VIEWS = new Set(PERSONAL.map(x => x[0]).concat('staff'));
 const TABS = [
   ['oversikt','Oversikt','<path d="M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z"/>'],
   // Dispo: lager og innkjøp (krever Restoq-tilgang)
   ['dispo','Dispo','<path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 5H21l-2 8H7.4l-.4 2H19v2H4.6l1.6-8L4 3H1V1h4.2z"/>'],
-  // Staff: vaktplanen fra Planday (når Planday er koblet til) – administratorer og ansatte med Staff-tilgang
+  // Personal: vaktplanen fra Planday (når Planday er koblet til; administratorer og ansatte med Staff-tilgang) og personalmodulen (administrator)
   ['staff','Personal','<path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1a4.2 4.2 0 0 1 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/>'],
   // P/L-analyse: tilleggsmodul (koden lastes fra /app/pl-modul.js)
   ['pl','Økonomi','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
@@ -444,10 +449,10 @@ const TABS = [
 ].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'staff' || (MODE_API && BOOT && BOOT.staff === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] !== 'dispo'));
 /** Varemottak ligger nå som egen fane inne i Varekontroll; gamle lenker til #mottak åpner den. */
 let KTAB0 = null;
-const viewOf = v => { if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } return v; };
+const viewOf = v => { if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } if (v === 'staff' && MODE_API && BOOT && !BOOT.staffPlan && BOOT.hr) return 'hrkontroll'; return v; };
 const takeKtab = () => { if (KTAB0){ UI.kTab = KTAB0; KTAB0 = null; } };
 /** Sider brukeren kan åpne: fanene + innstillinger o.l. (ikke uten Restoq-tilgang) */
-const allowedView = v => TABS.some(t => t[0] === v) || (!NO_RESTOQ && !PL_ONLY && (DISPO_VIEWS.has(v) || ['oppsett', 'komigang', 'revisjon'].includes(v)));
+const allowedView = v => TABS.some(t => t[0] === v) || PERSONAL.some(t => t[0] === v) || (!NO_RESTOQ && !PL_ONLY && (DISPO_VIEWS.has(v) || ['oppsett', 'komigang', 'revisjon'].includes(v)));
 const firstView = () => (TABS[0] && TABS[0][0]) || 'oversikt';
 let view = PL_ONLY ? 'pl' : viewOf((location.hash || '#oversikt').slice(1));
 if (!allowedView(view)) view = firstView();
@@ -476,18 +481,23 @@ function render(){
   const nB = C.items.filter(r => r.status === 'bestill').length;
   renderTabs(nB);
   const ae = document.activeElement; const keep = ae && ae.id ? {id:ae.id, s:ae.selectionStart, e:ae.selectionEnd} : null;
-  ({oversikt:vHome, dispo:vDispo, bestill:vBestill, mottak:vVarekontroll, telling:vTelling, booking:vBooking, staff:vStaff, svinn:vSvinn, varer:vVarer, faktura:vVarekontroll, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vHome)();
+  ({hrkontroll: () => hrView('kontroll'), hransatte: () => hrView('ansatte'), hrkontrakt: () => hrView('kontrakt'), oversikt:vHome, dispo:vDispo, bestill:vBestill, mottak:vVarekontroll, telling:vTelling, booking:vBooking, staff:vStaff, svinn:vSvinn, varer:vVarer, faktura:vVarekontroll, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vHome)();
   if (keep){ const el = document.getElementById(keep.id); if (el && el !== document.activeElement){ el.focus(); try { if (keep.s != null) el.setSelectionRange(keep.s, keep.e); } catch(e){} } }
 }
 const nInv = () => S.invoices.filter(i => ['kontroll','avvik'].includes(i.status)).length;
+/** Personal-sidene fra /app/personal-modul.js (lastes etter appen) */
+const hrView = sub => (typeof vHR === 'function' ? vHR(sub) : ($('#view').innerHTML = '<div class="empty">Laster Personal …</div>'));
 function renderTabs(nB){
   const openO = S.orders.filter(o => o.status === 'bestilt').length;
-  const isOn = k => view === k || (k === 'dispo' && DISPO_VIEWS.has(view));
+  const isOn = k => view === k || (k === 'dispo' && DISPO_VIEWS.has(view)) || (k === 'staff' && PERSONAL_VIEWS.has(view));
   $('#tabs').innerHTML = TABS.map(([k,l,p]) => `<button class="${isOn(k)?'on':''}" data-go="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" fill="currentColor">${p}</svg>${l}${k==='dispo'&&nB?`<span class="badge">${nB}</span>`:''}</button>`).join('');
   // Menyen inne i Dispo (over innholdet), med samme merker som før
   let sub = $('#subnav'); if (!sub){ sub = document.createElement('nav'); sub.id = 'subnav'; sub.className = 'wrap subnav'; sub.setAttribute('aria-label', 'Dispo'); $('#view').before(sub); }
-  sub.hidden = !DISPO_VIEWS.has(view);
-  if (!sub.hidden) sub.innerHTML = DISPO.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}${k==='bestill'&&nB?` <span class="num">${nB}</span>`:''}${k==='faktura'&&MODE_API&&nInv()?` <span class="num amber">${nInv()}</span>`:k==='faktura'&&openO?` <span class="num">${openO}</span>`:''}</button>`).join('');
+  const inP = PERSONAL_VIEWS.has(view) && PERSONAL.length > 1;
+  sub.hidden = !DISPO_VIEWS.has(view) && !inP;
+  sub.setAttribute('aria-label', inP ? 'Personal' : 'Dispo');
+  if (inP) sub.innerHTML = PERSONAL.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}</button>`).join('');
+  else if (!sub.hidden) sub.innerHTML = DISPO.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}${k==='bestill'&&nB?` <span class="num">${nB}</span>`:''}${k==='faktura'&&MODE_API&&nInv()?` <span class="num amber">${nInv()}</span>`:k==='faktura'&&openO?` <span class="num">${openO}</span>`:''}</button>`).join('');
   // Valgt fane synlig når fanelinja kan rulles (smale skjermer)
   const on = $('#tabs .on'); if (on && $('#tabs').scrollWidth > $('#tabs').clientWidth) on.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
@@ -530,7 +540,7 @@ function calHtml(){
   const pl = set.planday || {}; const connected = !!(S.planday && S.planday.syncedAt);
   const kk = v => v == null ? '' : nf0.format(Math.round(v / 100) * 100) + ' kr';
   // Staff (bare med Staff-tilgang): planlagte timer og effektivitet (omsetning per planlagte time) per dag fra Planday
-  const staffOn = !!(MODE_API && BOOT && BOOT.staff);
+  const staffOn = !!(MODE_API && BOOT && BOOT.staffPlan);
   const sk = from + ':' + to; const sd = staffOn ? STD[sk] : null;
   if (staffOn && (!sd || (!sd.data && !sd.loading && !sd.err) || (sd.at && Date.now() - sd.at > 10 * 6e4 && !sd.loading))) loadStaff(from, to);
   const stMin = {}; if (sd && sd.data) for (const x of sd.data.shifts || []) if (x.employeeId) stMin[x.date] = (stMin[x.date] || 0) + x.minutes;
@@ -1169,7 +1179,7 @@ function staffCardHtml(){
 function vHome(){
   const today = C.today;
   const dispoOn = !NO_RESTOQ && !PL_ONLY;
-  const staffOn = !!(MODE_API && BOOT && BOOT.staff), plOn = !!(MODE_API && BOOT && BOOT.pl), bookOn = !!(MODE_API && BOOT && BOOT.easytable);
+  const staffOn = !!(MODE_API && BOOT && BOOT.staffPlan), plOn = !!(MODE_API && BOOT && BOOT.pl), bookOn = !!(MODE_API && BOOT && BOOT.easytable);
   // Restoq-innsikt først (regner ut avvikene, som også gir stjernene på nøkkeltallskortene)
   const insH = dispoOn ? insightsCardHtml() : '';
   let h = `<div class="row between"><div><h2>God ${greet()}</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</div></div>
@@ -3308,15 +3318,15 @@ function vStaff(){
   // Bookede gjester samme periode (fra Easytable) til sammenligning, hvis tilgjengelig
   const etDays = ((S.integrations || {}).easytable || {}).days || [];
   const guests = etDays.filter(x => x.d >= from && x.d <= to).reduce((t, x) => t + x.guests, 0);
-  let h = `<div class="row between"><div><h2>Personal</h2><div class="muted">Planlagte vakter og arbeidstimer fra Planday${d && d.departments && d.departments.length ? ` <span class="notranslate">(${esc(d.departments.join(', '))})</span>` : ''}.</div></div><button class="btn" id="stSync">Hent nå</button></div>`;
+  let h = `<div class="row between"><div><h2>Personal</h2><div class="muted">Planlagte vakter og arbeidstimer fra Planday${d && d.departments && d.departments.length ? ` <span class="notranslate">(${esc(d.departments.join(', '))})</span>` : ''}.</div></div><div class="row" style="gap:6px">${typeof hrTour === 'function' ? '<button class="btn" id="stTour">Vis meg rundt</button>' : ''}<button class="btn" id="stSync">Hent nå</button></div></div>`;
   // Perioden tallene gjelder (samme som valgt nedenfor), vist i hver boks
   const perTag = `<span class="tile-per">${label}</span>`;
-  h += `<div class="grid g3"><div class="tile"><span class="lbl">Planlagte timer</span>${perTag}<span class="big">${d ? hrs(mins) : '–'}</span><span class="small muted">${d ? `${nf0.format(staffed.length)} vakter` : ''}</span></div>
+  h += `<div class="grid g3" data-hrtour="vtiles"><div class="tile"><span class="lbl">Planlagte timer</span>${perTag}<span class="big">${d ? hrs(mins) : '–'}</span><span class="small muted">${d ? `${nf0.format(staffed.length)} vakter` : ''}</span></div>
     <div class="tile"><span class="lbl">Ansatte på vakt</span>${perTag}<span class="big">${d ? nf0.format(people) : '–'}</span><span class="small muted">${d && people ? `${hrs(mins / people)} t per ansatt` : ''}</span></div>
     <div class="tile ${open.length ? 'amber' : ''}"><span class="lbl">Ledige vakter</span>${perTag}<span class="big">${d ? nf0.format(open.length) : '–'}</span><span class="small muted">${d && open.length ? `${hrs(open.reduce((t, x) => t + x.minutes, 0))} t ikke besatt` : (d ? 'alle vakter er besatt' : '')}</span></div></div>`;
   if (d && guests && mins) h += `<div class="note info"><div><b>Bookinger:</b> <span>${nf0.format(guests)} gjester i perioden</span><span> · </span><span>${(Math.round(guests / (mins / 60) * 10) / 10).toLocaleString('nb-NO')} gjester per planlagte time</span></div></div>`;
   if (d && d.missing && d.missing.length) h += `<div class="note warn"><div>Planday ga ikke tilgang til ${esc(d.missing.join(', '))}, så navn, grupper eller farger kan mangle. Gi Restoq-appen disse tilgangene i Planday og koble til på nytt.</div></div>`;
-  h += `<div class="card grid" style="gap:12px">
+  h += `<div class="card grid" style="gap:12px" data-hrtour="vplan">
     <div class="row between" style="gap:10px;flex-wrap:wrap">
       <div class="row" style="gap:6px"><button class="btn" id="stPrev" aria-label="${stepTxt[0]}">‹</button><h3 style="min-width:190px;text-align:center">${label}</h3><button class="btn" id="stNext" aria-label="${stepTxt[1]}">›</button>${!(from <= today && today <= to) ? '<button class="btn" id="stToday">I dag</button>' : ''}<input type="date" id="stPick" value="${day}" aria-label="Velg dato" style="width:auto"></div>
       <div class="chips" role="tablist" aria-label="Periode">${[['dag', 'Dag'], ['uke', 'Uke'], ['mnd', 'Måned']].map(([k, t]) => `<button class="chip ${per === k ? 'on' : ''}" role="tab" aria-selected="${per === k}" data-stp="${k}">${t}</button>`).join('')}</div>
@@ -3334,6 +3344,7 @@ function vStaff(){
   $('#stPick').onchange = e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setDay(e.target.value); };
   document.querySelectorAll('[data-stp]').forEach(b => b.onclick = () => { UI.stPer = b.dataset.stp; render(); });
   $('#stSync').onclick = () => { delete STD[key]; loadStaff(from, to); render(); };
+  const stt = $('#stTour'); if (stt) stt.onclick = () => hrTour();
 }
 function vFaktura(){
   const set = SET();
