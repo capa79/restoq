@@ -96,7 +96,7 @@ async function plandayGroups(api: { get: (p: string) => Promise<any> }) { // esl
   } catch { return { groups: [], warn: "Restoq kan ikke lese ansattgruppene i Planday (tilgangen employeegroup:read mangler). Den ansatte opprettes uten gruppe – legg til gruppe i Planday." }; }
 }
 
-async function plandaySearch(api: { get: (p: string) => Promise<any> }, e: Employee): Promise<Candidate[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
+export async function plandaySearch(api: { get: (p: string) => Promise<any> }, e: Employee): Promise<Candidate[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const seen = new Map<number, Candidate>();
   for (const q of [e.email, e.name].filter(Boolean) as string[]) {
     try {
@@ -138,7 +138,7 @@ async function ttxDepartments(orgId: number) {
   } catch { return []; }
 }
 
-async function ttxSearch(orgId: number, e: Employee): Promise<Candidate[]> {
+export async function ttxSearch(orgId: number, e: Employee): Promise<Candidate[]> {
   const { firstName, lastName } = splitName(e.name);
   const seen = new Map<number, Candidate>();
   const tries: Record<string, string>[] = [];
