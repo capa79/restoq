@@ -93,6 +93,8 @@ export type Employee = {
   /** Kontonummer for lønn, kryptert (lib/crypto.ts). Klarteksten sendes aldri til nettleseren – bare de fire siste sifrene. */
   bankAccountEnc?: string | null;
   bankAccountLast4?: string | null;
+  /** Satt når opplysningene er minimert etter lagringstiden (bare navn, stilling og periode er igjen) */
+  minimizedAt?: string | null;
   appraisals?: Appraisal[];
   sick?: SickLeave[];
   createdAt?: string;
@@ -138,6 +140,19 @@ export type HrSettings = {
     fullTime: number;
     /** Gjensidig oppsigelsesfrist i dager innenfor en midlertidig ansettelse */
     tempNoticeDays: number;
+  };
+  /** Lagringstid (personvernforordningen art. 5 nr. 1 e): hvor lenge opplysninger beholdes før de slettes */
+  retention: {
+    /** Slett kontaktopplysninger, fødselsdato, lønn, kontonummer, fravær og samtaler så mange måneder etter sluttdato.
+     *  Navn, stilling og ansettelsesperiode beholdes. */
+    endedMonths: number;
+    /** Slett lagrede arbeidsavtaler (Word/signert) så mange måneder etter sluttdato */
+    docsMonths: number;
+    /** Slett avsluttet sykefravær så mange måneder etter siste fraværsdag (også for aktive ansatte) */
+    sickMonths: number;
+    /** Kjør slettingen automatisk hver natt (ellers foreslås den i kontrollen) */
+    auto: boolean;
+    lastRun?: string;
   };
   /** Virksomhetens plikter (sjekkliste) */
   org: {

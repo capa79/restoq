@@ -1,6 +1,7 @@
 // Personal-agenten: Claude får funnene fra kontrollen (regnet ut i rules.ts og obligations.ts) og lager en prioritert
 // handlingsliste, korte forklaringer og utkast til brev/meldinger. Claude kan ikke legge til funn, og navn sendes ikke:
-// ansatte heter A1, A2 … i dataene og byttes tilbake i nettleseren. Ingen helseopplysninger sendes (registeret har ingen).
+// ansatte heter A1, A2 … i dataene og byttes tilbake i nettleseren. Funn om sykefravær sendes ikke: at en navngitt eller
+// kodet ansatt er sykmeldt, er en helseopplysning (GDPR art. 4 nr. 15 og art. 9). De vises bare i Restoq.
 import { callText, callTool, LANG_NAME } from "../pl/claude";
 import type { AgentResult, Finding, HrRun, HrSettings } from "./types";
 
@@ -57,7 +58,8 @@ Regler:
 - Skriv kort og praktisk.`;
 
 /** Funn til Claude: uten navn, med ansattkoder */
-export function anonymize(findings: Finding[]) {
+export function anonymize(all: Finding[]) {
+  const findings = all.filter((f) => f.kind !== "sykefravaer");
   const codes = new Map<string, string>();
   const code = (k: string | null) => { if (!k) return "virksomheten"; if (!codes.has(k)) codes.set(k, `A${codes.size + 1}`); return codes.get(k)!; };
   const list = findings.slice(0, 80).map((f) => ({

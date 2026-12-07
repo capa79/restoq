@@ -12,6 +12,20 @@ export function encrypt(plain: string): string {
   const enc = Buffer.concat([c.update(plain, "utf8"), c.final()]);
   return ["v1", iv.toString("base64"), c.getAuthTag().toString("base64"), enc.toString("base64")].join(".");
 }
+/** Binærfiler (arbeidsavtaler i personalregisteret): «RQE1» + iv (12) + tag (16) + kryptert innhold, AES-256-GCM */
+const MAGIC = Buffer.from("RQE1");
+export function encryptBuf(data: Buffer): Buffer {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key(), iv);
+  const enc = Buffer.concat([c.update(data), c.final()]);
+  return Buffer.concat([MAGIC, iv, c.getAuthTag(), enc]);
+}
+export function isEncryptedBuf(data: Buffer) { return data.length > 32 && data.subarray(0, 4).equals(MAGIC); }
+export function decryptBuf(data: Buffer): Buffer {
+  const d = createDecipheriv("aes-256-gcm", key(), data.subarray(4, 16));
+  d.setAuthTag(data.subarray(16, 32));
+  return Buffer.concat([d.update(data.subarray(32)), d.final()]);
+}
 export function decrypt(blob: string): string {
   const [v, iv, tag, enc] = blob.split(".");
   if (v !== "v1") throw new Error("Ukjent format");

@@ -7,6 +7,7 @@ import { logError } from "@/lib/error-log";
 import { katriaOrgs, syncKatria } from "@/lib/katria";
 import { syncWeather, weatherConfigured } from "@/lib/weather";
 import { weeklyHrScan } from "@/lib/hr/weekly";
+import { nightlyRetention } from "@/lib/hr/retention";
 
 // Planlagt henting for alle kunder (Render Cron Job eller annen planlegger):
 //   GET /api/cron med «Authorization: Bearer <CRON_SECRET>»
@@ -50,6 +51,8 @@ export async function GET(req: Request) {
   }
   // Personal: ukentlig kontroll av arbeidstid og frister (mandager, første kjøring) med e-post til administratorene
   if (!only || only === "personal") {
+    try { out.push(...(await nightlyRetention())); }
+    catch (e) { const msg = e instanceof Error ? e.message : String(e); out.push({ provider: "lagringstid", error: msg }); await logError({ source: "server", message: `cron lagringstid: ${msg}`, path: "/api/cron" }).catch(() => {}); }
     try { out.push(...(await weeklyHrScan(only === "personal"))); }
     catch (e) { const msg = e instanceof Error ? e.message : String(e); out.push({ provider: "personal", error: msg }); await logError({ source: "server", message: `cron personal: ${msg}`, path: "/api/cron" }).catch(() => {}); }
   }

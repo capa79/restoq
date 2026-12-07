@@ -61,6 +61,7 @@ export function sanitizeEmployee(input: unknown, prev: Employee | null, by: stri
     tripletexId: prev?.tripletexId ?? numb(link.id, 1, 1e12) ?? null, tripletexEmploymentId: prev?.tripletexId ? prev?.tripletexEmploymentId ?? null : numb(link.employmentId, 1, 1e12) ?? prev?.tripletexEmploymentId ?? null, sync: prev?.sync,
     occupationCode: line(o.occupationCode, 12).replace(/[^\d]/g, ""),
     ...bankAccount(o, prev),
+    minimizedAt: prev?.minimizedAt ?? null,
     documents: prev?.documents ?? [], // settes bare av serveren (lagring/opplasting av avtaler)
     contract: { generatedAt: prev?.contract?.generatedAt ?? null, signedAt: date((o.contract as Record<string, unknown> | undefined)?.signedAt) || null, lang: prev?.contract?.lang },
     appraisals: Array.isArray(o.appraisals) ? (o.appraisals as Record<string, unknown>[]).slice(0, 50).map((a) => ({ id: typeof a?.id === "string" && ID.test(a.id) ? a.id : newId("m"), date: date(a?.date), note: line(a?.note, 300) })).filter((a) => a.date).sort((a, b) => b.date.localeCompare(a.date)) : prev?.appraisals ?? [],
@@ -76,6 +77,7 @@ export function sanitizeSettings(input: unknown, prev: HrSettings): HrSettings {
   const em = (o.employer ?? {}) as Record<string, unknown>;
   const org = (o.org ?? {}) as Record<string, unknown>;
   const ct = (o.contract ?? {}) as Record<string, unknown>;
+  const rt = (o.retention ?? {}) as Record<string, unknown>;
   const tariffBound = o.tariffBound === true;
   return {
     ...DEFAULT_SETTINGS, ...prev,
@@ -93,6 +95,10 @@ export function sanitizeSettings(input: unknown, prev: HrSettings): HrSettings {
       payDay: numb(ct.payDay, 1, 31) ?? 10, mealPerShift: numb(ct.mealPerShift, 0, 1000) ?? null, staffDiscount: ct.staffDiscount === true,
       trainingSystems: line(ct.trainingSystems, 160), shiftNoticeDays: numb(ct.shiftNoticeDays, 0, 60) ?? 14, openBuffer: numb(ct.openBuffer, 0, 6) ?? 2,
       fullTime: numb(ct.fullTime, 20, 40) ?? 37.5, tempNoticeDays: numb(ct.tempNoticeDays, 0, 90) ?? 14,
+    },
+    retention: {
+      endedMonths: numb(rt.endedMonths, 0, 120) ?? 6, docsMonths: numb(rt.docsMonths, 0, 120) ?? 36,
+      sickMonths: numb(rt.sickMonths, 1, 60) ?? 12, auto: rt.auto === true, lastRun: prev.retention?.lastRun,
     },
     org: { safetyRep: line(org.safetyRep, 160), safetyRepAt: date(org.safetyRepAt), hmsCourseAt: date(org.hmsCourseAt), injuryInsurance: line(org.injuryInsurance, 160), pensionScheme: line(org.pensionScheme, 160) },
   };

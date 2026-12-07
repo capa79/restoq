@@ -1,3 +1,4 @@
+import { decryptBuf, encryptBuf, isEncryptedBuf } from "./crypto";
 import { db } from "./db";
 import { newId } from "./invoices";
 
@@ -35,7 +36,10 @@ export async function readFile(orgId: number, id: string, opts: { pl?: boolean; 
   if (id.startsWith("hr-") !== !!opts.hr) return null;
   const p = await db();
   const r = (await p.query("SELECT name, mime, data FROM files WHERE org_id = $1 AND id = $2", [orgId, id])).rows[0];
-  return r ? { name: r.name as string, mime: r.mime as string, data: r.data as Buffer } : null;
+  if (!r) return null;
+  // Personaldokumenter lagres kryptert (eldre filer kan ligge ukryptert)
+  const data = opts.hr && isEncryptedBuf(r.data as Buffer) ? decryptBuf(r.data as Buffer) : (r.data as Buffer);
+  return { name: r.name as string, mime: r.mime as string, data };
 }
 
 export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -48,7 +52,8 @@ export async function saveHrFile(orgId: number, name: string, declared: string, 
   if (!mime || mime.includes("xml") && mime !== DOCX_MIME) throw new Error("Bare PDF, bilde (PNG/JPEG) eller Word (.docx) kan lagres.");
   const id = `hr-${newId()}`;
   const safe = name.replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(0, 120) || "dokument";
-  await (await db()).query("INSERT INTO files (org_id, id, name, mime, size, data, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7)", [orgId, id, safe, mime, data.length, data, by]);
+  // Kryptert i databasen med SECRET_KEY (AES-256-GCM), i tillegg til databasens egen kryptering
+  await (await db()).query("INSERT INTO files (org_id, id, name, mime, size, data, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7)", [orgId, id, safe, mime, data.length, encryptBuf(data), by]);
   return { id, name: safe, mime, size: data.length };
 }
 export async function deleteHrFiles(orgId: number, ids: string[]) {

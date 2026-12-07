@@ -69,6 +69,7 @@ export const DEFAULT_SETTINGS: HrSettings = {
   leadDays: 14,
   weeklyMail: true,
   contract: { payDay: 10, mealPerShift: null, staffDiscount: false, trainingSystems: "", shiftNoticeDays: 14, openBuffer: 2, fullTime: 37.5, tempNoticeDays: 14 },
+  retention: { endedMonths: 6, docsMonths: 36, sickMonths: 12, auto: false },
   org: {},
 };
 
@@ -89,7 +90,7 @@ async function brregEmployer(orgnr: string) {
 
 export async function getSettings(orgId: number): Promise<HrSettings> {
   const s = await get<Partial<HrSettings>>(orgId, "settings");
-  const out: HrSettings = { ...DEFAULT_SETTINGS, ...(s ?? {}), employer: { ...DEFAULT_SETTINGS.employer, ...(s?.employer ?? {}) }, contract: { ...DEFAULT_SETTINGS.contract, ...(s?.contract ?? {}) }, org: { ...(s?.org ?? {}) } };
+  const out: HrSettings = { ...DEFAULT_SETTINGS, ...(s ?? {}), employer: { ...DEFAULT_SETTINGS.employer, ...(s?.employer ?? {}) }, contract: { ...DEFAULT_SETTINGS.contract, ...(s?.contract ?? {}) }, retention: { ...DEFAULT_SETTINGS.retention, ...(s?.retention ?? {}) }, org: { ...(s?.org ?? {}) } };
   if (!s) {
     // Første gang: fyll inn arbeidsgiver fra kunden og Enhetsregisteret
     const o = (await (await db()).query("SELECT name, orgnr FROM orgs WHERE id = $1", [orgId])).rows[0] as { name: string; orgnr: string } | undefined;
@@ -116,7 +117,7 @@ export async function listEmployees(orgId: number): Promise<Employee[]> {
 export async function getEmployee(orgId: number, id: string) {
   return get<Employee>(orgId, `emp:${id}`);
 }
-export async function putEmployee(orgId: number, e: Employee, userId: number) {
+export async function putEmployee(orgId: number, e: Employee, userId: number | null) {
   await put(orgId, `emp:${e.id}`, e, userId);
 }
 export async function deleteEmployee(orgId: number, id: string) {

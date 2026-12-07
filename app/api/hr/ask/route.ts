@@ -20,7 +20,8 @@ export async function POST(req: Request) {
   try {
     const [s, run, lang] = await Promise.all([getSettings(u.org_id!), latestRun(u.org_id!), getUiLang()]);
     const answer = await askAgent(q, run, s, lang);
-    await audit(u.email, "spurte personalassistenten", q.slice(0, 120), u.org_id);
+    // Spørsmålsteksten logges ikke (kan inneholde personopplysninger); bare at det ble spurt
+    await audit(u.email, "spurte personalassistenten", "", u.org_id);
     return json({ answer, at: new Date().toISOString() });
   } catch (e) {
     if (e instanceof AiCreditError) return json({ error: e.message, credit: true }, 402);
