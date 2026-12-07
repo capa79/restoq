@@ -53,6 +53,7 @@ export const DEFAULT_SETTINGS: HrSettings = {
   appraisalMonths: 12,
   leadDays: 14,
   weeklyMail: true,
+  contract: { payDay: 10, mealPerShift: null, staffDiscount: false, trainingSystems: "", shiftNoticeDays: 14, openBuffer: 2, fullTime: 37.5, tempNoticeDays: 14 },
   org: {},
 };
 
@@ -73,7 +74,7 @@ async function brregEmployer(orgnr: string) {
 
 export async function getSettings(orgId: number): Promise<HrSettings> {
   const s = await get<Partial<HrSettings>>(orgId, "settings");
-  const out: HrSettings = { ...DEFAULT_SETTINGS, ...(s ?? {}), employer: { ...DEFAULT_SETTINGS.employer, ...(s?.employer ?? {}) }, org: { ...(s?.org ?? {}) } };
+  const out: HrSettings = { ...DEFAULT_SETTINGS, ...(s ?? {}), employer: { ...DEFAULT_SETTINGS.employer, ...(s?.employer ?? {}) }, contract: { ...DEFAULT_SETTINGS.contract, ...(s?.contract ?? {}) }, org: { ...(s?.org ?? {}) } };
   if (!s) {
     // Første gang: fyll inn arbeidsgiver fra kunden og Enhetsregisteret
     const o = (await (await db()).query("SELECT name, orgnr FROM orgs WHERE id = $1", [orgId])).rows[0] as { name: string; orgnr: string } | undefined;

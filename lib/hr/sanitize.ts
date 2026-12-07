@@ -49,7 +49,7 @@ export function sanitizeEmployee(input: unknown, prev: Employee | null, by: stri
     tempReason: employment === "midlertidig" ? line(o.tempReason, 300) : "",
     percent: numb(o.percent, 1, 100), hoursWeek: numb(o.hoursWeek, 0.5, 60), workPattern: str(o.workPattern, 1000).trim(),
     payType: o.payType === "maaned" ? "maaned" : "time", pay: numb(o.pay, 0, 10_000_000), supplements: str(o.supplements, 600).trim(), payday: line(o.payday, 80),
-    probationMonths: numb(o.probationMonths, 0, 12) ?? 0, probationExtend: o.probationExtend === true, noticeMonths: numb(o.noticeMonths, 0, 12) ?? 1,
+    probationMonths: numb(o.probationMonths, 0, 12) ?? 0, probationExtend: o.probationExtend === true, variableHours: o.variableHours === true, noticeMonths: numb(o.noticeMonths, 0, 12) ?? 1,
     vacation: str(o.vacation, 400).trim(), holidayPayPct: numb(o.holidayPayPct, 0, 20) ?? 10.2,
     pension: line(o.pension, 160), insurance: line(o.insurance, 160), tariff: line(o.tariff, 200), training: str(o.training, 600).trim(), breaks: str(o.breaks, 800).trim(),
     agreements: { sunday: ag.sunday === true, averaging: ag.averaging === true },
@@ -70,6 +70,7 @@ export function sanitizeSettings(input: unknown, prev: HrSettings): HrSettings {
   const o = (input ?? {}) as Record<string, unknown>;
   const em = (o.employer ?? {}) as Record<string, unknown>;
   const org = (o.org ?? {}) as Record<string, unknown>;
+  const ct = (o.contract ?? {}) as Record<string, unknown>;
   const tariffBound = o.tariffBound === true;
   return {
     ...DEFAULT_SETTINGS, ...prev,
@@ -83,6 +84,11 @@ export function sanitizeSettings(input: unknown, prev: HrSettings): HrSettings {
     leadDays: numb(o.leadDays, 1, 60) ?? 14,
     weeklyMail: o.weeklyMail !== false,
     syncDefaults: prev.syncDefaults,
+    contract: {
+      payDay: numb(ct.payDay, 1, 31) ?? 10, mealPerShift: numb(ct.mealPerShift, 0, 1000) ?? null, staffDiscount: ct.staffDiscount === true,
+      trainingSystems: line(ct.trainingSystems, 160), shiftNoticeDays: numb(ct.shiftNoticeDays, 0, 60) ?? 14, openBuffer: numb(ct.openBuffer, 0, 6) ?? 2,
+      fullTime: numb(ct.fullTime, 20, 40) ?? 37.5, tempNoticeDays: numb(ct.tempNoticeDays, 0, 90) ?? 14,
+    },
     org: { safetyRep: line(org.safetyRep, 160), safetyRepAt: date(org.safetyRepAt), hmsCourseAt: date(org.hmsCourseAt), injuryInsurance: line(org.injuryInsurance, 160), pensionScheme: line(org.pensionScheme, 160) },
   };
 }
