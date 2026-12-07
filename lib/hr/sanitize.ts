@@ -31,6 +31,7 @@ function sick(v: unknown): SickLeave[] {
 
 export function sanitizeEmployee(input: unknown, prev: Employee | null, by: string): Employee | string {
   const o = (input ?? {}) as Record<string, unknown>;
+  const link = (o.tripletexLink ?? {}) as Record<string, unknown>;
   const name = line(o.name, 120);
   if (!name) return "Navn må fylles inn.";
   const email = line(o.email, 160);
@@ -55,7 +56,8 @@ export function sanitizeEmployee(input: unknown, prev: Employee | null, by: stri
     agreements: { sunday: ag.sunday === true, averaging: ag.averaging === true },
     plandayId: numb(o.plandayId, 1, 1e12) ?? null,
     // Settes bare av synkroniseringen (lib/hr/sync.ts), ikke fra skjemaet
-    tripletexId: prev?.tripletexId ?? null, tripletexEmploymentId: prev?.tripletexEmploymentId ?? null, sync: prev?.sync,
+    // Kobling til Tripletex settes av serveren ved oppdatering, eller når opplysninger er hentet derfra (tripletexLink) og den ansatte ikke er koblet fra før
+    tripletexId: prev?.tripletexId ?? numb(link.id, 1, 1e12) ?? null, tripletexEmploymentId: prev?.tripletexId ? prev?.tripletexEmploymentId ?? null : numb(link.employmentId, 1, 1e12) ?? prev?.tripletexEmploymentId ?? null, sync: prev?.sync,
     occupationCode: line(o.occupationCode, 12).replace(/[^\d]/g, ""),
     contract: { generatedAt: prev?.contract?.generatedAt ?? null, signedAt: date((o.contract as Record<string, unknown> | undefined)?.signedAt) || null, lang: prev?.contract?.lang },
     appraisals: Array.isArray(o.appraisals) ? (o.appraisals as Record<string, unknown>[]).slice(0, 50).map((a) => ({ id: typeof a?.id === "string" && ID.test(a.id) ? a.id : newId("m"), date: date(a?.date), note: line(a?.note, 300) })).filter((a) => a.date).sort((a, b) => b.date.localeCompare(a.date)) : prev?.appraisals ?? [],
