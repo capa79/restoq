@@ -1,6 +1,7 @@
 // Kjører hele kontrollen: henter vaktene fra Planday, kobler dem til ansattregisteret, sjekker arbeidstiden og
 // arbeidsgiverens plikter, og lagrer resultatet. Ingen AI her – agenten (agent.ts) forklarer og prioriterer etterpå.
 import { db } from "../db";
+import { dueFor } from "./retention";
 import { plandayShifts, type StaffShift } from "../planday";
 import { checkObligations } from "./obligations";
 import { addDays, checkWorkTime, dayMs, isoOfMs, type EmpShifts } from "./rules";
@@ -97,6 +98,18 @@ export async function runCheck(orgId: number, opts: { weeksBack: number; weeksAh
   }
 
   findings.push(...checkObligations(emps, settings, today));
+  // Lagringstid (GDPR art. 5 nr. 1 e): opplysninger som har passert fristene i innstillingene
+  {
+    let mini = 0, docs = 0, sick = 0;
+    for (const e of emps) { const d = dueFor(e, settings.retention, today); if (d.minimize) mini++; docs += d.docs.length; sick += d.sick.length; }
+    const noEnd = emps.filter((e) => e.status === "sluttet" && !e.endDate && !e.minimizedAt).length;
+    if (mini + docs + sick) findings.push({ id: "GDPR|org|lagringstid", kind: "virksomhet", severity: "varsel", rule: "GDPR art. 5 nr. 1 e", emp: null, name: "", date: null,
+      title: "Personopplysninger har passert lagringstiden",
+      detail: [mini && `${mini} tidligere ${mini === 1 ? "ansatt" : "ansatte"} (kontakt, lønn, kontonummer, fravær)`, docs && `${docs} ${docs === 1 ? "arbeidsavtale" : "arbeidsavtaler"}`, sick && `${sick} ${sick === 1 ? "avsluttet fraværsperiode" : "avsluttede fraværsperioder"}`].filter(Boolean).join(", ") + ". Slett under Kontroll → Innstillinger → Lagringstid, eller slå på automatisk sletting." });
+    if (noEnd) findings.push({ id: "GDPR|org|sluttdato", kind: "virksomhet", severity: "info", rule: "GDPR art. 5 nr. 1 e", emp: null, name: "", date: null,
+      title: `${noEnd} ${noEnd === 1 ? "tidligere ansatt mangler" : "tidligere ansatte mangler"} sluttdato`,
+      detail: "Uten sluttdato kan Restoq ikke beregne når opplysningene skal slettes. Legg inn sluttdato i ansattkortet." });
+  }
   const rank = { brudd: 0, frist: 1, varsel: 2, info: 3 } as const;
   findings = findings.sort((a, b) => rank[a.severity] - rank[b.severity] || (a.due ?? a.date ?? "9").localeCompare(b.due ?? b.date ?? "9") || a.name.localeCompare(b.name, "nb"));
   const run: HrRun = { id: newId("r"), at: new Date().toISOString(), by: opts.by, from, to, today, findings, stats, notes };
