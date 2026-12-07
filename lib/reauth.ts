@@ -4,6 +4,7 @@
 import { audit, db } from "./db";
 import { verifyPassword } from "./password";
 import { json } from "./api-auth";
+import { markConfirmed } from "./write-guard";
 
 const MAX_FAILS = 5; // per 15 minutter per bruker
 
@@ -20,5 +21,6 @@ export async function requirePassword(user: { id: number; email: string; org_id:
     return json({ error: "Feil passord. Prøv igjen.", needPassword: true, what }, 428);
   }
   await audit(user.email, "bekreftet med passord", what, user.org_id);
+  markConfirmed(user.email, user.org_id, what); // åpner for skriving mot Tripletex/Planday i resten av denne forespørselen (lib/write-guard.ts)
   return null;
 }

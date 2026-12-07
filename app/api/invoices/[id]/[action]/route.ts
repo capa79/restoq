@@ -5,10 +5,11 @@ import { readFile } from "@/lib/files";
 import { addSupplierPayment, approveSupplierInvoice, importDocument, putVoucherPostings, supplierInvoiceForVoucher, TripletexError } from "@/lib/tripletex";
 import { buildPostings, getAccounting } from "@/lib/accounting";
 import { requirePassword } from "@/lib/reauth";
+import { withWriteScope } from "@/lib/write-guard";
 
 const iso = () => new Date().toISOString();
 
-export async function POST(req: Request, ctx: { params: Promise<{ id: string; action: string }> }) {
+async function postHandler(req: Request, ctx: { params: Promise<{ id: string; action: string }> }) {
   const u = await apiUser(req, true);
   if (u instanceof Response) return u;
   const { id, action } = await ctx.params;
@@ -138,3 +139,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string; ac
     return json({ error: msg }, e instanceof TripletexError ? 502 : 400);
   }
 }
+
+/** Skriving mot Tripletex/Planday åpnes først når passordet er bekreftet i denne forespørselen (lib/write-guard.ts) */
+export const POST = withWriteScope(postHandler);

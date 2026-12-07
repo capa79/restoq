@@ -1,6 +1,7 @@
 import { json } from "@/lib/api-auth";
 import { audit } from "@/lib/db";
 import { requirePassword } from "@/lib/reauth";
+import { deleteHrFiles } from "@/lib/files";
 import { deleteEmployee, getEmployee, hrUser } from "@/lib/hr/store";
 
 /** Sletter en ansatt fra registeret for godt (krever passord). Vanligvis settes status «sluttet» i stedet. */
@@ -14,6 +15,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   const denied = await requirePassword(u, body.password, `slette ${e.name} fra personalregisteret`);
   if (denied) return denied;
   await deleteEmployee(u.org_id!, id);
+  await deleteHrFiles(u.org_id!, (e.documents ?? []).map((x) => x.id)); // lagrede arbeidsavtaler slettes sammen med den ansatte
   await audit(u.email, "slettet ansatt fra personalregisteret", e.name, u.org_id);
   return json({ ok: true });
 }

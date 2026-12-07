@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   try {
     await c.query("BEGIN");
     const docs = (await c.query("DELETE FROM docs WHERE org_id = $1 AND NOT (col = 'config' AND id = 'brand') AND col <> 'hr'", [orgId])).rowCount ?? 0;
-    const files = (await c.query("DELETE FROM files WHERE org_id = $1 AND id <> 'brand-hero'", [orgId])).rowCount ?? 0;
+    const files = (await c.query("DELETE FROM files WHERE org_id = $1 AND id <> 'brand-hero' AND id NOT LIKE 'hr-%'", [orgId])).rowCount ?? 0;
     const integ = b?.integrations === true ? (await c.query("DELETE FROM integrations WHERE org_id = $1", [orgId])).rowCount ?? 0 : 0;
     await c.query("COMMIT");
     await audit(u.email, "nullstilte kontoen", `${docs} dokumenter, ${files} filer${integ ? `, ${integ} koblinger` : ""}`, orgId);

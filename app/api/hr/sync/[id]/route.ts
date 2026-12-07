@@ -3,6 +3,7 @@ import { audit } from "@/lib/db";
 import { requirePassword } from "@/lib/reauth";
 import { getEmployee, getSettings, hrUser, putEmployee, putSettings } from "@/lib/hr/store";
 import { runSync, SCHEMES, syncPreview, type SyncChoices } from "@/lib/hr/sync";
+import { withWriteScope } from "@/lib/write-guard";
 
 export const maxDuration = 90;
 
@@ -21,7 +22,7 @@ const act = (v: unknown) => (v === "create" || v === "update" || v === "link" ? 
 
 /** Oppretter, kobler eller oppdaterer den ansatte i Planday og/eller Tripletex etter bekreftelse med passord.
  *  Body: {password, planday?: {action, linkId?, departmentId?, groupIds?}, tripletex?: {action, linkId?, departmentId?, scheme?, nin?, bank?, occupationCode?, changeDate?}} */
-export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+async function postHandler(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const u = await hrUser(req, true, ["ansatte", "kontrakt"]);
   if (u instanceof Response) return u;
   const { id } = await ctx.params;
@@ -41,8 +42,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     changeDate: typeof tx.changeDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tx.changeDate) ? tx.changeDate : undefined,
   };
   if (!choices.planday && !choices.tripletex) return json({ error: "Velg Planday og/eller Tripletex." }, 400);
-  const systems = [choices.planday && "Planday", choices.tripletex && "Tripletex"].filter(Boolean).join(" og ");
-  const denied = await requirePassword(u, b.password, `oppdatere ${e.name} i ${systems}`);
+  const verb = { create: "opprette", update: "endre", link: "koble til (ingen endring)" } as const;
+  const what = [choices.planday && `${verb[choices.planday.action]} ${e.name} i Planday`, choices.tripletex && `${verb[choices.tripletex.action]} ${e.name} i Tripletex`].filter(Boolean).join(" og ");
+  const denied = await requirePassword(u, b.password, what);
   if (denied) return denied;
 
   if (choices.tripletex?.occupationCode) e.occupationCode = choices.tripletex.occupationCode;
@@ -59,6 +61,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   };
   await putSettings(u.org_id!, s, u.id);
   // Fødselsnummer og kontonummer logges ikke
-  await audit(u.email, `oppdaterte ansatt i ${systems}`, `${e.name}: ${results.map((r) => `${r.system} ${r.ok ? "ok" : "feilet"}`).join(", ")}`, u.org_id);
+  await audit(u.email, `Personal: ${what}`, `${e.name}: ${results.map((r) => `${r.system} ${r.ok ? "ok" : "feilet"}`).join(", ")}`, u.org_id);
   return json({ results, employee: e });
 }
+
+/** Skriving mot Tripletex/Planday åpnes først når passordet er bekreftet i denne forespørselen (lib/write-guard.ts) */
+export const POST = withWriteScope(postHandler);
