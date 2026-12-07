@@ -66,6 +66,8 @@ export type Employee = {
   payday?: string;
   probationMonths?: number;
   probationExtend?: boolean;
+  /** Variabel og i det vesentlige uforutsigbar arbeidstid (garantert minimum + referansetimer og varslingsfrist, aml. § 14-6 (1) j og m) */
+  variableHours?: boolean;
   noticeMonths?: number;
   vacation?: string;
   holidayPayPct?: number;
@@ -113,6 +115,25 @@ export type HrSettings = {
   lastMail?: string;
   /** Siste valg i bekreftelsen mot Planday/Tripletex (foreslås neste gang) */
   syncDefaults?: { pdDept?: number; pdGroups?: number[]; ttxDept?: number | null; ttxScheme?: string };
+  /** Faste vilkår i arbeidsavtalen (kontraktsautomaten) */
+  contract: {
+    /** Lønningsdag: den N. hver påfølgende måned */
+    payDay: number;
+    /** Trekk for jobbmat per skift i kroner (null = ingen ordning) */
+    mealPerShift: number | null;
+    /** Personalrabatt på mat i virksomhetens restauranter */
+    staffDiscount: boolean;
+    /** Hvor opplæringsmodulene ligger, f.eks. «Planday og Runwell» */
+    trainingSystems: string;
+    /** Varslingsfrist for vakter i dager (variabel arbeidstid) */
+    shiftNoticeDays: number;
+    /** Timer før og etter åpningstid arbeidstiden kan legges til */
+    openBuffer: number;
+    /** Ukentlig arbeidstid i 100 % stilling */
+    fullTime: number;
+    /** Gjensidig oppsigelsesfrist i dager innenfor en midlertidig ansettelse */
+    tempNoticeDays: number;
+  };
   /** Virksomhetens plikter (sjekkliste) */
   org: {
     safetyRep?: string;
