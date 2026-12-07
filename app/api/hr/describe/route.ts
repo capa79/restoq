@@ -8,7 +8,7 @@ const DAILY_LIMIT = 40;
 
 /** Forslag til beskrivelse av arbeidet i arbeidsavtalen ({position, place, lang}) */
 export async function POST(req: Request) {
-  const u = await hrUser(req, true);
+  const u = await hrUser(req, true, ["ansatte", "kontrakt"]);
   if (u instanceof Response) return u;
   if (!invoiceReaderEnabled()) return json({ error: "AI-hjelp er ikke satt opp (ANTHROPIC_API_KEY i Render)." }, 503);
   const b = (await req.json().catch(() => ({}))) as { position?: string; place?: string; lang?: string };

@@ -9,7 +9,7 @@ import { getEmployee, getSettings, hrUser, putEmployee } from "@/lib/hr/store";
 
 /** Arbeidsavtale for en ansatt: ?format=html (utskrift/PDF) | docx | check (bare kontroll), &lang=nb|en|both, &preview=1 (forhåndsvisning, registreres ikke) */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const u = await hrUser(req);
+  const u = await hrUser(req, false, ["kontrakt"]);
   if (u instanceof Response) return u;
   const { id } = await ctx.params;
   const e = await getEmployee(u.org_id!, id);

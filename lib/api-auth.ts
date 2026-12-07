@@ -39,11 +39,11 @@ function permissionDenied(u: CurrentUser, req: Request): string | null {
   if (path === "/api/insights") return p.pl && p.restoq !== "none" ? null : "Ingen tilgang til innsikt.";
   if (path === "/api/katria") return p.pl && req.method === "GET" ? null : "Ingen tilgang til kassetallene.";
   if (path === "/api/hvelv" || path.startsWith("/api/hvelv/")) return "Bare administrator har tilgang til hvelvet.";
-  // Personalregisteret (lønn, sykefravær, kontrakter): bare kundens administrator (sjekkes også i lib/hr/store.ts)
-  if (path === "/api/hr" || path.startsWith("/api/hr/")) return "Bare administrator har tilgang til personalregisteret.";
+  // Personal (lønn, sykefravær, kontrakter): Kontroll, Ansatte og Kontraktsautomat gis hver for seg; hvilken side hvert API hører til sjekkes i lib/hr/store.ts (hrUser)
+  if (path === "/api/hr" || path.startsWith("/api/hr/")) return p.hrCheck || p.hrEmployees || p.hrContract ? null : "Du har ikke tilgang til Personal.";
   if (path === "/api/planday/skift") return p.staff && req.method === "GET" ? null : "Du har ikke tilgang til Personal.";
   // Appen henter alt med GET /api/data; uten Restoq-tilgang får brukeren bare status for egne moduler (se app/api/data)
-  if (path === "/api/data" && req.method === "GET") return p.restoq !== "none" || p.bookings || p.pl || p.staff ? null : "Du har ikke tilgang til Restoq.";
+  if (path === "/api/data" && req.method === "GET") return p.restoq !== "none" || p.bookings || p.pl || p.staff || p.hrCheck || p.hrEmployees || p.hrContract ? null : "Du har ikke tilgang til Restoq.";
   if (p.restoq === "none") return "Du har ikke tilgang til Restoq.";
   if (req.method !== "GET" && req.method !== "HEAD" && p.restoq !== "write") return "Du har bare lesetilgang i Restoq.";
   return null;

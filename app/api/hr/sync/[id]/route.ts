@@ -8,7 +8,7 @@ export const maxDuration = 90;
 
 /** Forhåndsvisning: hva som vil bli sendt til Planday og Tripletex, mulige dubletter og valg */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const u = await hrUser(req);
+  const u = await hrUser(req, false, ["ansatte", "kontrakt"]);
   if (u instanceof Response) return u;
   const { id } = await ctx.params;
   const e = await getEmployee(u.org_id!, id);
@@ -22,7 +22,7 @@ const act = (v: unknown) => (v === "create" || v === "update" || v === "link" ? 
 /** Oppretter, kobler eller oppdaterer den ansatte i Planday og/eller Tripletex etter bekreftelse med passord.
  *  Body: {password, planday?: {action, linkId?, departmentId?, groupIds?}, tripletex?: {action, linkId?, departmentId?, scheme?, nin?, bank?, occupationCode?, changeDate?}} */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const u = await hrUser(req, true);
+  const u = await hrUser(req, true, ["ansatte", "kontrakt"]);
   if (u instanceof Response) return u;
   const { id } = await ctx.params;
   const e = await getEmployee(u.org_id!, id);

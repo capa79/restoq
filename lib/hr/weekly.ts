@@ -21,7 +21,7 @@ export async function weeklyHrScan(force = false) {
     const hot = run.findings.filter((f) => f.severity === "brudd" || f.severity === "frist");
     let sent = 0;
     if (hot.length && mailEnabled()) {
-      const owners = (await p.query("SELECT email FROM users WHERE org_id = $1 AND role = 'owner'", [o.id])).rows as { email: string }[];
+      const owners = (await p.query("SELECT email FROM users WHERE org_id = $1 AND (role = 'owner' OR (role = 'staff' AND 'hr:kontroll' = ANY(modules)))", [o.id])).rows as { email: string }[];
       const brudd = hot.filter((f) => f.severity === "brudd").length, frister = hot.length - brudd;
       const lines = hot.slice(0, 25).map((f) => `• ${f.severity === "brudd" ? "BRUDD" : "FRIST"}${f.planned ? " (planlagt vakt – kan endres)" : ""}: ${f.name ? `${f.name} – ` : ""}${f.title}${f.due ? ` (frist ${fmt(f.due)})` : ""} [${f.rule}]`);
       const text = `Personalkontrollen for ${o.name} fant ${brudd} brudd og ${frister} frister (vakter ${fmt(run.from)}–${fmt(run.to)}).\n\n${lines.join("\n")}${hot.length > 25 ? `\n… og ${hot.length - 25} til.` : ""}\n\nÅpne Personal → Kontroll i Restoq for detaljer og handlingsplan:\n${appUrl()}/app#staff\n\nKontrollen bygger på planlagte vakter fra Planday og registeret i Restoq. Du kan slå av e-posten under Personal → Kontroll → Innstillinger.`;
