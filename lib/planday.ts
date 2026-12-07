@@ -38,7 +38,11 @@ async function call(access: string, path: string): Promise<any> {
   let j: any = null;
   try { j = text ? JSON.parse(text) : null; } catch {}
   if (!res.ok) {
-    if (res.status === 403) throw new PlandayError("Restoq mangler tilgang i Planday (omsetning/avdelinger). Gi appen tilgangene revenue:read og department:read.", 403);
+    if (res.status === 403) {
+      const p = path.split("?")[0];
+      if (p.startsWith("/revenue") || p.includes("/departments")) throw new PlandayError("Restoq mangler tilgang i Planday (omsetning/avdelinger). Gi appen tilgangene revenue:read og department:read.", 403);
+      throw new PlandayError(`Planday nektet tilgang (403) til ${p}${j?.message || j?.title ? `: ${j.message || j.title}` : ""}`, 403);
+    }
     throw new PlandayError(`Planday: ${j?.title || j?.detail || j?.message || "HTTP " + res.status}`, res.status);
   }
   return j;
@@ -61,11 +65,23 @@ async function callWrite(access: string, method: "POST" | "PUT", path: string, b
 }
 
 /** Kjører kall mot Planday med gyldig tilgangstoken og lagrer nytt refresh token. */
-export async function withPlanday<T>(orgId: number, f: (api: { get: (path: string) => Promise<any>; write: (method: "POST" | "PUT", path: string, body: unknown) => Promise<any>; departments: { id: number; name: string }[] }) => Promise<T>): Promise<T> { // eslint-disable-line @typescript-eslint/no-explicit-any
+/** Tilgangene (scopes) i tilgangstokenet fra Planday. Tokenet er en JWT; scope kan være en liste eller en streng med mellomrom.
+ *  Tilgangene følger tokenet som ble laget da appen ble koblet til i Planday – tilganger lagt til senere krever ny tilkobling. */
+export function tokenScopes(access: string): string[] {
+  try {
+    const part = access.split(".")[1];
+    if (!part) return [];
+    const p = JSON.parse(Buffer.from(part.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
+    const sc = p.scope ?? p.scp ?? [];
+    return (Array.isArray(sc) ? sc : String(sc).split(/\s+/)).map(String).filter(Boolean);
+  } catch { return []; }
+}
+
+export async function withPlanday<T>(orgId: number, f: (api: { get: (path: string) => Promise<any>; write: (method: "POST" | "PUT", path: string, body: unknown) => Promise<any>; departments: { id: number; name: string }[]; scopes: string[] }) => Promise<T>): Promise<T> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const { refresh, info } = await load(orgId);
   const tok = await accessToken(refresh);
   try {
-    return await f({ get: (path) => call(tok.access, path), write: async (m, path, body) => { await guardWrite("Planday", m, path); return callWrite(tok.access, m, path, body); }, departments: info.departments ?? [] });
+    return await f({ get: (path) => call(tok.access, path), write: async (m, path, body) => { await guardWrite("Planday", m, path); return callWrite(tok.access, m, path, body); }, departments: info.departments ?? [], scopes: tokenScopes(tok.access) });
   } finally {
     if (tok.refresh) await saveInfo(orgId, info, tok.refresh);
   }
