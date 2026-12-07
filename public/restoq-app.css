@@ -334,9 +334,12 @@ header.top > .homelink{flex:0 1 auto;min-width:0}
 
 /* Tilgangstabell (Innstillinger → Brukere) */
 .permtbl th.pm-group { text-align: center; border-bottom: 1px solid var(--line, #ddd); }
-.permtbl .pm-c { text-align: center; width: 64px; padding-left: 4px; padding-right: 4px; }
+.permtbl { table-layout: auto; }
+.permtbl .pm-c { text-align: center; padding-left: 4px; padding-right: 4px; }
+.permtbl .pm-gs { border-left: 1px solid var(--line, #e3e3e3); }
+.permtbl tbody tr:hover td { background: rgba(0,0,0,.025); }
 .permtbl th.pm-c { font-size: 11px; white-space: nowrap; }
-.permtbl .pm-user { min-width: 190px; }
+.permtbl .pm-user { width: 24%; min-width: 190px; }
 .permtbl .pm-user .isub { word-break: break-all; }
 .permtbl .pm-act { width: 1%; white-space: nowrap; text-align: right; }
 .permtbl td.pm-all { text-align: center; }
@@ -509,3 +512,9 @@ a.hlamp:hover span:not(.idot){text-decoration:underline}
 .ins-star.red{color:var(--red)}.ins-star.amber{color:var(--amber)}
 @media (max-width:640px){.ins-cause{grid-template-columns:1fr}.ins-act{flex-wrap:wrap}.ins-actb{flex-basis:calc(100% - 40px)}.ins-act .btn{margin-left:38px}}
 .ins-head > .row:first-child{flex-wrap:nowrap}
+
+/* Innstillinger: seksjonsvalg øverst */
+.set-tabs { margin: 4px 0 2px; }
+.set-tabs .chip { font-weight: 600; }
+
+[data-sec][hidden] { display: none !important; }

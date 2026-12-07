@@ -451,7 +451,9 @@ const TABS = [
 ].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'staff' || (MODE_API && BOOT && BOOT.staff === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] !== 'dispo'));
 /** Varemottak ligger nå som egen fane inne i Varekontroll; gamle lenker til #mottak åpner den. */
 let KTAB0 = null;
-const viewOf = v => { if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } if (v === 'staff' && MODE_API && BOOT && !BOOT.staffPlan && PERSONAL.length) return PERSONAL[0][0]; return v; };
+/** Innstillinger har seksjoner; «oppsett:integrasjoner» åpner riktig seksjon */
+let SETTAB0 = null;
+const viewOf = v => { if (typeof v === 'string' && v.startsWith('oppsett:')){ SETTAB0 = v.slice(8); return 'oppsett'; } if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } if (v === 'staff' && MODE_API && BOOT && !BOOT.staffPlan && PERSONAL.length) return PERSONAL[0][0]; return v; };
 const takeKtab = () => { if (KTAB0){ UI.kTab = KTAB0; KTAB0 = null; } };
 /** Sider brukeren kan åpne: fanene + innstillinger o.l. (ikke uten Restoq-tilgang) */
 const allowedView = v => TABS.some(t => t[0] === v) || PERSONAL.some(t => t[0] === v) || (!NO_RESTOQ && !PL_ONLY && (DISPO_VIEWS.has(v) || ['oppsett', 'komigang', 'revisjon'].includes(v)));
@@ -2273,7 +2275,7 @@ function revpashCardHtml(){
   const k = KAP();
   if (!KATRIA) loadKatria();
   if (!KATRIA || KATRIA.loading || KATRIA.err || !Object.keys(KATRIA.days || {}).length) return '';
-  if (!kapReady(k)) return S.canManage && allowedView('oppsett') ? `<div class="card grid home-card" style="gap:10px"><div class="row between"><h3>RevPASH – omsetning per setetime</h3>${S.canManage && allowedView('oppsett') ? '<button class="btn sm" data-go="oppsett">Legg inn kapasitet</button>' : ''}</div><div class="small muted">Legg inn antall seter og åpningstider under Innstillinger → Kapasitet og åpningstider, så regner Restoq ut omsetning per setetime fra kassetallene.</div></div>` : '';
+  if (!kapReady(k)) return S.canManage && allowedView('oppsett') ? `<div class="card grid home-card" style="gap:10px"><div class="row between"><h3>RevPASH – omsetning per setetime</h3>${S.canManage && allowedView('oppsett') ? '<button class="btn sm" data-go="oppsett:sted">Legg inn kapasitet</button>' : ''}</div><div class="small muted">Legg inn antall seter og åpningstider under Innstillinger → Kapasitet og åpningstider, så regner Restoq ut omsetning per setetime fra kassetallene.</div></div>` : '';
   const today = C.today, yd = addDays(today, -1);
   const mon = addDays(today, -((pd(today).getDay() + 6) % 7));
   const pMon = addDays(mon, -7), pSun = addDays(mon, -1);
@@ -2288,7 +2290,7 @@ function revpashCardHtml(){
   const mx = Math.max(1, ...wd.map(x => x.v || 0));
   const bars = wd.some(x => x.v != null) ? `<div class="rp-bars">${wd.map(x => `<div class="rp-bar" title="${x.v == null ? '' : nf0.format(Math.round(x.v)) + ' kr'}"><span class="rp-v">${x.v == null ? '–' : nf0.format(Math.round(x.v))}</span><span class="rp-col"><span style="height:${x.v == null ? 0 : Math.max(4, Math.round(x.v / mx * 100))}%"></span></span><span class="rp-l">${x.name.slice(0, 3)}</span></div>`).join('')}</div>` : '';
   const out = k.seatsOut ? ` <span>Uteseter (${k.seatsOut}) regnes med</span> ${k.outFrom && k.outTo ? `<span class="notranslate">${k.outFrom.slice(3)}.${k.outFrom.slice(0, 2)}.–${k.outTo.slice(3)}.${k.outTo.slice(0, 2)}</span>` : '<span>ikke (sesong ikke satt)</span>'}.` : '';
-  return `<div class="card grid home-card" style="gap:12px" data-pltour="revpash"><div class="row between"><div class="row" style="gap:10px;align-items:baseline"><h3>RevPASH – omsetning per setetime</h3><span class="small muted card-per"><span>Uke ${isoWeek(pd(mon))}</span></span></div>${S.canManage && allowedView('oppsett') ? '<button class="btn sm" data-go="oppsett">Kapasitet</button>' : ''}</div>
+  return `<div class="card grid home-card" style="gap:12px" data-pltour="revpash"><div class="row between"><div class="row" style="gap:10px;align-items:baseline"><h3>RevPASH – omsetning per setetime</h3><span class="small muted card-per"><span>Uke ${isoWeek(pd(mon))}</span></span></div>${S.canManage && allowedView('oppsett') ? '<button class="btn sm" data-go="oppsett:sted">Kapasitet</button>' : ''}</div>
     <div class="grid g4 home-tiles">${tile('I går', `${cap(WDL[pd(yd).getDay()])} ${fmtD(yd)}`, R.yd)}${tile('Denne uka hittil', `<span>Uke ${isoWeek(pd(mon))}</span> ${per(mon, yd)}`, R.wk)}${tile('Forrige uke', `<span>Uke ${isoWeek(pd(pMon))}</span> ${per(pMon, pSun)}`, R.pw)}${tile('Snitt siste 4 uker', per(f4, pSun), R.w4)}</div>
     ${bars ? `<div class="small" style="font-weight:600">Per ukedag, siste 4 hele uker <span class="muted" style="font-weight:400">(kr per setetime)</span></div>${bars}` : ''}
     <div class="small muted"><span>Netto salg fra kassen (Katria) delt på setetimer (seter × åpne timer).</span> <span>${k.seatsIn} seter inne.</span>${out} <span>Dagens salg er ikke med før dagen er over.</span></div></div>`;
@@ -2331,37 +2333,54 @@ function vOppsett(){
   const avg4 = (() => { const s = {...set, expectedSales:null}; return expectedSales(s); })();
   const a13 = avg13(set);
   const weeks = [...set.weeks].sort((a,b) => a.from < b.from ? 1 : -1);
-  let h = `<div class="row between"><div><h2>Innstillinger</h2><div class="muted">${S.canManage ? 'Endringer gjelder for alle ansatte.' : 'Bare leder kan endre innstillingene.'}</div></div><button class="btn" data-go="oversikt">Tilbake</button></div>` + roNote();
-  h += `<div class="card grid" style="gap:12px"><h3>Bestillingsfrekvens per lagertype</h3><div class="small muted">Hvor ofte hver varetype bør fylles opp. Sjeldnere bestilling gir færre, større ordre (mindre frakt og gebyrer); ferskvare bestilles ofte for å holde den fersk. Appen bestiller aldri oftere enn leverandøren leverer, og aldri mer enn holdbarheten tåler.</div>
+  if (SETTAB0){ UI.setTab = SETTAB0; SETTAB0 = null; }
+  const SECS = [
+    ['sted', 'Stedet', 'Logo, firmafarger, seter og åpningstider for restauranten eller baren.'],
+    ['innkjop', 'Innkjøp og prognoser', 'Hvor ofte varene bestilles, og salget som forbruksprognosene bygger på.'],
+    ...(MODE_API && S.canManage ? [['brukere', 'Brukere og tilganger', 'Hvem som har tilgang til hva i Restoq.']] : []),
+    ...(MODE_API && S.canManage ? [['integrasjoner', 'Integrasjoner', 'Planday, regnskap, kassesystem, bookingsystem og API-nøkler.']] : []),
+    ['system', 'System og data', 'Sikkerhetskopi, eksport og nullstilling.'],
+  ];
+  if (!SECS.some(x => x[0] === UI.setTab)) UI.setTab = 'sted';
+  const SEC = SECS.find(x => x[0] === UI.setTab);
+  let h = `<div class="row between"><div><h2>Innstillinger</h2><div class="muted">${S.canManage ? 'Endringer gjelder for alle ansatte.' : 'Bare leder kan endre innstillingene.'}</div></div><button class="btn" data-go="oversikt">Tilbake</button></div>
+    <nav class="chips set-tabs" role="tablist" aria-label="Innstillinger">${SECS.map(([k, t]) => `<button class="chip ${UI.setTab === k ? 'on' : ''}" role="tab" aria-selected="${UI.setTab === k}" data-settab="${k}">${esc(t)}</button>`).join('')}</nav>
+    <div class="small muted" style="margin-top:-4px">${esc(SEC[2])}</div>` + roNote();
+  h += `<div class="card grid" style="gap:12px" data-sec="innkjop"><h3>Bestillingsfrekvens per lagertype</h3><div class="small muted">Hvor ofte hver varetype bør fylles opp. Sjeldnere bestilling gir færre, større ordre (mindre frakt og gebyrer); ferskvare bestilles ofte for å holde den fersk. Appen bestiller aldri oftere enn leverandøren leverer, og aldri mer enn holdbarheten tåler.</div>
     <div class="grid g4">${STORES.map(st => `<label class="f">${esc(st)} – dager mellom bestillinger<input type="text" inputmode="decimal" data-freq="${esc(st)}" value="${String(freqFor(set, st)).replace('.',',')}" ${roM()}><span class="small" style="font-weight:400">Anbefalt: ${esc(FREQ_TXT[st])} (${String(FREQ_DEFAULT[st]).replace('.',',')} d)</span></label>`).join('')}</div>
     <div class="row"><button class="btn sm" id="fDef" ${roM()}>Bruk anbefalte frekvenser</button></div></div>`;
-  h += `<div class="card grid" style="gap:12px"><h3>Forventet matsalg</h3><div class="small muted">Alle forbruksprognoser skaleres med dette tallet. Øk før travle uker (ferie, eventer), senk i stille perioder.</div>
+  h += `<div class="card grid" style="gap:12px" data-sec="innkjop"><h3>Forventet matsalg</h3><div class="small muted">Alle forbruksprognoser skaleres med dette tallet. Øk før travle uker (ferie, eventer), senk i stille perioder.</div>
     <div class="grid g3" style="align-items:end"><label class="f">Forventet matsalg per uke (kr eks. mva)<input type="text" inputmode="numeric" id="sExp" value="${set.expectedSales||''}" placeholder="Auto: ${nf0.format(avg4)}"></label>
     <div class="small"><div class="muted">Snitt siste 4 uker</div><b>${kr(avg4)}</b></div><div class="small"><div class="muted">Snitt 13 uker · faktor nå</div><b>${kr(a13)} · ${nf1.format(expectedSales(set)/(a13||1)*100)} %</b></div></div></div>`;
   // Salg totalt: lagt inn for hånd, ellers faktisk omsetning fra Planday for uka (hvis koblet til)
   const pdWeek = from => { const days = (S.planday && S.planday.days) || {}; let sum = 0, n = 0; for (let i = 0; i < 7; i++){ const d = days[addDays(from, i)]; if (d && d.actual != null){ sum += d.actual; n++; } } return n ? Math.round(sum) : null; };
-  h += `<div class="card grid" style="gap:12px"><h3>Salg per uke</h3><div class="small muted">Legg inn ny uke hver mandag (kr eks. mva, fra regnskapet: mat på konto 3000 + 3005). Snittet av salg mat de siste 4 ukene blir forventet salg når feltet over står tomt. Salg totalt hentes fra Planday når det ikke er lagt inn.</div>
+  h += `<div class="card grid" style="gap:12px" data-sec="innkjop"><h3>Salg per uke</h3><div class="small muted">Legg inn ny uke hver mandag (kr eks. mva, fra regnskapet: mat på konto 3000 + 3005). Snittet av salg mat de siste 4 ukene blir forventet salg når feltet over står tomt. Salg totalt hentes fra Planday når det ikke er lagt inn.</div>
     <div class="grid g4" style="align-items:end"><label class="f">Uke starter (mandag)<input type="date" id="wkFrom" value="${addDays(C.today, -((pd(C.today).getDay()+6)%7) - 7)}"></label><label class="f">Salg mat (kr eks. mva)<input type="text" inputmode="numeric" id="wkSales"></label><label class="f">Salg totalt (kr eks. mva)<input type="text" inputmode="numeric" id="wkTotal" placeholder="valgfritt"></label><button class="btn" id="wkAdd">Legg til uke</button></div>
     <div class="tblwrap" style="max-height:300px"><table><thead><tr><th>Uke</th><th>Fra</th><th class="n">Salg mat</th><th class="n">Salg totalt</th><th class="n">Andel mat</th><th></th></tr></thead><tbody>${weeks.map(w => { const pt = w.total == null ? pdWeek(w.from) : null; const tot = w.total ?? pt; return `<tr><td>${w.wk}</td><td>${fmtDL(w.from)}</td><td class="n">${kr(w.sales)}</td><td class="n">${tot != null ? kr(tot) + (pt != null ? ' <span class="isub">Planday</span>' : '') : '–'}</td><td class="n">${tot ? nf0.format(Math.round(w.sales / tot * 100)) + ' %' : '–'}</td><td class="n"><button class="btn sm danger" data-wkdel="${w.from}">Slett</button></td></tr>`; }).join('')}</tbody></table></div></div>`;
-  h += `<div class="row" style="justify-content:flex-end"><button class="btn primary lg" id="sSave" ${roM()}>Lagre innstillinger</button></div>`;
+  h += `<div class="row" style="justify-content:flex-end" data-sec="innkjop"><button class="btn primary lg" id="sSave" ${roM()}>Lagre innstillinger</button></div>`;
   // Hvelv: innlogginger (f.eks. til kassasystemet) som Restoq bruker til automatisk henting – bare administrator
-  if (MODE_API && PERMS.admin) h += `<div class="card grid" style="gap:10px" id="vaultCard"><h3 class="row" style="gap:8px">🔒 <span>Hvelv (innlogginger)</span></h3><div class="small muted">Lagre innlogginger Restoq skal bruke til å hente tall automatisk, f.eks. fra kassasystemet. Brukernavn og passord krypteres og vises aldri igjen etter at de er lagret – heller ikke for administrator. Bruk gjerne en egen bruker med bare lesetilgang i kassasystemet.</div><div id="vaultBox"><span class="spin"></span></div></div>`;
-  if (MODE_API && S.canManage && (S.integrations || {}).easytable) h += `<div class="card grid" style="gap:10px" id="etCard"><h3 class="row" style="gap:8px">${dotHtml(S.integrations.easytable.connected ? (S.integrations.easytable.error ? 'err' : 'ok') : 'off')}<span>Easytable (bookingsystem)</span></h3><div id="etBox"></div></div>`;
-  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="pdCard"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Planday</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'planday'))}</h3><div class="small muted">Omsetningsplan (budsjett) og faktisk omsetning per dag hentes fra Planday og vises i kalenderen på Oversikt.</div><div id="pdBody" class="muted small">Henter status …</div></div>`;
-  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="ttxCard"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Regnskap</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'accounting'))}</h3><div class="small muted">Regnskapssystem: Tripletex</div><div id="ttxBody" class="muted small">Henter status …</div></div>
-    <div class="card grid" style="gap:12px" id="keysCard"><div class="row between"><h3>API-nøkler</h3><button class="btn sm" id="kAdd">+ Ny API-nøkkel</button></div><div class="small muted">For skannere, EDI og andre systemer som skal registrere fakturaer og pakksedler i Restoq. Se <a href="/api-dokumentasjon" target="_blank" rel="noopener">API-dokumentasjonen</a>.</div><div id="keysList" class="muted small">Henter …</div></div>`;
-  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="usersCard"><div class="row between"><h3>Brukere</h3><button class="btn sm" id="uAdd">+ Ny bruker</button></div><div id="usersList" class="muted small">Henter brukere …</div></div>`;
-  if (MODE_API && S.canManage) h += '<div class="card grid" style="gap:12px" id="kapCard"></div>';
+  if (MODE_API && PERMS.admin) h += `<div class="card grid" style="gap:10px" id="vaultCard" data-sec="integrasjoner"><h3 class="row" style="gap:8px">🔒 <span>Hvelv (innlogginger)</span></h3><div class="small muted">Lagre innlogginger Restoq skal bruke til å hente tall automatisk, f.eks. fra kassasystemet. Brukernavn og passord krypteres og vises aldri igjen etter at de er lagret – heller ikke for administrator. Bruk gjerne en egen bruker med bare lesetilgang i kassasystemet.</div><div id="vaultBox"><span class="spin"></span></div></div>`;
+  if (MODE_API && S.canManage && (S.integrations || {}).easytable) h += `<div class="card grid" style="gap:10px" id="etCard" data-sec="integrasjoner"><h3 class="row" style="gap:8px">${dotHtml(S.integrations.easytable.connected ? (S.integrations.easytable.error ? 'err' : 'ok') : 'off')}<span>Easytable (bookingsystem)</span></h3><div id="etBox"></div></div>`;
+  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="pdCard" data-sec="integrasjoner"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Planday</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'planday'))}</h3><div class="small muted">Omsetningsplan (budsjett) og faktisk omsetning per dag hentes fra Planday og vises i kalenderen på Oversikt.</div><div id="pdBody" class="muted small">Henter status …</div></div>`;
+  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="ttxCard" data-sec="integrasjoner"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Regnskap</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'accounting'))}</h3><div class="small muted">Regnskapssystem: Tripletex</div><div id="ttxBody" class="muted small">Henter status …</div></div>
+    <div class="card grid" style="gap:12px" id="keysCard" data-sec="integrasjoner"><div class="row between"><h3>API-nøkler</h3><button class="btn sm" id="kAdd">+ Ny API-nøkkel</button></div><div class="small muted">For skannere, EDI og andre systemer som skal registrere fakturaer og pakksedler i Restoq. Se <a href="/api-dokumentasjon" target="_blank" rel="noopener">API-dokumentasjonen</a>.</div><div id="keysList" class="muted small">Henter …</div></div>`;
+  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="usersCard" data-sec="brukere"><div class="row between"><h3>Brukere</h3><button class="btn sm" id="uAdd">+ Ny bruker</button></div><div id="usersList" class="muted small">Henter brukere …</div></div>`;
+  if (MODE_API && S.canManage) h += '<div class="card grid" style="gap:12px" id="kapCard" data-sec="sted"></div>';
   const B = BRAND();
-  h += `<div class="card grid" style="gap:14px"><h3>Logo og firmafarger</h3><div class="small muted">Last opp logoen til baren eller restauranten. Appen foreslår firmafargene fra logoen, og du kan justere dem selv. Da ser appen ut som stedets egen, med «powered by Restoq» ved siden av logoen.</div>
+  h += `<div class="card grid" style="gap:14px" data-sec="sted" id="brandCard"><h3>Logo og firmafarger</h3><div class="small muted">Last opp logoen til baren eller restauranten. Appen foreslår firmafargene fra logoen, og du kan justere dem selv. Da ser appen ut som stedets egen, med «powered by Restoq» ved siden av logoen.</div>
     <div class="row"><img id="bLogoPrev" class="logoprev ${B.logo?'':'hide'}" src="${B.logo||''}" alt="Logo"><label class="btn primary" style="cursor:pointer">${B.logo?'Bytt logo':'Last opp logo'}<input type="file" id="bLogo" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hide" ${roM()}></label>${B.logo?'<button class="btn danger" id="bLogoDel">Fjern logo</button>':''}<span class="small muted">PNG eller SVG med gjennomsiktig bakgrunn ser best ut.</span></div>
     <div class="grid g2">
       <div class="f" style="display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;color:var(--muted)">Hovedfarge<div class="swatch"><input type="color" id="bHead" value="${B.head}"><span class="small">toppfelt og knapper</span></div></div>
       <div class="f" style="display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;color:var(--muted)">Aksentfarge<div class="swatch"><input type="color" id="bAccent" value="${B.accent}"><span class="small">streker og markering</span></div></div></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" id="bReset" ${roM()}>Tilbakestill</button><button class="btn primary" id="bSave" ${roM()}>Lagre logo og farger</button></div></div>`;
-  h += `<div class="card grid" style="gap:10px"><h3>Data</h3><div class="small muted">Sikkerhetskopi av alle tellinger, bestillinger, svinn og innstillinger.</div><div class="row"><button class="btn" id="dExp">Last ned sikkerhetskopi</button><button class="btn" id="dWaste">Svinnrapport (Excel)</button><label class="btn" style="cursor:pointer">Gjenopprett fra fil<input type="file" id="dImp" accept=".json" class="hide" ${roM()}></label></div></div>`;
-  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:10px;border-color:var(--red)"><h3>Nullstill kontoen</h3><div class="small muted">Sletter alle leverandører, varer, tellinger, bestillinger, avskrivninger, fakturaer, pakksedler, innstillinger og opplastede filer, så dere kan starte på nytt med Kom i gang. Brukere, logo og farger og stedets side beholdes. Kan ikke angres – last gjerne ned en sikkerhetskopi først.</div><div><button class="btn danger" id="resetAcc">Nullstill kontoen …</button></div></div>`;
+  h += `<div class="card grid" style="gap:10px" data-sec="system"><h3>Data</h3><div class="small muted">Sikkerhetskopi av alle tellinger, bestillinger, svinn og innstillinger.</div><div class="row"><button class="btn" id="dExp">Last ned sikkerhetskopi</button><button class="btn" id="dWaste">Svinnrapport (Excel)</button><label class="btn" style="cursor:pointer">Gjenopprett fra fil<input type="file" id="dImp" accept=".json" class="hide" ${roM()}></label></div></div>`;
+  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:10px;border-color:var(--red)" data-sec="system"><h3>Nullstill kontoen</h3><div class="small muted">Sletter alle leverandører, varer, tellinger, bestillinger, avskrivninger, fakturaer, pakksedler, innstillinger og opplastede filer, så dere kan starte på nytt med Kom i gang. Brukere, logo og farger og stedets side beholdes. Kan ikke angres – last gjerne ned en sikkerhetskopi først.</div><div><button class="btn danger" id="resetAcc">Nullstill kontoen …</button></div></div>`;
   $('#view').innerHTML = h;
+  // Rekkefølge innen seksjonene: logo før kapasitet; tilkoblinger før hvelv og API-nøkler
+  { const bc = $('#brandCard'), kc = $('#kapCard'); if (bc && kc) kc.before(bc); const vc = $('#vaultCard'), kk = $('#keysCard'); if (vc && kk) kk.before(vc); }
+  // Vis bare kortene i valgt seksjon (alle bygges, så knappene virker som før)
+  document.querySelectorAll('#view [data-sec]').forEach(el => { el.hidden = el.dataset.sec !== UI.setTab; });
+  document.querySelectorAll('[data-settab]').forEach(b => b.onclick = () => { UI.setTab = b.dataset.settab; render(); });
   if (!S.canManage) document.querySelectorAll('#view input, #view .chip[data-wd], #view button[data-wkdel], #wkAdd, #wkTotal').forEach(el => el.disabled = true);
   const read = () => { const s = set; s.expectedSales = num($('#sExp').value.replace(/\s/g,'')); s.freq = s.freq || {}; document.querySelectorAll('[data-freq]').forEach(inp => { const v = num(inp.value); s.freq[inp.dataset.freq] = v > 0 ? v : FREQ_DEFAULT[inp.dataset.freq]; }); document.querySelectorAll('[data-sp]').forEach(inp => { const [c,k] = inp.dataset.sp.split(':'); s.suppliers[c][k] = ['days','notes','orgnr'].includes(k) ? inp.value.trim() : (num(inp.value) ?? 0); }); return s; };
   $('#sSave').onclick = async () => { const r = read(); const cur = SET(); r.planday = cur.planday; r.categories = cur.categories ?? r.categories; await saveSettings(r); toast('Innstillingene er lagret.'); };
@@ -2752,9 +2771,9 @@ function setupTasks(){
     {k: 'nosup', req: true, label: 'Koble varer til leverandør', why: `${nNoSup} varer ble importert uten leverandør. De må kobles til leverandør før Restoq kan foreslå bestillinger.`, done: false, go: 'varer', btn: 'Koble', hide: !nNoSup},
     {k: 'count', req: true, label: 'Første varetelling', why: 'Uten telling vet ikke Restoq hva som står på lager, og kan ikke foreslå bestillinger.', done: !!C.cur, go: 'telling', btn: 'Tell'},
     {k: 'days', req: true, label: 'Leveringsdager per leverandør', why: 'Brukes til å regne ut når dere må bestille og hvor mye som må holde til neste levering.', done: sups.length > 0 && sups.every(s => String(s.days || '').trim() || (s.wd && s.wd.length)), go: 'leverandorer', btn: 'Sett opp'},
-    {k: 'sales', req: true, label: 'Forventet salg', why: 'Forbruket skaleres med salget. Legg inn salg per uke, eller koble Planday.', done: !!set.expectedSales || (set.weeks || []).length > 0 || !!pd.connected, go: 'oppsett', btn: 'Legg inn'},
-    {k: 'acc', req: false, label: 'Regnskap (Tripletex)', why: 'Henter fakturaer fra bilagsmottaket og sender dem tilbake med kontoforslag.', done: !!acc.connected, go: 'oppsett', btn: 'Koble til', hide: !acc.available},
-    {k: 'pd', req: false, label: 'Planday', why: 'Henter omsetningsplan og faktisk omsetning to ganger om dagen.', done: !!pd.connected, go: 'oppsett', btn: 'Koble til', hide: !pd.available},
+    {k: 'sales', req: true, label: 'Forventet salg', why: 'Forbruket skaleres med salget. Legg inn salg per uke, eller koble Planday.', done: !!set.expectedSales || (set.weeks || []).length > 0 || !!pd.connected, go: 'oppsett:innkjop', btn: 'Legg inn'},
+    {k: 'acc', req: false, label: 'Regnskap (Tripletex)', why: 'Henter fakturaer fra bilagsmottaket og sender dem tilbake med kontoforslag.', done: !!acc.connected, go: 'oppsett:integrasjoner', btn: 'Koble til', hide: !acc.available},
+    {k: 'pd', req: false, label: 'Planday', why: 'Henter omsetningsplan og faktisk omsetning to ganger om dagen.', done: !!pd.connected, go: 'oppsett:integrasjoner', btn: 'Koble til', hide: !pd.available},
   ].filter(t => !t.hide);
 }
 function setupChecklistHtml(opts = {}){
@@ -3013,11 +3032,13 @@ const permCols = () => [
 const permsFromBoxes = get => ({restoq: get('rreg') ? 'write' : get('rse') ? 'read' : 'none', pl: !!get('pl'), staff: !!get('st'), hrCheck: !!get('hk'), hrEmployees: !!get('ha'), hrContract: !!get('hc'), bookings: !!get('bk'), admin: !!get('adm')});
 const PERM_KEY = {pl: 'pl', st: 'staff', hk: 'hrCheck', ha: 'hrEmployees', hc: 'hrContract', bk: 'bookings', adm: 'admin'};
 const boxOn = (p, k) => k === 'rse' ? p.restoq !== 'none' : k === 'rreg' ? p.restoq === 'write' : !!p[PERM_KEY[k]];
+/** Første kolonne i hver gruppe får en skillelinje til venstre */
+const pmGs = c => { const cols = permCols(); const i = cols.findIndex(x => x[0] === c[0]); return i === 0 || cols[i - 1][2] !== c[2]; };
 function permHead(){
   const cols = permCols(); const groups = [];
   cols.forEach(c => { const g = groups[groups.length - 1]; if (g && g.name === c[2]) g.n++; else groups.push({name: c[2], n: 1}); });
-  return `<tr><th rowspan="2" class="pm-user">Bruker</th>${groups.map(g => `<th colspan="${g.n}" class="pm-group">${esc(g.name)}</th>`).join('')}<th rowspan="2" class="pm-act"></th></tr>
-    <tr>${cols.map(c => `<th class="pm-c">${esc(c[1])}</th>`).join('')}</tr>`;
+  return `<tr><th rowspan="2" class="pm-user">Bruker</th>${groups.map(g => `<th colspan="${g.n}" class="pm-group pm-gs">${esc(g.name)}</th>`).join('')}<th rowspan="2" class="pm-act"></th></tr>
+    <tr>${cols.map(c => `<th class="pm-c${pmGs(c) ? ' pm-gs' : ''}">${esc(c[1])}</th>`).join('')}</tr>`;
 }
 async function loadUsers(){
   const box = $('#usersList'); if (!box) return;
@@ -3032,9 +3053,9 @@ async function loadUsers(){
       <div class="tblwrap pm-wrap"><table class="permtbl"><thead>${permHead()}</thead><tbody>${j.users.map(u => `<tr data-urow="${u.id}">
         <td class="pm-user"><div class="iname" translate="no">${esc(u.name || '–')}${u.me ? ' <span class="small muted">(deg)</span>' : ''}</div><div class="isub"><span translate="no">${esc(u.email)}</span></div><div class="isub">${u.must_change_password ? '<span class="pill p-tell">invitert</span> ' : ''}${u.last_login_at ? `<span>Sist inne</span> ${fmtDL(String(u.last_login_at).slice(0, 10))}` : (u.must_change_password ? '' : '<span>Ikke logget inn</span>')}</div></td>
         ${u.perms.admin
-          ? `<td class="pm-all" colspan="${nAdm}"><span class="small muted">Har tilgang til alt</span>${cols.filter(c => c[0] !== 'adm').map(c => `<input type="checkbox" data-pk="${c[0]}" checked hidden>`).join('')}</td>`
-          : cols.filter(c => c[0] !== 'adm').map(c => `<td class="pm-c"><input type="checkbox" data-pk="${c[0]}" ${boxOn(u.perms, c[0]) ? 'checked' : ''} aria-label="${esc(c[2] + (c[1] ? ' ' + c[1] : ''))}"></td>`).join('')}
-        <td class="pm-c"><input type="checkbox" data-pk="adm" ${u.perms.admin ? 'checked' : ''} ${u.me ? 'disabled title="Du kan ikke fjerne din egen administratortilgang"' : ''} aria-label="Admin"></td>
+          ? `<td class="pm-all pm-gs" colspan="${nAdm}"><span class="small muted">Har tilgang til alt</span>${cols.filter(c => c[0] !== 'adm').map(c => `<input type="checkbox" data-pk="${c[0]}" checked hidden>`).join('')}</td>`
+          : cols.filter(c => c[0] !== 'adm').map(c => `<td class="pm-c${pmGs(c) ? ' pm-gs' : ''}"><input type="checkbox" data-pk="${c[0]}" ${boxOn(u.perms, c[0]) ? 'checked' : ''} aria-label="${esc(c[2] + (c[1] ? ' ' + c[1] : ''))}"></td>`).join('')}
+        <td class="pm-c pm-gs"><input type="checkbox" data-pk="adm" ${u.perms.admin ? 'checked' : ''} ${u.me ? 'disabled title="Du kan ikke fjerne din egen administratortilgang"' : ''} aria-label="Admin"></td>
         <td class="pm-act">${u.me ? '' : `<button class="btn sm" data-umore="${u.id}" data-uemail="${esc(u.email)}" data-uname="${esc(u.name || '')}" aria-label="Flere valg">Mer ▾</button>`}</td></tr>`).join('')}</tbody></table></div>`;
     box.querySelectorAll('[data-urow]').forEach(row => row.querySelectorAll('[data-pk]').forEach(cb => cb.onchange = async () => {
       const k = cb.dataset.pk; const q = key => row.querySelector(`[data-pk="${key}"]`);
@@ -3176,7 +3197,7 @@ function vBooking(){
       <div class="small muted">${S.canManage ? 'Koble til under Innstillinger → Easytable. Du trenger place token og API-nøkkel fra Easytable (Settings → Integrations → API).' : 'Administratoren kobler til Easytable under Innstillinger.'}</div>
       ${S.canManage ? '<div><button class="btn primary" id="etGoSet">Koble til Easytable</button></div>' : ''}</div>`;
     $('#view').innerHTML = h;
-    const gs = $('#etGoSet'); if (gs) gs.onclick = () => go('oppsett');
+    const gs = $('#etGoSet'); if (gs) gs.onclick = () => go('oppsett:integrasjoner');
     return;
   }
   // Har det gått mer enn en time siden siste henting, hentes dagstallene på nytt (én gang per økt)
