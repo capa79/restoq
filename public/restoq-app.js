@@ -2350,7 +2350,7 @@ function vOppsett(){
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="pdCard"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Planday</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'planday'))}</h3><div class="small muted">Omsetningsplan (budsjett) og faktisk omsetning per dag hentes fra Planday og vises i kalenderen på Oversikt.</div><div id="pdBody" class="muted small">Henter status …</div></div>`;
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="ttxCard"><h3 class="row" style="gap:8px">${(x => dotHtml(x.state) + '<span>Regnskap</span> <span class="small muted" style="font-weight:400">' + esc(STATE_TXT[x.state]) + '</span>')(integrationList().find(x => x.key === 'accounting'))}</h3><div class="small muted">Regnskapssystem: Tripletex</div><div id="ttxBody" class="muted small">Henter status …</div></div>
     <div class="card grid" style="gap:12px" id="keysCard"><div class="row between"><h3>API-nøkler</h3><button class="btn sm" id="kAdd">+ Ny API-nøkkel</button></div><div class="small muted">For skannere, EDI og andre systemer som skal registrere fakturaer og pakksedler i Restoq. Se <a href="/api-dokumentasjon" target="_blank" rel="noopener">API-dokumentasjonen</a>.</div><div id="keysList" class="muted small">Henter …</div></div>`;
-  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="usersCard"><div class="row between"><h3>Brukere</h3><button class="btn sm" id="uAdd">+ Legg til ansatt</button></div><div class="small muted">Ansatte kan telle, bestille, ta imot varer og føre avskrivning. Administratorer kan i tillegg legge til og fjerne brukere, endre roller og endre innstillinger, varer, leverandører, logo og fakturaer. Det må alltid være minst én administrator.</div><div id="usersList" class="muted small">Henter brukere …</div></div>`;
+  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:12px" id="usersCard"><div class="row between"><h3>Brukere</h3><button class="btn sm" id="uAdd">+ Ny bruker</button></div><div id="usersList" class="muted small">Henter brukere …</div></div>`;
   if (MODE_API && S.canManage) h += '<div class="card grid" style="gap:12px" id="kapCard"></div>';
   const B = BRAND();
   h += `<div class="card grid" style="gap:14px"><h3>Logo og firmafarger</h3><div class="small muted">Last opp logoen til baren eller restauranten. Appen foreslår firmafargene fra logoen, og du kan justere dem selv. Da ser appen ut som stedets egen, med «powered by Restoq» ved siden av logoen.</div>
@@ -3005,7 +3005,7 @@ const permCols = () => [
   ['rse', 'Se', 'Restoq'], ['rreg', 'Registrere', 'Restoq'],
   ...(BOOT && BOOT.plModule ? [['pl', 'Se', 'Økonomi']] : []),
   ...(BOOT && BOOT.staffModule ? [['st', 'Vaktplan', 'Personal']] : []),
-  ...(BOOT && BOOT.hrModule ? [['hk', 'Kontroll', 'Personal'], ['ha', 'Ansatte', 'Personal'], ['hc', 'Kontraktsautomat', 'Personal']] : []),
+  ...(BOOT && BOOT.hrModule ? [['hk', 'Kontroll', 'Personal'], ['ha', 'Ansatte', 'Personal'], ['hc', 'Kontrakt', 'Personal']] : []),
   ...(BOOT && BOOT.easytableModule ? [['bk', 'Se', 'Bookings']] : []),
   ['adm', '', 'Admin'],
 ];
@@ -3016,7 +3016,7 @@ const boxOn = (p, k) => k === 'rse' ? p.restoq !== 'none' : k === 'rreg' ? p.res
 function permHead(){
   const cols = permCols(); const groups = [];
   cols.forEach(c => { const g = groups[groups.length - 1]; if (g && g.name === c[2]) g.n++; else groups.push({name: c[2], n: 1}); });
-  return `<tr><th rowspan="2">Bruker</th>${groups.map(g => `<th colspan="${g.n}" class="pm-group">${esc(g.name)}</th>`).join('')}<th rowspan="2">Sist innlogget</th><th rowspan="2"></th></tr>
+  return `<tr><th rowspan="2" class="pm-user">Bruker</th>${groups.map(g => `<th colspan="${g.n}" class="pm-group">${esc(g.name)}</th>`).join('')}<th rowspan="2" class="pm-act"></th></tr>
     <tr>${cols.map(c => `<th class="pm-c">${esc(c[1])}</th>`).join('')}</tr>`;
 }
 async function loadUsers(){
@@ -3025,12 +3025,17 @@ async function loadUsers(){
     const j = await api('GET', '/api/users');
     box.className = '';
     const cols = permCols();
-    box.innerHTML = `<div class="small muted" style="margin-bottom:8px">Kryss av hva hver bruker skal ha tilgang til. <b>Se</b> = lese, <b>Registrere</b> = bestille, ta imot varer, telle og avskrive. <b>Admin</b> har alt, og er den eneste som endrer brukere, oppsett og beholdning manuelt.${BOOT && BOOT.hrModule ? ' Under <b>Personal</b>: <b>Kontroll</b> viser brudd og frister etter arbeidsmiljøloven, <b>Ansatte</b> er registeret med lønn og sykefravær, og <b>Kontraktsautomat</b> lager arbeidsavtaler – også den viser lønn og opplysninger om de ansatte. Bare administrator endrer innstillingene for Personal.' : ''} Endringer gjelder med en gang.</div>
-      <div class="tblwrap"><table class="permtbl"><thead>${permHead()}</thead><tbody>${j.users.map(u => `<tr data-urow="${u.id}">
-        <td><div class="iname" translate="no">${esc(u.name || '–')}${u.me ? ' <span class="small muted">(deg)</span>' : ''}</div><div class="isub" translate="no">${esc(u.email)}${u.must_change_password ? ' · <span class="pill p-tell">invitert</span>' : ''}</div></td>
-        ${cols.map(c => `<td class="pm-c"><input type="checkbox" data-pk="${c[0]}" ${boxOn(u.perms, c[0]) ? 'checked' : ''} ${u.perms.admin && c[0] !== 'adm' ? 'disabled' : ''} ${u.me && c[0] === 'adm' ? 'disabled title="Du kan ikke fjerne din egen administratortilgang"' : ''} aria-label="${esc(c[2] + (c[1] ? ' ' + c[1] : ''))}"></td>`).join('')}
-        <td class="small">${u.last_login_at ? fmtDL(String(u.last_login_at).slice(0, 10)) : '–'}</td>
-        <td class="n">${u.me ? '' : `<button class="btn sm" data-upw="${u.id}" data-uemail="${esc(u.email)}">Sett passord</button> <button class="btn sm" data-ureset="${esc(u.email)}" data-uname="${esc(u.name)}">Send midlertidig</button> <button class="btn sm danger" data-udel="${u.id}">Fjern</button>`}</td></tr>`).join('')}</tbody></table></div>`;
+    const nAdm = cols.length - 1;
+    box.innerHTML = `<details class="pm-help"><summary class="small">Hva betyr kolonnene?</summary><div class="small muted">
+        <b>Restoq</b>: <b>Se</b> = lese, <b>Registrere</b> = bestille, ta imot varer, telle og avskrive.${BOOT && BOOT.plModule ? ' <b>Økonomi</b>: resultat og budsjett.' : ''}${BOOT && (BOOT.staffModule || BOOT.hrModule) ? ' <b>Personal</b>:' : ''}${BOOT && BOOT.staffModule ? ' <b>Vaktplan</b> = vakter og timer fra Planday.' : ''}${BOOT && BOOT.hrModule ? ' <b>Kontroll</b> = brudd og frister etter arbeidsmiljøloven. <b>Ansatte</b> = registeret med lønn og sykefravær. <b>Kontrakt</b> = kontraktsautomaten (viser også lønn og opplysninger om de ansatte).' : ''}
+        <b>Admin</b> har alt og er den eneste som endrer brukere, oppsett og beholdning manuelt. Det må alltid være minst én administrator. Endringer gjelder med en gang.</div></details>
+      <div class="tblwrap pm-wrap"><table class="permtbl"><thead>${permHead()}</thead><tbody>${j.users.map(u => `<tr data-urow="${u.id}">
+        <td class="pm-user"><div class="iname" translate="no">${esc(u.name || '–')}${u.me ? ' <span class="small muted">(deg)</span>' : ''}</div><div class="isub"><span translate="no">${esc(u.email)}</span></div><div class="isub">${u.must_change_password ? '<span class="pill p-tell">invitert</span> ' : ''}${u.last_login_at ? `<span>Sist inne</span> ${fmtDL(String(u.last_login_at).slice(0, 10))}` : (u.must_change_password ? '' : '<span>Ikke logget inn</span>')}</div></td>
+        ${u.perms.admin
+          ? `<td class="pm-all" colspan="${nAdm}"><span class="small muted">Har tilgang til alt</span>${cols.filter(c => c[0] !== 'adm').map(c => `<input type="checkbox" data-pk="${c[0]}" checked hidden>`).join('')}</td>`
+          : cols.filter(c => c[0] !== 'adm').map(c => `<td class="pm-c"><input type="checkbox" data-pk="${c[0]}" ${boxOn(u.perms, c[0]) ? 'checked' : ''} aria-label="${esc(c[2] + (c[1] ? ' ' + c[1] : ''))}"></td>`).join('')}
+        <td class="pm-c"><input type="checkbox" data-pk="adm" ${u.perms.admin ? 'checked' : ''} ${u.me ? 'disabled title="Du kan ikke fjerne din egen administratortilgang"' : ''} aria-label="Admin"></td>
+        <td class="pm-act">${u.me ? '' : `<button class="btn sm" data-umore="${u.id}" data-uemail="${esc(u.email)}" data-uname="${esc(u.name || '')}" aria-label="Flere valg">Mer ▾</button>`}</td></tr>`).join('')}</tbody></table></div>`;
     box.querySelectorAll('[data-urow]').forEach(row => row.querySelectorAll('[data-pk]').forEach(cb => cb.onchange = async () => {
       const k = cb.dataset.pk; const q = key => row.querySelector(`[data-pk="${key}"]`);
       if (k === 'rreg' && cb.checked && q('rse')) q('rse').checked = true;   // Registrere gir også Se
@@ -3043,9 +3048,20 @@ async function loadUsers(){
         else row.querySelectorAll('[data-pk]').forEach(x => { x.checked = boxOn(r.perms, x.dataset.pk); });
       } catch(e){ toast(e.message || 'Kunne ikke lagre.'); loadUsers(); }
     }));
-    box.querySelectorAll('[data-udel]').forEach(b => b.onclick = () => confirmBox('Fjerne brukeren?', 'Brukeren mister tilgangen med en gang.', 'Fjern', async () => { try { await api('DELETE', '/api/users/' + b.dataset.udel); } catch(e){ toast(e.message || 'Kunne ikke fjerne.'); } loadUsers(); }));
-    box.querySelectorAll('[data-ureset]').forEach(b => b.onclick = () => inviteUser({email: b.dataset.ureset, name: b.dataset.uname}));
-    box.querySelectorAll('[data-upw]').forEach(b => b.onclick = () => setPasswordModal(b.dataset.upw, b.dataset.uemail));
+    // «Mer»: passord og fjerning samlet i ett vindu, så tabellen får plass
+    box.querySelectorAll('[data-umore]').forEach(b => b.onclick = () => {
+      const id = b.dataset.umore, email = b.dataset.uemail, name = b.dataset.uname;
+      modal(`<h3 translate="no">${esc(name || email)}</h3><div class="muted small" translate="no">${esc(email)}</div>
+        <div class="grid" style="gap:8px;margin-top:8px">
+          <button class="btn" id="umPw">Sett passord …</button><div class="small muted" style="margin-top:-4px">Du velger passordet og gir det til brukeren selv.</div>
+          <button class="btn" id="umReset">Send nytt midlertidig passord på e-post …</button>
+          <button class="btn danger" id="umDel">Fjern brukeren …</button></div>
+        <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" data-close>Lukk</button></div>`, m => {
+        m.querySelector('#umPw').onclick = () => { closeModal(); setPasswordModal(id, email); };
+        m.querySelector('#umReset').onclick = () => { closeModal(); inviteUser({email, name}); };
+        m.querySelector('#umDel').onclick = () => { closeModal(); confirmBox('Fjerne brukeren?', 'Brukeren mister tilgangen med en gang.', 'Fjern', async () => { try { await api('DELETE', '/api/users/' + id); } catch(e){ toast(e.message || 'Kunne ikke fjerne.'); } loadUsers(); }); };
+      });
+    });
   } catch(e){ box.textContent = 'Kunne ikke hente brukerne.'; }
   const add = $('#uAdd'); if (add) add.onclick = () => inviteUser(null);
 }

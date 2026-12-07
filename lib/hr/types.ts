@@ -90,6 +90,9 @@ export type Employee = {
   contract?: { generatedAt?: string | null; signedAt?: string | null; lang?: string };
   /** Arbeidsavtaler lagret i Restoq (Word fra kontraktsautomaten, eller opplastet signert avtale). Filene ligger i «files» med id «hr-…». */
   documents?: HrDoc[];
+  /** Kontonummer for lønn, kryptert (lib/crypto.ts). Klarteksten sendes aldri til nettleseren – bare de fire siste sifrene. */
+  bankAccountEnc?: string | null;
+  bankAccountLast4?: string | null;
   appraisals?: Appraisal[];
   sick?: SickLeave[];
   createdAt?: string;

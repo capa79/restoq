@@ -1,4 +1,5 @@
 // Kontroll av data fra skjemaene i Personal før lagring.
+import { encrypt } from "../crypto";
 import { newId } from "./store";
 import type { Employee, HrSettings, SickLeave } from "./types";
 import { DEFAULT_SETTINGS } from "./store";
@@ -59,6 +60,7 @@ export function sanitizeEmployee(input: unknown, prev: Employee | null, by: stri
     // Kobling til Tripletex settes av serveren ved oppdatering, eller når opplysninger er hentet derfra (tripletexLink) og den ansatte ikke er koblet fra før
     tripletexId: prev?.tripletexId ?? numb(link.id, 1, 1e12) ?? null, tripletexEmploymentId: prev?.tripletexId ? prev?.tripletexEmploymentId ?? null : numb(link.employmentId, 1, 1e12) ?? prev?.tripletexEmploymentId ?? null, sync: prev?.sync,
     occupationCode: line(o.occupationCode, 12).replace(/[^\d]/g, ""),
+    ...bankAccount(o, prev),
     documents: prev?.documents ?? [], // settes bare av serveren (lagring/opplasting av avtaler)
     contract: { generatedAt: prev?.contract?.generatedAt ?? null, signedAt: date((o.contract as Record<string, unknown> | undefined)?.signedAt) || null, lang: prev?.contract?.lang },
     appraisals: Array.isArray(o.appraisals) ? (o.appraisals as Record<string, unknown>[]).slice(0, 50).map((a) => ({ id: typeof a?.id === "string" && ID.test(a.id) ? a.id : newId("m"), date: date(a?.date), note: line(a?.note, 300) })).filter((a) => a.date).sort((a, b) => b.date.localeCompare(a.date)) : prev?.appraisals ?? [],
@@ -94,4 +96,24 @@ export function sanitizeSettings(input: unknown, prev: HrSettings): HrSettings {
     },
     org: { safetyRep: line(org.safetyRep, 160), safetyRepAt: date(org.safetyRepAt), hmsCourseAt: date(org.hmsCourseAt), injuryInsurance: line(org.injuryInsurance, 160), pensionScheme: line(org.pensionScheme, 160) },
   };
+}
+
+/** Kontonummer (11 siffer, modulus 11) lagres kryptert. Klienten sender `bankAccount` for å sette nytt nummer og
+ *  `bankAccountClear: true` for å fjerne det; ellers beholdes det lagrede. Ugyldig nummer avvises. */
+export function kontoOk(v: string) {
+  const d = v.replace(/\D/g, "");
+  if (d.length !== 11) return false;
+  const w = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  let k = 11 - (w.reduce((a, x, i) => a + x * Number(d[i]), 0) % 11);
+  if (k === 11) k = 0;
+  return k !== 10 && k === Number(d[10]);
+}
+function bankAccount(o: Record<string, unknown>, prev: { bankAccountEnc?: string | null; bankAccountLast4?: string | null } | null | undefined) {
+  if (o.bankAccountClear === true) return { bankAccountEnc: null, bankAccountLast4: null };
+  const raw = typeof o.bankAccount === "string" ? o.bankAccount.replace(/\D/g, "") : "";
+  if (raw) {
+    if (!kontoOk(raw)) throw new Error("Kontonummeret er ikke gyldig (11 siffer, kontrollsiffer stemmer ikke).");
+    return { bankAccountEnc: encrypt(raw), bankAccountLast4: raw.slice(-4) };
+  }
+  return { bankAccountEnc: prev?.bankAccountEnc ?? null, bankAccountLast4: prev?.bankAccountLast4 ?? null };
 }
