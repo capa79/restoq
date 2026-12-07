@@ -8,7 +8,7 @@ export const maxDuration = 120;
 
 /** Kjører kontrollen ({weeksBack, weeksAhead}). Ingen AI – regnes ut i lib/hr/rules.ts og obligations.ts. */
 export async function POST(req: Request) {
-  const u = await hrUser(req, true);
+  const u = await hrUser(req, true, ["kontroll"]);
   if (u instanceof Response) return u;
   const b = (await req.json().catch(() => ({}))) as { weeksBack?: number; weeksAhead?: number };
   const weeksBack = Math.round(Number(b.weeksBack) || 4), weeksAhead = Math.round(Number(b.weeksAhead ?? 2));

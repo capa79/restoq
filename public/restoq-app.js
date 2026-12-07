@@ -431,10 +431,12 @@ const DISPO = [
   ['dispo','Oversikt'], ['bestill','Bestill'], ['leverandorer','Leverandører'], ['varer','Varer'], ['faktura','Varekontroll'], ['svinn','Avskrivning'], ['telling','Varetelling'],
 ];
 const DISPO_VIEWS = new Set(DISPO.map(x => x[0]));
-/* Personal: vaktplanen fra Planday og personalmodulen (ansattregister, kontroll mot arbeidsmiljøloven og kontraktsautomat –
- * bare kundens administrator; koden lastes fra /app/personal-modul.js). Egen meny inne i Personal når det er flere sider. */
+/* Personal: vaktplanen fra Planday og personalmodulen (kontroll mot arbeidsmiljøloven, ansattregister og kontraktsautomat;
+ * koden lastes fra /app/personal-modul.js). Administratoren gir hver bruker tilgang til sidene hver for seg (Innstillinger → Brukere).
+ * Egen meny inne i Personal når det er flere sider. */
+const HR_PAGE = {hrkontroll: 'kontroll', hransatte: 'ansatte', hrkontrakt: 'kontrakt'};
 const PERSONAL = [['staff','Vaktplan'], ['hrkontroll','Kontroll'], ['hransatte','Ansatte'], ['hrkontrakt','Kontraktsautomat']]
-  .filter(([k]) => k === 'staff' ? !!(MODE_API && BOOT && BOOT.staffPlan) : !!(MODE_API && BOOT && BOOT.hr));
+  .filter(([k]) => k === 'staff' ? !!(MODE_API && BOOT && BOOT.staffPlan) : !!(MODE_API && BOOT && BOOT.hr && BOOT.hrAccess && BOOT.hrAccess[HR_PAGE[k]]));
 const PERSONAL_VIEWS = new Set(PERSONAL.map(x => x[0]).concat('staff'));
 const TABS = [
   ['oversikt','Oversikt','<path d="M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z"/>'],
@@ -449,7 +451,7 @@ const TABS = [
 ].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'staff' || (MODE_API && BOOT && BOOT.staff === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] !== 'dispo'));
 /** Varemottak ligger nå som egen fane inne i Varekontroll; gamle lenker til #mottak åpner den. */
 let KTAB0 = null;
-const viewOf = v => { if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } if (v === 'staff' && MODE_API && BOOT && !BOOT.staffPlan && BOOT.hr) return 'hrkontroll'; return v; };
+const viewOf = v => { if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } if (v === 'staff' && MODE_API && BOOT && !BOOT.staffPlan && PERSONAL.length) return PERSONAL[0][0]; return v; };
 const takeKtab = () => { if (KTAB0){ UI.kTab = KTAB0; KTAB0 = null; } };
 /** Sider brukeren kan åpne: fanene + innstillinger o.l. (ikke uten Restoq-tilgang) */
 const allowedView = v => TABS.some(t => t[0] === v) || PERSONAL.some(t => t[0] === v) || (!NO_RESTOQ && !PL_ONLY && (DISPO_VIEWS.has(v) || ['oppsett', 'komigang', 'revisjon'].includes(v)));
@@ -3002,13 +3004,15 @@ async function wzRun(){
 const permCols = () => [
   ['rse', 'Se', 'Restoq'], ['rreg', 'Registrere', 'Restoq'],
   ...(BOOT && BOOT.plModule ? [['pl', 'Se', 'Økonomi']] : []),
-  ...(BOOT && BOOT.staffModule ? [['st', 'Se', 'Personal']] : []),
+  ...(BOOT && BOOT.staffModule ? [['st', 'Vaktplan', 'Personal']] : []),
+  ...(BOOT && BOOT.hrModule ? [['hk', 'Kontroll', 'Personal'], ['ha', 'Ansatte', 'Personal'], ['hc', 'Kontraktsautomat', 'Personal']] : []),
   ...(BOOT && BOOT.easytableModule ? [['bk', 'Se', 'Bookings']] : []),
   ['adm', '', 'Admin'],
 ];
 /** Avkrysninger → tilganger (Registrere gir også Se; Admin gir alt) */
-const permsFromBoxes = get => ({restoq: get('rreg') ? 'write' : get('rse') ? 'read' : 'none', pl: !!get('pl'), staff: !!get('st'), bookings: !!get('bk'), admin: !!get('adm')});
-const boxOn = (p, k) => k === 'rse' ? p.restoq !== 'none' : k === 'rreg' ? p.restoq === 'write' : k === 'pl' ? p.pl : k === 'st' ? !!p.staff : k === 'bk' ? p.bookings : p.admin;
+const permsFromBoxes = get => ({restoq: get('rreg') ? 'write' : get('rse') ? 'read' : 'none', pl: !!get('pl'), staff: !!get('st'), hrCheck: !!get('hk'), hrEmployees: !!get('ha'), hrContract: !!get('hc'), bookings: !!get('bk'), admin: !!get('adm')});
+const PERM_KEY = {pl: 'pl', st: 'staff', hk: 'hrCheck', ha: 'hrEmployees', hc: 'hrContract', bk: 'bookings', adm: 'admin'};
+const boxOn = (p, k) => k === 'rse' ? p.restoq !== 'none' : k === 'rreg' ? p.restoq === 'write' : !!p[PERM_KEY[k]];
 function permHead(){
   const cols = permCols(); const groups = [];
   cols.forEach(c => { const g = groups[groups.length - 1]; if (g && g.name === c[2]) g.n++; else groups.push({name: c[2], n: 1}); });
@@ -3021,7 +3025,7 @@ async function loadUsers(){
     const j = await api('GET', '/api/users');
     box.className = '';
     const cols = permCols();
-    box.innerHTML = `<div class="small muted" style="margin-bottom:8px">Kryss av hva hver bruker skal ha tilgang til. <b>Se</b> = lese, <b>Registrere</b> = bestille, ta imot varer, telle og avskrive. <b>Admin</b> har alt, og er den eneste som endrer brukere, oppsett og beholdning manuelt. Endringer gjelder med en gang.</div>
+    box.innerHTML = `<div class="small muted" style="margin-bottom:8px">Kryss av hva hver bruker skal ha tilgang til. <b>Se</b> = lese, <b>Registrere</b> = bestille, ta imot varer, telle og avskrive. <b>Admin</b> har alt, og er den eneste som endrer brukere, oppsett og beholdning manuelt.${BOOT && BOOT.hrModule ? ' Under <b>Personal</b>: <b>Kontroll</b> viser brudd og frister etter arbeidsmiljøloven, <b>Ansatte</b> er registeret med lønn og sykefravær, og <b>Kontraktsautomat</b> lager arbeidsavtaler – også den viser lønn og opplysninger om de ansatte. Bare administrator endrer innstillingene for Personal.' : ''} Endringer gjelder med en gang.</div>
       <div class="tblwrap"><table class="permtbl"><thead>${permHead()}</thead><tbody>${j.users.map(u => `<tr data-urow="${u.id}">
         <td><div class="iname" translate="no">${esc(u.name || '–')}${u.me ? ' <span class="small muted">(deg)</span>' : ''}</div><div class="isub" translate="no">${esc(u.email)}${u.must_change_password ? ' · <span class="pill p-tell">invitert</span>' : ''}</div></td>
         ${cols.map(c => `<td class="pm-c"><input type="checkbox" data-pk="${c[0]}" ${boxOn(u.perms, c[0]) ? 'checked' : ''} ${u.perms.admin && c[0] !== 'adm' ? 'disabled' : ''} ${u.me && c[0] === 'adm' ? 'disabled title="Du kan ikke fjerne din egen administratortilgang"' : ''} aria-label="${esc(c[2] + (c[1] ? ' ' + c[1] : ''))}"></td>`).join('')}

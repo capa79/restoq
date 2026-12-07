@@ -4,7 +4,7 @@ import { hrUser } from "@/lib/hr/store";
 
 /** Henter den ansattes opplysninger fra Planday og Tripletex til sammenligning (leser bare, lagrer ingenting). */
 export async function POST(req: Request) {
-  const u = await hrUser(req);
+  const u = await hrUser(req, false, ["ansatte", "kontrakt"]);
   if (u instanceof Response) return u;
   const b = (await req.json().catch(() => ({}))) as { employee?: Record<string, unknown>; planday?: unknown; tripletex?: unknown };
   const o = b.employee ?? {};

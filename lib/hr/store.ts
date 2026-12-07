@@ -1,6 +1,7 @@
 // Tilgang og lagring for Personal (HR). Tilleggsmodul, på som standard; kan slås av per kunde i /admin.
-// Bare kundens administrator (rolle owner) har tilgang – ikke ansatte og ikke Restoq-admin som har åpnet kunden,
-// fordi registeret inneholder personopplysninger (lønn, sykefravær). Dataene ligger i docs (col «hr»), som holdes
+// Kundens administrator (rolle owner) har alt. Andre brukere får Kontroll, Ansatte og Kontraktsautomat hver for seg i
+// tilgangstabellen (Innstillinger → Brukere), fordi registeret inneholder personopplysninger (lønn, sykefravær).
+// Restoq-admin som har åpnet kunden har ikke tilgang. Dataene ligger i docs (col «hr»), som holdes
 // utenfor /api/data (der alle ansatte får dataene) og utenfor «Nullstill kontoen».
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -17,15 +18,29 @@ export async function hrEnabled(orgId: number): Promise<boolean> {
   return !!r && r.modules?.hr !== false;
 }
 
-/** Kundens administrator (owner), og modulen er på for kunden */
-export async function canUseHr(u: Pick<CurrentUser, "role" | "org_id">): Promise<boolean> {
-  return u.role === "owner" && !!u.org_id && (await hrEnabled(u.org_id));
+/** Sidene i Personal som styres per bruker (Vaktplan styres av perms.staff og krever Planday) */
+export type HrArea = "kontroll" | "ansatte" | "kontrakt";
+export function hrAreas(u: Pick<CurrentUser, "role" | "perms">): Record<HrArea, boolean> & { admin: boolean } {
+  const owner = u.role === "owner";
+  return { admin: owner, kontroll: owner || !!u.perms?.hrCheck, ansatte: owner || !!u.perms?.hrEmployees, kontrakt: owner || !!u.perms?.hrContract };
 }
 
-export async function hrUser(req: Request, write = false): Promise<CurrentUser | NextResponse> {
+/** Modulen er på for kunden, og brukeren har minst én av sidene Kontroll, Ansatte og Kontraktsautomat */
+export async function canUseHr(u: Pick<CurrentUser, "role" | "org_id" | "perms">): Promise<boolean> {
+  if (!u.org_id || (u.role !== "owner" && u.role !== "staff")) return false;
+  const a = hrAreas(u);
+  return (a.kontroll || a.ansatte || a.kontrakt) && (await hrEnabled(u.org_id));
+}
+
+/** Krever tilgang til Personal; need = minst én av sidene (eller «admin» for innstillingene) */
+export async function hrUser(req: Request, write = false, need?: (HrArea | "admin")[]): Promise<CurrentUser | NextResponse> {
   const u = await apiUser(req, write);
   if (u instanceof Response) return u;
   if (!(await canUseHr(u))) return json({ error: "Fant ikke siden." }, 404);
+  if (need?.length) {
+    const a = hrAreas(u);
+    if (!need.some((k) => a[k])) return json({ error: "Du har ikke tilgang til denne delen av Personal. Kundens administrator gir tilgang under Innstillinger → Brukere." }, 403);
+  }
   return u;
 }
 

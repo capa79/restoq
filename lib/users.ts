@@ -11,6 +11,9 @@ function welcomeText(p: Perms, org: string) {
   else if (p.restoq === "read") parts.push("lager og innkjøp (lesetilgang)");
   if (p.pl) parts.push("resultatregnskapet (P/L, lesetilgang)");
   if (p.staff) parts.push("vaktplanen fra Planday (Personal)");
+  if (p.hrCheck) parts.push("kontrollen mot arbeidsmiljøloven (Personal)");
+  if (p.hrEmployees) parts.push("ansattregisteret (Personal)");
+  if (p.hrContract) parts.push("kontraktsautomaten (Personal)");
   if (p.bookings) parts.push("bookinger fra Easytable");
   return `Du har fått tilgang til ${parts.length ? parts.join(", ") : "Restoq"} for ${org} i Restoq.`;
 }

@@ -3,7 +3,7 @@ import { audit } from "@/lib/db";
 import { invoiceReaderEnabled } from "@/lib/invoice-reader";
 import { plandayConnected, todayOslo } from "@/lib/hr/check";
 import { tripletexStatus } from "@/lib/tripletex";
-import { getSettings, hrUser, latestRun, listEmployees, putSettings, refreshEmployerFromBrreg } from "@/lib/hr/store";
+import { getSettings, hrAreas, hrUser, latestRun, listEmployees, putSettings, refreshEmployerFromBrreg } from "@/lib/hr/store";
 import { sanitizeSettings } from "@/lib/hr/sanitize";
 
 // Personal (HR): alt modulen trenger ved oppstart. Bare kundens administrator (se lib/hr/store.ts).
@@ -11,12 +11,12 @@ export async function GET(req: Request) {
   const u = await hrUser(req);
   if (u instanceof Response) return u;
   const [settings, employees, latest, planday, ttx] = await Promise.all([getSettings(u.org_id!), listEmployees(u.org_id!), latestRun(u.org_id!), plandayConnected(u.org_id!), tripletexStatus(u.org_id!)]);
-  return json({ settings, employees, latest, planday, tripletex: ttx.connected, tripletexEnv: ttx.env, ai: invoiceReaderEnabled(), today: todayOslo() });
+  return json({ settings, employees, latest, planday, tripletex: ttx.connected, tripletexEnv: ttx.env, ai: invoiceReaderEnabled(), today: todayOslo(), access: hrAreas(u) });
 }
 
 /** Lagre innstillinger ({settings}) eller hent arbeidsgiver på nytt fra Enhetsregisteret ({brreg: true}) */
 export async function PUT(req: Request) {
-  const u = await hrUser(req, true);
+  const u = await hrUser(req, true, ["admin"]);
   if (u instanceof Response) return u;
   const body = (await req.json().catch(() => null)) as { settings?: unknown; brreg?: boolean } | null;
   if (!body) return json({ error: "Ugyldig forespørsel." }, 400);

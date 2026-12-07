@@ -5,7 +5,7 @@ import { sanitizeEmployee } from "@/lib/hr/sanitize";
 
 /** Ny eller endret ansatt ({employee}), eller flere nye fra Planday ({import: [{name, plandayId}]}) */
 export async function POST(req: Request) {
-  const u = await hrUser(req, true);
+  const u = await hrUser(req, true, ["ansatte", "kontrakt"]);
   if (u instanceof Response) return u;
   const body = (await req.json().catch(() => null)) as { employee?: { id?: string }; import?: { name?: string; plandayId?: number }[] } | null;
   if (!body) return json({ error: "Ugyldig forespørsel." }, 400);

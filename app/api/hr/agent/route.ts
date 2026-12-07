@@ -11,7 +11,7 @@ export const maxDuration = 150;
 
 /** Personal-agenten: prioritert handlingsplan og utkast ut fra en kontroll ({runId}) */
 export async function POST(req: Request) {
-  const u = await hrUser(req, true);
+  const u = await hrUser(req, true, ["kontroll"]);
   if (u instanceof Response) return u;
   if (!invoiceReaderEnabled()) return json({ error: "AI-hjelp er ikke satt opp (ANTHROPIC_API_KEY i Render)." }, 503);
   const b = (await req.json().catch(() => ({}))) as { runId?: string };
