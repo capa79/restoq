@@ -1,7 +1,8 @@
 import { json } from "@/lib/api-auth";
 import { audit } from "@/lib/db";
-import { getEmployee, hrUser, putEmployee } from "@/lib/hr/store";
+import { getEmployee, hrUser, listEmployees, putEmployee } from "@/lib/hr/store";
 import { sanitizeEmployee } from "@/lib/hr/sanitize";
+import { plandayMany } from "@/lib/hr/pull";
 
 /** Ny eller endret ansatt ({employee}), eller flere nye fra Planday ({import: [{name, plandayId}]}) */
 export async function POST(req: Request) {
@@ -11,13 +12,20 @@ export async function POST(req: Request) {
   if (!body) return json({ error: "Ugyldig forespørsel." }, 400);
   if (Array.isArray(body.import)) {
     const out = [];
-    for (const x of body.import.slice(0, 200)) {
-      const e = sanitizeEmployee({ name: x.name, plandayId: x.plandayId, employment: "fast" }, null, u.email);
+    // Hopp over dem som allerede er koblet til samme Planday-ansatt (ingen dubletter i registeret)
+    const linked = new Set((await listEmployees(u.org_id!)).map((e) => Number(e.plandayId)).filter(Boolean));
+    const list = body.import.slice(0, 200).filter((x) => !linked.has(Number(x.plandayId)));
+    // Fyll ansattkortet med opplysningene fra Planday (navn, e-post, mobil, adresse, fødselsdato, startdato, stilling) – bare lesing i Planday
+    const pd = await plandayMany(u.org_id!, list.map((x) => Number(x.plandayId)).filter((n) => Number.isInteger(n) && n > 0)).catch(() => new Map());
+    for (const x of list) {
+      const v = pd.get(Number(x.plandayId));
+      const extra = v && !("error" in v) ? Object.fromEntries(Object.entries(v).filter(([, val]) => val)) : {};
+      const e = sanitizeEmployee({ name: x.name, ...extra, plandayId: x.plandayId, employment: "fast" }, null, u.email);
       if (typeof e === "string") continue;
       await putEmployee(u.org_id!, e, u.id);
       out.push(e);
     }
-    await audit(u.email, "hentet ansatte fra Planday", `${out.length} ansatte`, u.org_id);
+    await audit(u.email, "hentet ansatte fra Planday", `${out.length} ansatte (med opplysninger fra Planday)`, u.org_id);
     return json({ employees: out });
   }
   const id = typeof body.employee?.id === "string" ? body.employee.id : "";
