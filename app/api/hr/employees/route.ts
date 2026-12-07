@@ -19,7 +19,8 @@ export async function POST(req: Request) {
     const pd = await plandayMany(u.org_id!, list.map((x) => Number(x.plandayId)).filter((n) => Number.isInteger(n) && n > 0)).catch(() => new Map());
     for (const x of list) {
       const v = pd.get(Number(x.plandayId));
-      const extra = v && !("error" in v) ? Object.fromEntries(Object.entries(v).filter(([, val]) => val)) : {};
+      const extra: Record<string, unknown> = v && !("error" in v) ? Object.fromEntries(Object.entries(v).filter(([, val]) => val)) : {};
+      if (extra.pay && typeof extra.pay === "object") { const p = extra.pay as { payType: string; pay: number }; extra.payType = p.payType; extra.pay = p.pay; }
       const e = sanitizeEmployee({ name: x.name, ...extra, plandayId: x.plandayId, employment: "fast" }, null, u.email);
       if (typeof e === "string") continue;
       await putEmployee(u.org_id!, e, u.id);

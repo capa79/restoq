@@ -8,10 +8,11 @@ import { tripletexStatus, ttx } from "../tripletex";
 import { plandayConnected } from "./check";
 import { HR_TRIPLETEX, phoneNo, plandaySearch, ttxSearch, type Candidate } from "./sync";
 import type { Employee } from "./types";
+import { getSettings } from "./store";
 
 export type Src = "planday" | "tripletex";
 /** Feltene som kan hentes. «pay» setter både lønnsform og beløp. */
-export type Vals = Partial<{ name: string; email: string; phone: string; address: string; birthDate: string; startDate: string; endDate: string; position: string; employment: "fast" | "midlertidig"; percent: number; pay: { payType: "time" | "maaned"; pay: number }; occupationCode: string }>;
+export type Vals = Partial<{ name: string; email: string; phone: string; address: string; birthDate: string; startDate: string; endDate: string; position: string; employment: "fast" | "midlertidig"; percent: number; hoursWeek: number; pay: { payType: "time" | "maaned"; pay: number }; occupationCode: string }>;
 export type Side = { connected: boolean; id?: number | null; employmentId?: number | null; candidates?: Candidate[]; values?: Vals; error?: string; note?: string };
 
 const iso = (s: unknown) => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : "");
@@ -26,29 +27,58 @@ function autoPick(c: Candidate[], email?: string) {
   return hit.length === 1 ? hit[0].id : null;
 }
 
-/** Planday-ansatt → feltene i ansattkortet */
+/** Planday-ansatt → feltene i ansattkortet. workHours i Planday er timer per måned; omregnes til timer per uke (× 12 / 52)
+ *  og stillingsprosent ut fra timer i 100 % stilling (Innstillinger → Arbeidsavtalen, standard 37,5). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapPlanday(x: any): Vals {
-  const cc = str(x.cellPhoneCountryCode ?? x.cellPhoneCountryId);
+function mapPlanday(x: any, fullTime: number): Vals {
+  const prefix = str(x.cellPhoneCountryPrefix).replace(/^\+?/, "+");
   const cell = str(x.cellPhone);
+  const month = Number(x.workHours);
+  const week = month > 0 ? Math.round(((month * 12) / 52) * 100) / 100 : 0;
   return {
     name: `${str(x.firstName)} ${str(x.lastName)}`.trim(),
     email: str(x.email) || (str(x.userName).includes("@") ? str(x.userName) : ""),
-    phone: cell ? (cc && /^\+?\d+$/.test(cc) && !cell.startsWith("+") ? `+${cc.replace(/^\+/, "")} ${cell}` : cell) : "",
-    address: addr(str(x.street1), str(x.zip), str(x.city)),
+    phone: cell ? (prefix.length > 1 && !cell.startsWith("+") ? `${prefix} ${cell}` : cell) : "",
+    address: addr([str(x.street1), str(x.street2)].filter(Boolean).join(" "), str(x.zip), str(x.city)),
     birthDate: iso(x.birthDate),
     startDate: iso(x.hiredFrom ?? x.hiredDate),
     position: str(x.jobTitle),
+    ...(week ? { hoursWeek: week, percent: Math.round((week / (fullTime || 37.5)) * 1000) / 10 } : {}),
   };
 }
+
+type PdApi = { get: (path: string) => Promise<any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+/** Leser én ansatt i Planday. Fødselsdato er et «spesialfelt» (krever tilgangen birthdate:read og ?special=BirthDate);
+ *  timelønn kommer fra Pay API (payrates:read). Mangler appen tilgangen, hentes resten likevel, med en merknad. */
+async function readPd(api: PdApi, id: number, fullTime: number): Promise<{ values: Vals; notes: string[] }> {
+  const notes: string[] = [];
+  let x;
+  try { x = (await api.get(`/hr/v1.0/employees/${id}?special=BirthDate`))?.data; }
+  catch { x = (await api.get(`/hr/v1.0/employees/${id}`))?.data; notes.push("Fødselsdato kunne ikke hentes: Planday-appen til Restoq mangler tilgangen «birthdate:read»."); }
+  const values = mapPlanday(x ?? {}, fullTime);
+  if (!values.birthDate && !notes.length) notes.push("Fødselsdato kom ikke med fra Planday – den er ikke registrert der, eller Planday-appen til Restoq mangler tilgangen «birthdate:read».");
+  try {
+    const r = await api.get(`/pay/v1.0/payrates/employees/${id}`);
+    const list = (Array.isArray(r?.data) ? r.data : Array.isArray(r) ? r : []) as { rate?: number; wageType?: string; validTo?: string | null }[];
+    const now = today();
+    const rates = [...new Set(list.filter((p) => p.wageType === "HourlyRate" && Number(p.rate) > 0 && (!p.validTo || iso(p.validTo) >= now)).map((p) => Number(p.rate)))];
+    if (rates.length) {
+      values.pay = { payType: "time", pay: Math.max(...rates) };
+      if (rates.length > 1) notes.push(`Ulike timesatser per ansattgruppe i Planday (${rates.join(", ")}) – høyeste er foreslått.`);
+    }
+  } catch { notes.push("Timelønn kunne ikke hentes: Planday-appen til Restoq mangler tilgangen «payrates:read»."); }
+  return { values, notes };
+}
+const fullTimeOf = async (orgId: number) => Number((await getSettings(orgId)).contract?.fullTime) || 37.5;
 
 /** Henter opplysningene for flere Planday-ansatte i én økt (import og «Oppdater ansattkort fra Planday»). Leser bare. */
 export async function plandayMany(orgId: number, ids: number[]): Promise<Map<number, Vals | { error: string }>> {
   const out = new Map<number, Vals | { error: string }>();
   if (!ids.length || !(await plandayConnected(orgId))) return out;
+  const ft = await fullTimeOf(orgId);
   await withPlanday(orgId, async (api) => {
     for (const id of ids.slice(0, 300)) {
-      try { out.set(id, mapPlanday((await api.get(`/hr/v1.0/employees/${id}`))?.data ?? {})); }
+      try { out.set(id, (await readPd(api, id, ft)).values); }
       catch (err) { out.set(id, { error: err instanceof Error ? err.message : String(err) }); }
     }
   });
@@ -67,8 +97,8 @@ async function fromPlanday(orgId: number, e: Partial<Employee>, pick?: number | 
         id = autoPick(candidates, e.email);
         if (!id) return { connected: true, candidates, note: candidates.length ? "Velg hvem det er i Planday." : "Fant ingen med samme navn eller e-post i Planday." };
       }
-      const v = mapPlanday((await api.get(`/hr/v1.0/employees/${id}`))?.data ?? {});
-      return { connected: true, id, candidates, values: v };
+      const r = await readPd(api, id, await fullTimeOf(orgId));
+      return { connected: true, id, candidates, values: r.values, ...(r.notes.length ? { note: r.notes.join(" ") } : {}) };
     });
   } catch (err) { return { connected: true, error: err instanceof Error ? err.message : String(err) }; }
 }
@@ -122,10 +152,10 @@ async function fromTripletex(orgId: number, e: Partial<Employee>, pick?: number 
 const ALL_FIELDS: { key: keyof Vals; label: string }[] = [
   { key: "name", label: "Navn" }, { key: "email", label: "E-post" }, { key: "phone", label: "Mobil" }, { key: "address", label: "Adresse" },
   { key: "birthDate", label: "Fødselsdato" }, { key: "position", label: "Stilling" }, { key: "startDate", label: "Startdato" }, { key: "endDate", label: "Sluttdato" },
-  { key: "employment", label: "Ansettelsesform" }, { key: "percent", label: "Stillingsprosent" }, { key: "pay", label: "Lønn" }, { key: "occupationCode", label: "Yrkeskode" },
+  { key: "employment", label: "Ansettelsesform" }, { key: "percent", label: "Stillingsprosent" }, { key: "hoursWeek", label: "Timer per uke" }, { key: "pay", label: "Lønn" }, { key: "occupationCode", label: "Yrkeskode" },
 ];
-/** Planday-feltene (Planday har ikke lønn, stillingsprosent eller ansettelsesform i ansattprofilen) */
-const PD_KEYS = new Set<keyof Vals>(["name", "email", "phone", "address", "birthDate", "startDate", "position"]);
+/** Planday-feltene: profilen (HR API), timer per måned (workHours → timer per uke og stillingsprosent) og timelønn (Pay API) */
+const PD_KEYS = new Set<keyof Vals>(["name", "email", "phone", "address", "birthDate", "startDate", "position", "percent", "hoursWeek", "pay"]);
 export const FIELDS = HR_TRIPLETEX ? ALL_FIELDS : ALL_FIELDS.filter((f) => PD_KEYS.has(f.key));
 
 /** Sammenligningsnøkkel: like verdier i ulik skrivemåte regnes som like */
@@ -133,7 +163,7 @@ export function norm(key: keyof Vals, v: unknown): string {
   if (v == null || v === "") return "";
   if (key === "pay") { const p = v as { payType: string; pay: number }; return `${p.payType}:${Math.round(Number(p.pay) * 100)}`; }
   if (key === "phone") return phoneNo(String(v));
-  if (key === "percent") return String(Math.round(Number(v) * 100) / 100);
+  if (key === "percent" || key === "hoursWeek") return String(Math.round(Number(v) * 100) / 100);
   return String(v).toLowerCase().replace(/[\s,.]+/g, " ").trim();
 }
 
