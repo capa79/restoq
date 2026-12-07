@@ -47,16 +47,22 @@ function mapPlanday(x: any, fullTime: number): Vals {
   };
 }
 
-type PdApi = { get: (path: string) => Promise<any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+type PdApi = { get: (path: string) => Promise<any>; scopes?: string[] }; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** Leser én ansatt i Planday. Fødselsdato er et «spesialfelt» (krever tilgangen birthdate:read og ?special=BirthDate);
  *  timelønn kommer fra Pay API (payrates:read). Mangler appen tilgangen, hentes resten likevel, med en merknad. */
 async function readPd(api: PdApi, id: number, fullTime: number): Promise<{ values: Vals; notes: string[] }> {
   const notes: string[] = [];
+  // Hva tokenet faktisk har lov til (tom liste = ukjent). Gir presis forklaring i stedet for gjetting.
+  const sc = api.scopes ?? [];
+  const lacks = (scope: string) => sc.length > 0 && !sc.includes(scope);
+  const why = (scope: string, err?: unknown) => lacks(scope)
+    ? `tokenet Restoq bruker har ikke tilgangen «${scope}». Tilgangene følger tokenet fra da appen ble koblet til i Planday – koble Restoq-appen til på nytt i Planday (Innstillinger → API-tilgang) og lim inn det nye tokenet i Restoq (Innstillinger → Planday).`
+    : err ? `Planday svarte: ${err instanceof Error ? err.message : String(err)}` : "";
   let x;
   try { x = (await api.get(`/hr/v1.0/employees/${id}?special=BirthDate`))?.data; }
-  catch { x = (await api.get(`/hr/v1.0/employees/${id}`))?.data; notes.push("Fødselsdato kunne ikke hentes: Planday-appen til Restoq mangler tilgangen «birthdate:read»."); }
+  catch (err) { x = (await api.get(`/hr/v1.0/employees/${id}`))?.data; notes.push(`Fødselsdato kunne ikke hentes: ${why("birthdate:read", err)}`); }
   const values = mapPlanday(x ?? {}, fullTime);
-  if (!values.birthDate && !notes.length) notes.push("Fødselsdato kom ikke med fra Planday – den er ikke registrert der, eller Planday-appen til Restoq mangler tilgangen «birthdate:read».");
+  if (!values.birthDate && !notes.length) notes.push(lacks("birthdate:read") ? `Fødselsdato kom ikke med: ${why("birthdate:read")}` : "Fødselsdato kom ikke med fra Planday – den er trolig ikke registrert på den ansatte i Planday.");
   try {
     const r = await api.get(`/pay/v1.0/payrates/employees/${id}`);
     const list = (Array.isArray(r?.data) ? r.data : Array.isArray(r) ? r : []) as { rate?: number; wageType?: string; validTo?: string | null }[];
@@ -66,7 +72,7 @@ async function readPd(api: PdApi, id: number, fullTime: number): Promise<{ value
       values.pay = { payType: "time", pay: Math.max(...rates) };
       if (rates.length > 1) notes.push(`Ulike timesatser per ansattgruppe i Planday (${rates.join(", ")}) – høyeste er foreslått.`);
     }
-  } catch { notes.push("Timelønn kunne ikke hentes: Planday-appen til Restoq mangler tilgangen «payrates:read»."); }
+  } catch (err) { notes.push(`Timelønn kunne ikke hentes: ${why("payrates:read", err)}${(err as { status?: number })?.status === 404 ? " (404 kan bety at lønnsmodulen ikke er aktiv i Planday, eller at den ansatte ikke har timesats der)" : ""}`); }
   return { values, notes };
 }
 const fullTimeOf = async (orgId: number) => Number((await getSettings(orgId)).contract?.fullTime) || 37.5;
