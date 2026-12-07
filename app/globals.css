@@ -43,7 +43,7 @@
 .site .hero h1 span { display: block; }
 .site .hero h1 span:nth-child(2) { color: #c9d1cd; }
 .site .hero h1 span:nth-child(3) { color: var(--red); }
-.site .hero .tag { font-family: var(--display); font-size: 22px; font-weight: 600; margin-bottom: 14px; }
+.site .hero .tagline { font-family: var(--display); font-size: 22px; font-weight: 600; margin-bottom: 14px; }
 .site .hero .lead { color: #c9d1cd; font-size: 18px; max-width: 34em; }
 .site .hero .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin: 28px 0 56px; }
 @media (max-width: 960px) { .site .hero .wrap { grid-template-columns: 1fr; } }
@@ -103,6 +103,8 @@
 .site .fq span { color: var(--muted); font-size: 15px; }
 .site .fq.k { border-top-color: #1d5fa8; } .site .fq.f { border-top-color: #5b8fd6; } .site .fq.t { border-top-color: #9a5b00; } .site .fq.r { border-top-color: #5d6965; }
 @media (max-width: 860px) { .site .freq { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .site .freq { grid-template-columns: 1fr; } }
+.site .fq { min-width: 0; }
 
 /* mørk seksjon */
 .site .dark { background: var(--ink); color: #fff; }
