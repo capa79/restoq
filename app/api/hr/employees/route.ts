@@ -32,7 +32,9 @@ export async function POST(req: Request) {
   const id = typeof body.employee?.id === "string" ? body.employee.id : "";
   const prev = id ? await getEmployee(u.org_id!, id) : null;
   if (id && !prev) return json({ error: "Fant ikke den ansatte." }, 404);
-  const e = sanitizeEmployee(body.employee, prev, u.email);
+  let e;
+  try { e = sanitizeEmployee(body.employee, prev, u.email); }
+  catch (err) { return json({ error: err instanceof Error ? err.message : "Ugyldige opplysninger." }, 400); }
   if (typeof e === "string") return json({ error: e }, 400);
   await putEmployee(u.org_id!, e, u.id);
   await audit(u.email, prev ? "endret ansatt i personalregisteret" : "la til ansatt i personalregisteret", e.name, u.org_id);

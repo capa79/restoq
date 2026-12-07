@@ -5,6 +5,7 @@
 // Utdata: utskriftsside (HTML, lagres som PDF i nettleseren) og Word (.docx, bygget med jszip).
 import JSZip from "jszip";
 import type { Employee, HrSettings } from "./types";
+import { decrypt } from "../crypto";
 
 export type Lang = "nb" | "en" | "both";
 type Pair = [string, string]; // [norsk, engelsk]
@@ -91,7 +92,9 @@ export function contractBlocks(e: Employee, s: HrSettings): { title: Pair; block
   const daily = Math.round((full / 5) * 100) / 100;
   const longTemp = temp && ok(e.startDate) && ok(e.endDate) && daysBetween(e.startDate, e.endDate) > 365;
 
-  // Partene (rekkefølge og felt som i malen). Fødsels-/D-nr. og kontonummer lagres aldri i Restoq – fylles inn for hånd.
+  // Partene (rekkefølge og felt som i malen). Fødsels-/D-nr. lagres aldri i Restoq – fylles inn for hånd. Kontonummer hentes fra ansattkortet (kryptert).
+  let konto = "";
+  try { const k = e.bankAccountEnc ? decrypt(e.bankAccountEnc) : ""; konto = /^\d{11}$/.test(k) ? `${k.slice(0, 4)} ${k.slice(4, 6)} ${k.slice(6)}` : ""; } catch { konto = ""; }
   const ea = parseAddr(s.employer.address), wa = parseAddr(e.address);
   B.push({ sub: ["Arbeidsgiver", "Employer"] });
   B.push({ parts: [
@@ -105,7 +108,7 @@ export function contractBlocks(e: Employee, s: HrSettings): { title: Pair; block
     [{ l: ["Adresse", "Address"], v: wa.street }, { l: ["E-post", "E-mail"], v: e.email ?? "" }],
     [{ l: ["Postnr", "Postcode"], v: wa.zip }, { l: ["Poststed", "City"], v: wa.city }],
     [{ l: ["Mobil", "Mobile"], v: e.phone ?? "" }, { l: ["Fødsels-/D-nr.", "National ID / D no."], v: "" }],
-    [{ l: ["Kontonr. (lønn)", "Bank account (salary)"], v: "" }, null],
+    [{ l: ["Kontonr. (lønn)", "Bank account (salary)"], v: konto }, null],
   ] });
   p(`En forutsetning for ansettelsesforholdet er at den ansatte til enhver tid har gyldig arbeids- og oppholdstillatelse. Enhver endring, være seg forlengelse, bortfall eller lignende skal den ansatte snarest informere arbeidsgiveren/bedriften om, da dette vil få konsekvenser for ansettelsesforholdet. Ved enhver endring skal den ansatte komme med en kopi av tillatelsen til arbeidsgiver. Arbeidstaker forplikter seg til å benytte antrekk og utstyr i henhold til de til enhver tid gjeldende reglementer og instrukser. Arbeidstaker har inngått følgende arbeidsavtale med ${emp}.`,
     `A precondition for the employment is that the employee holds a valid work and residence permit at all times. The employee shall inform the employer as soon as possible of any change, such as an extension or expiry, as this will affect the employment. The employee shall give the employer a copy of the permit upon any change. The employee undertakes to use clothing and equipment in accordance with the rules and instructions in force from time to time. The employee has entered into the following employment contract with ${emp}.`);
