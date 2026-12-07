@@ -54,6 +54,9 @@ export function sanitizeEmployee(input: unknown, prev: Employee | null, by: stri
     pension: line(o.pension, 160), insurance: line(o.insurance, 160), tariff: line(o.tariff, 200), training: str(o.training, 600).trim(), breaks: str(o.breaks, 800).trim(),
     agreements: { sunday: ag.sunday === true, averaging: ag.averaging === true },
     plandayId: numb(o.plandayId, 1, 1e12) ?? null,
+    // Settes bare av synkroniseringen (lib/hr/sync.ts), ikke fra skjemaet
+    tripletexId: prev?.tripletexId ?? null, tripletexEmploymentId: prev?.tripletexEmploymentId ?? null, sync: prev?.sync,
+    occupationCode: line(o.occupationCode, 12).replace(/[^\d]/g, ""),
     contract: { generatedAt: prev?.contract?.generatedAt ?? null, signedAt: date((o.contract as Record<string, unknown> | undefined)?.signedAt) || null, lang: prev?.contract?.lang },
     appraisals: Array.isArray(o.appraisals) ? (o.appraisals as Record<string, unknown>[]).slice(0, 50).map((a) => ({ id: typeof a?.id === "string" && ID.test(a.id) ? a.id : newId("m"), date: date(a?.date), note: line(a?.note, 300) })).filter((a) => a.date).sort((a, b) => b.date.localeCompare(a.date)) : prev?.appraisals ?? [],
     sick: "sick" in o ? sick(o.sick) : prev?.sick ?? [],
@@ -79,6 +82,7 @@ export function sanitizeSettings(input: unknown, prev: HrSettings): HrSettings {
     appraisalMonths: numb(o.appraisalMonths, 0, 36) ?? 12,
     leadDays: numb(o.leadDays, 1, 60) ?? 14,
     weeklyMail: o.weeklyMail !== false,
+    syncDefaults: prev.syncDefaults,
     org: { safetyRep: line(org.safetyRep, 160), safetyRepAt: date(org.safetyRepAt), hmsCourseAt: date(org.hmsCourseAt), injuryInsurance: line(org.injuryInsurance, 160), pensionScheme: line(org.pensionScheme, 160) },
   };
 }

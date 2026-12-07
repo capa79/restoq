@@ -2,6 +2,7 @@ import { json } from "@/lib/api-auth";
 import { audit } from "@/lib/db";
 import { invoiceReaderEnabled } from "@/lib/invoice-reader";
 import { plandayConnected, todayOslo } from "@/lib/hr/check";
+import { tripletexStatus } from "@/lib/tripletex";
 import { getSettings, hrUser, latestRun, listEmployees, putSettings, refreshEmployerFromBrreg } from "@/lib/hr/store";
 import { sanitizeSettings } from "@/lib/hr/sanitize";
 
@@ -9,8 +10,8 @@ import { sanitizeSettings } from "@/lib/hr/sanitize";
 export async function GET(req: Request) {
   const u = await hrUser(req);
   if (u instanceof Response) return u;
-  const [settings, employees, latest, planday] = await Promise.all([getSettings(u.org_id!), listEmployees(u.org_id!), latestRun(u.org_id!), plandayConnected(u.org_id!)]);
-  return json({ settings, employees, latest, planday, ai: invoiceReaderEnabled(), today: todayOslo() });
+  const [settings, employees, latest, planday, ttx] = await Promise.all([getSettings(u.org_id!), listEmployees(u.org_id!), latestRun(u.org_id!), plandayConnected(u.org_id!), tripletexStatus(u.org_id!)]);
+  return json({ settings, employees, latest, planday, tripletex: ttx.connected, tripletexEnv: ttx.env, ai: invoiceReaderEnabled(), today: todayOslo() });
 }
 
 /** Lagre innstillinger ({settings}) eller hent arbeidsgiver på nytt fra Enhetsregisteret ({brreg: true}) */

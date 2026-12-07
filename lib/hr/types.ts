@@ -78,6 +78,13 @@ export type Employee = {
   agreements?: { sunday?: boolean; averaging?: boolean };
   /** Planday-ansatt-ID (kobler vaktene til registeret) */
   plandayId?: number | null;
+  /** Tripletex: ansatt-ID og ansettelsesforhold (settes av lib/hr/sync.ts) */
+  tripletexId?: number | null;
+  tripletexEmploymentId?: number | null;
+  /** Yrkeskode (STYRK-08, 7 siffer i a-meldingen) – brukes mot Tripletex */
+  occupationCode?: string;
+  /** Det som sist ble sendt til Planday/Tripletex (uten fødselsnummer og kontonummer) */
+  sync?: { planday?: { at: string; by: string; snap: Record<string, string> }; tripletex?: { at: string; by: string; snap: Record<string, string> } };
   contract?: { generatedAt?: string | null; signedAt?: string | null; lang?: string };
   appraisals?: Appraisal[];
   sick?: SickLeave[];
@@ -104,6 +111,8 @@ export type HrSettings = {
   /** Ukentlig e-post til administratorene med brudd og frister */
   weeklyMail: boolean;
   lastMail?: string;
+  /** Siste valg i bekreftelsen mot Planday/Tripletex (foreslås neste gang) */
+  syncDefaults?: { pdDept?: number; pdGroups?: number[]; ttxDept?: number | null; ttxScheme?: string };
   /** Virksomhetens plikter (sjekkliste) */
   org: {
     safetyRep?: string;

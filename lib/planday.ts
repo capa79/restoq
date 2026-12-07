@@ -2,7 +2,8 @@
 // Restoq har én Planday-app (PLANDAY_CLIENT_ID). Kunden kobler appen til sin Planday-portal
 // (Innstillinger → API-tilgang → Koble til app, med Restoqs app-ID) og limer inn tokenet (refresh token) i Restoq.
 // Tilgangstoken hentes fra https://id.planday.com/connect/token (gyldig 1 time). Hvert kall sender X-ClientId + Bearer.
-// Restoq skriver ikke til Planday. Kommer det skriving senere, må den kreve requirePassword() (lib/reauth.ts) før den sendes.
+// Skriving: bare ansatte fra Personal (opprette/oppdatere, lib/hr/sync.ts), alltid etter bekreftelse med passord
+// (requirePassword() i lib/reauth.ts). Krever tilgangene employee:create og employee:update i Restoq-appen i Planday.
 // Restoq leser bare: daglige omsetningsbudsjetter (GET /revenue/v1.0/budgets) og daglig omsetning (GET /revenue/v1.0/revenue).
 import { db } from "./db";
 import { decrypt, encrypt } from "./crypto";
@@ -40,6 +41,33 @@ async function call(access: string, path: string): Promise<any> {
     throw new PlandayError(`Planday: ${j?.title || j?.detail || j?.message || "HTTP " + res.status}`, res.status);
   }
   return j;
+}
+
+/** Skrivekall (POST/PUT) mot Planday – brukes av lib/hr/sync.ts */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function callWrite(access: string, method: "POST" | "PUT", path: string, body: unknown): Promise<any> {
+  const res = await fetch(`${API}${path}`, { method, headers: { "X-ClientId": process.env.PLANDAY_CLIENT_ID!, Authorization: `Bearer ${access}`, Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) });
+  const text = await res.text();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let j: any = null;
+  try { j = text ? JSON.parse(text) : null; } catch {}
+  if (!res.ok) {
+    if (res.status === 403 || res.status === 401) throw new PlandayError("Restoq har ikke lov til å opprette eller endre ansatte i Planday. Restoq-appen i Planday må ha tilgangene employee:create og employee:update – tilganger kan ikke legges til en eksisterende app, så lag en ny app i Planday og koble til på nytt under Innstillinger → Planday.", res.status);
+    const errs = j?.errors ? Object.entries(j.errors as Record<string, string[]>).map(([k, v]) => `${k}: ${(v ?? []).join(", ")}`).join("; ") : "";
+    throw new PlandayError(`Planday: ${errs || j?.title || j?.detail || j?.message || "HTTP " + res.status}`, res.status);
+  }
+  return j;
+}
+
+/** Kjører kall mot Planday med gyldig tilgangstoken og lagrer nytt refresh token. */
+export async function withPlanday<T>(orgId: number, f: (api: { get: (path: string) => Promise<any>; write: (method: "POST" | "PUT", path: string, body: unknown) => Promise<any>; departments: { id: number; name: string }[] }) => Promise<T>): Promise<T> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const { refresh, info } = await load(orgId);
+  const tok = await accessToken(refresh);
+  try {
+    return await f({ get: (path) => call(tok.access, path), write: (m, path, body) => callWrite(tok.access, m, path, body), departments: info.departments ?? [] });
+  } finally {
+    if (tok.refresh) await saveInfo(orgId, info, tok.refresh);
+  }
 }
 
 type Dept = { id: number; name: string };
