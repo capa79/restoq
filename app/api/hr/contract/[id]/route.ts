@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { dataUrlBuffer } from "@/lib/brand";
 import { contractDocx, contractHtml, validate, type Lang, type Logo } from "@/lib/hr/contract";
 import { getEmployee, getSettings, hrUser, putEmployee } from "@/lib/hr/store";
+import { DOCX_MIME, saveHrFile } from "@/lib/files";
 
 /** Arbeidsavtale for en ansatt: ?format=html (utskrift/PDF) | docx | check (bare kontroll), &lang=nb|en|both, &preview=1 (forhåndsvisning, registreres ikke) */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -53,4 +54,29 @@ async function loadLogo(orgId: number | string): Promise<Logo> {
     if (!m.width || !m.height) return null;
     return { png, w: m.width, h: m.height, dataUrl: `data:image/png;base64,${png.toString("base64")}` };
   } catch { return null; }
+}
+
+/** Lager avtalen i Word og lagrer den på den ansatte i Restoq (Ansatte → ansattkortet → Arbeidsavtaler). Body: { lang } */
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const u = await hrUser(req, true, ["kontrakt"]);
+  if (u instanceof Response) return u;
+  const { id } = await ctx.params;
+  const e = await getEmployee(u.org_id!, id);
+  if (!e) return json({ error: "Fant ikke den ansatte." }, 404);
+  const b = (await req.json().catch(() => ({}))) as { lang?: unknown };
+  const lang: Lang = b.lang === "en" ? "en" : b.lang === "both" ? "both" : "nb";
+  const s = await getSettings(u.org_id!);
+  const v = validate(e, s);
+  if (v.errors.length) return json({ error: `Avtalen kan ikke lages ennå: ${v.errors.join(" ")}`, ...v }, 400);
+  const buf = await contractDocx(e, s, lang, await loadLogo(u.org_id!));
+  const safe = e.name.replace(/[^\p{L}\p{N} ._-]/gu, "").trim().replace(/\s+/g, " ") || "ansatt";
+  const now = new Date().toISOString();
+  const title = `${e.employment === "midlertidig" ? "Midlertidig arbeidsavtale" : "Arbeidsavtale"} ${now.slice(0, 10)}`;
+  const f = await saveHrFile(u.org_id!, `${lang === "en" ? "Employment contract" : "Arbeidsavtale"} ${safe} ${now.slice(0, 10)}.docx`, DOCX_MIME, buf, u.id);
+  const doc = { id: f.id, kind: "avtale" as const, name: f.name, mime: f.mime, size: f.size, at: now, by: u.email, lang, title };
+  e.documents = [doc, ...(e.documents ?? [])].slice(0, 50);
+  e.contract = { ...(e.contract ?? {}), generatedAt: e.contract?.generatedAt ?? now, lang };
+  await putEmployee(u.org_id!, e, u.id);
+  await audit(u.email, "lagret arbeidsavtale", `${e.name} (${lang})`, u.org_id);
+  return json({ doc, employee: e });
 }

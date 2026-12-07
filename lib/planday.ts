@@ -8,6 +8,7 @@
 import { db } from "./db";
 import { decrypt, encrypt } from "./crypto";
 import { getDoc, putDoc } from "./invoices";
+import { guardWrite } from "./write-guard";
 
 const API = process.env.PLANDAY_API_BASE || "https://openapi.planday.com";
 const TOKEN_URL = process.env.PLANDAY_TOKEN_URL || "https://id.planday.com/connect/token";
@@ -64,7 +65,7 @@ export async function withPlanday<T>(orgId: number, f: (api: { get: (path: strin
   const { refresh, info } = await load(orgId);
   const tok = await accessToken(refresh);
   try {
-    return await f({ get: (path) => call(tok.access, path), write: (m, path, body) => callWrite(tok.access, m, path, body), departments: info.departments ?? [] });
+    return await f({ get: (path) => call(tok.access, path), write: async (m, path, body) => { await guardWrite("Planday", m, path); return callWrite(tok.access, m, path, body); }, departments: info.departments ?? [] });
   } finally {
     if (tok.refresh) await saveInfo(orgId, info, tok.refresh);
   }

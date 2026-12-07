@@ -88,6 +88,8 @@ export type Employee = {
   /** Det som sist ble sendt til Planday/Tripletex (uten fødselsnummer og kontonummer) */
   sync?: { planday?: { at: string; by: string; snap: Record<string, string> }; tripletex?: { at: string; by: string; snap: Record<string, string> } };
   contract?: { generatedAt?: string | null; signedAt?: string | null; lang?: string };
+  /** Arbeidsavtaler lagret i Restoq (Word fra kontraktsautomaten, eller opplastet signert avtale). Filene ligger i «files» med id «hr-…». */
+  documents?: HrDoc[];
   appraisals?: Appraisal[];
   sick?: SickLeave[];
   createdAt?: string;
@@ -185,3 +187,5 @@ export type AgentResult = {
   drafts: { title: string; to: "ansatt" | "sykmelder" | "NAV" | "internt"; who: string; text: string }[];
   caveats: string[];
 };
+
+export type HrDoc = { id: string; kind: "avtale" | "signert"; name: string; mime: string; size: number; at: string; by: string; lang?: string; title?: string };

@@ -6,6 +6,7 @@
 // brukes som passord i Basic Auth med brukernavn 0. Gjelder til midnatt på utløpsdatoen.
 import { db } from "./db";
 import { decrypt, encrypt } from "./crypto";
+import { guardWrite } from "./write-guard";
 
 export type TtxEnv = "test" | "prod";
 const globalEnv = (): TtxEnv => (process.env.TRIPLETEX_ENV === "prod" ? "prod" : "test");
@@ -177,6 +178,7 @@ async function rawCall(sess: Sess, method: string, path: string, body?: BodyInit
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function ttx(orgId: number, method: string, path: string, body?: BodyInit, headers?: Record<string, string>): Promise<any> {
+  await guardWrite("Tripletex", method, path); // skriving bare etter bekreftelse med passord
   return rawCall(await sessionFor(orgId), method, path, body, headers);
 }
 

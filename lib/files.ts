@@ -28,10 +28,30 @@ export async function saveFile(orgId: number, name: string, declared: string, da
   return { id, name: safe, mime, size: data.length };
 }
 
-/** opts.pl: originalfiler fra P/L-modulen (id «pl-…») kan bare leses av P/L-modulen selv, ikke via faktura- eller fil-API-ene. */
-export async function readFile(orgId: number, id: string, opts: { pl?: boolean } = {}) {
+/** opts.pl: originalfiler fra P/L-modulen (id «pl-…») kan bare leses av P/L-modulen selv, ikke via faktura- eller fil-API-ene.
+ *  opts.hr: arbeidsavtaler og andre dokumenter i personalregisteret (id «hr-…») kan bare leses via Personal (tilgangsstyrt). */
+export async function readFile(orgId: number, id: string, opts: { pl?: boolean; hr?: boolean } = {}) {
   if (id.startsWith("pl-") !== !!opts.pl) return null;
+  if (id.startsWith("hr-") !== !!opts.hr) return null;
   const p = await db();
   const r = (await p.query("SELECT name, mime, data FROM files WHERE org_id = $1 AND id = $2", [orgId, id])).rows[0];
   return r ? { name: r.name as string, mime: r.mime as string, data: r.data as Buffer } : null;
+}
+
+export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+/** Dokument i personalregisteret (arbeidsavtale i Word, signert avtale som PDF/bilde). Id «hr-…», leses bare via Personal. */
+export async function saveHrFile(orgId: number, name: string, declared: string, data: Buffer, by: number | null) {
+  if (data.length === 0) throw new Error("Filen er tom.");
+  if (data.length > MAX_FILE) throw new Error("Filen er større enn 10 MB.");
+  const isZip = data[0] === 0x50 && data[1] === 0x4b;
+  const mime = isZip && (declared === DOCX_MIME || /\.docx$/i.test(name)) ? DOCX_MIME : sniff(data, declared);
+  if (!mime || mime.includes("xml") && mime !== DOCX_MIME) throw new Error("Bare PDF, bilde (PNG/JPEG) eller Word (.docx) kan lagres.");
+  const id = `hr-${newId()}`;
+  const safe = name.replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(0, 120) || "dokument";
+  await (await db()).query("INSERT INTO files (org_id, id, name, mime, size, data, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7)", [orgId, id, safe, mime, data.length, data, by]);
+  return { id, name: safe, mime, size: data.length };
+}
+export async function deleteHrFiles(orgId: number, ids: string[]) {
+  const hr = ids.filter((x) => x.startsWith("hr-"));
+  if (hr.length) await (await db()).query("DELETE FROM files WHERE org_id = $1 AND id = ANY($2)", [orgId, hr]);
 }
