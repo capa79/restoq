@@ -178,8 +178,8 @@ export async function syncPreview(orgId: number, e: Employee, s: HrSettings) {
       out.planday = { connected: true, error: err instanceof Error ? err.message : String(err) };
     }
   } else out.planday = { connected: false };
-  // Tripletex
-  const ts = await tripletexStatus(orgId);
+  // Tripletex: Personal matcher og oppdaterer ansatte bare mot Planday (HR_TRIPLETEX = false). Koden beholdes for senere bruk.
+  const ts = HR_TRIPLETEX ? await tripletexStatus(orgId) : { connected: false, env: null };
   if (ts.connected) {
     try {
       const linked = e.tripletexId ? Number(e.tripletexId) : null;
@@ -198,6 +198,9 @@ export async function syncPreview(orgId: number, e: Employee, s: HrSettings) {
 }
 
 // ── Utføre ──────────────────────────────────────────────────────────────────
+/** Personal bruker bare Planday for ansatte: ingen søk, kobling, henting eller oppdatering mot Tripletex */
+export const HR_TRIPLETEX = false;
+
 export type SyncResult = { system: "planday" | "tripletex"; ok: boolean; message: string; id?: number };
 
 async function runPlanday(orgId: number, e: Employee, c: NonNullable<SyncChoices["planday"]>): Promise<SyncResult & { snap?: Snap }> {
@@ -334,6 +337,7 @@ async function runTripletex(orgId: number, e: Employee, c: NonNullable<SyncChoic
 
 export async function runSync(orgId: number, e: Employee, choices: SyncChoices, by: string) {
   const results: SyncResult[] = [];
+  if (!HR_TRIPLETEX) delete choices.tripletex;
   e.sync = { ...(e.sync ?? {}) };
   for (const sys of ["planday", "tripletex"] as const) {
     const c = choices[sys];

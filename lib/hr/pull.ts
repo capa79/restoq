@@ -6,7 +6,7 @@
 import { withPlanday } from "../planday";
 import { tripletexStatus, ttx } from "../tripletex";
 import { plandayConnected } from "./check";
-import { phoneNo, plandaySearch, ttxSearch, type Candidate } from "./sync";
+import { HR_TRIPLETEX, phoneNo, plandaySearch, ttxSearch, type Candidate } from "./sync";
 import type { Employee } from "./types";
 
 export type Src = "planday" | "tripletex";
@@ -26,6 +26,35 @@ function autoPick(c: Candidate[], email?: string) {
   return hit.length === 1 ? hit[0].id : null;
 }
 
+/** Planday-ansatt → feltene i ansattkortet */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapPlanday(x: any): Vals {
+  const cc = str(x.cellPhoneCountryCode ?? x.cellPhoneCountryId);
+  const cell = str(x.cellPhone);
+  return {
+    name: `${str(x.firstName)} ${str(x.lastName)}`.trim(),
+    email: str(x.email) || (str(x.userName).includes("@") ? str(x.userName) : ""),
+    phone: cell ? (cc && /^\+?\d+$/.test(cc) && !cell.startsWith("+") ? `+${cc.replace(/^\+/, "")} ${cell}` : cell) : "",
+    address: addr(str(x.street1), str(x.zip), str(x.city)),
+    birthDate: iso(x.birthDate),
+    startDate: iso(x.hiredFrom ?? x.hiredDate),
+    position: str(x.jobTitle),
+  };
+}
+
+/** Henter opplysningene for flere Planday-ansatte i én økt (import og «Oppdater ansattkort fra Planday»). Leser bare. */
+export async function plandayMany(orgId: number, ids: number[]): Promise<Map<number, Vals | { error: string }>> {
+  const out = new Map<number, Vals | { error: string }>();
+  if (!ids.length || !(await plandayConnected(orgId))) return out;
+  await withPlanday(orgId, async (api) => {
+    for (const id of ids.slice(0, 300)) {
+      try { out.set(id, mapPlanday((await api.get(`/hr/v1.0/employees/${id}`))?.data ?? {})); }
+      catch (err) { out.set(id, { error: err instanceof Error ? err.message : String(err) }); }
+    }
+  });
+  return out;
+}
+
 async function fromPlanday(orgId: number, e: Partial<Employee>, pick?: number | null): Promise<Side> {
   if (!(await plandayConnected(orgId))) return { connected: false };
   try {
@@ -38,18 +67,7 @@ async function fromPlanday(orgId: number, e: Partial<Employee>, pick?: number | 
         id = autoPick(candidates, e.email);
         if (!id) return { connected: true, candidates, note: candidates.length ? "Velg hvem det er i Planday." : "Fant ingen med samme navn eller e-post i Planday." };
       }
-      const x = (await api.get(`/hr/v1.0/employees/${id}`))?.data ?? {};
-      const cc = str(x.cellPhoneCountryCode ?? x.cellPhoneCountryId);
-      const cell = str(x.cellPhone);
-      const v: Vals = {
-        name: `${str(x.firstName)} ${str(x.lastName)}`.trim(),
-        email: str(x.email) || (str(x.userName).includes("@") ? str(x.userName) : ""),
-        phone: cell ? (cc && /^\+?\d+$/.test(cc) && !cell.startsWith("+") ? `+${cc.replace(/^\+/, "")} ${cell}` : cell) : "",
-        address: addr(str(x.street1), str(x.zip), str(x.city)),
-        birthDate: iso(x.birthDate),
-        startDate: iso(x.hiredFrom ?? x.hiredDate),
-        position: str(x.jobTitle),
-      };
+      const v = mapPlanday((await api.get(`/hr/v1.0/employees/${id}`))?.data ?? {});
       return { connected: true, id, candidates, values: v };
     });
   } catch (err) { return { connected: true, error: err instanceof Error ? err.message : String(err) }; }
@@ -57,7 +75,7 @@ async function fromPlanday(orgId: number, e: Partial<Employee>, pick?: number | 
 
 type TtxDetails = { date?: string; employmentForm?: string; remunerationType?: string; percentageOfFullTimeEquivalent?: number; hourlyWage?: number; annualSalary?: number; occupationCode?: { code?: string } | null };
 async function fromTripletex(orgId: number, e: Partial<Employee>, pick?: number | null): Promise<Side> {
-  if (!(await tripletexStatus(orgId)).connected) return { connected: false };
+  if (!HR_TRIPLETEX || !(await tripletexStatus(orgId)).connected) return { connected: false };
   try {
     let id = pick ?? (e.tripletexId ? Number(e.tripletexId) : null);
     let candidates: Candidate[] = [];
@@ -101,11 +119,14 @@ async function fromTripletex(orgId: number, e: Partial<Employee>, pick?: number 
   } catch (err) { return { connected: true, error: err instanceof Error ? err.message : String(err) }; }
 }
 
-export const FIELDS: { key: keyof Vals; label: string }[] = [
+const ALL_FIELDS: { key: keyof Vals; label: string }[] = [
   { key: "name", label: "Navn" }, { key: "email", label: "E-post" }, { key: "phone", label: "Mobil" }, { key: "address", label: "Adresse" },
   { key: "birthDate", label: "Fødselsdato" }, { key: "position", label: "Stilling" }, { key: "startDate", label: "Startdato" }, { key: "endDate", label: "Sluttdato" },
   { key: "employment", label: "Ansettelsesform" }, { key: "percent", label: "Stillingsprosent" }, { key: "pay", label: "Lønn" }, { key: "occupationCode", label: "Yrkeskode" },
 ];
+/** Planday-feltene (Planday har ikke lønn, stillingsprosent eller ansettelsesform i ansattprofilen) */
+const PD_KEYS = new Set<keyof Vals>(["name", "email", "phone", "address", "birthDate", "startDate", "position"]);
+export const FIELDS = HR_TRIPLETEX ? ALL_FIELDS : ALL_FIELDS.filter((f) => PD_KEYS.has(f.key));
 
 /** Sammenligningsnøkkel: like verdier i ulik skrivemåte regnes som like */
 export function norm(key: keyof Vals, v: unknown): string {

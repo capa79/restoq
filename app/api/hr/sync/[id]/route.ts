@@ -2,7 +2,7 @@ import { json } from "@/lib/api-auth";
 import { audit } from "@/lib/db";
 import { requirePassword } from "@/lib/reauth";
 import { getEmployee, getSettings, hrUser, putEmployee, putSettings } from "@/lib/hr/store";
-import { runSync, SCHEMES, syncPreview, type SyncChoices } from "@/lib/hr/sync";
+import { HR_TRIPLETEX, runSync, SCHEMES, syncPreview, type SyncChoices } from "@/lib/hr/sync";
 import { withWriteScope } from "@/lib/write-guard";
 
 export const maxDuration = 90;
@@ -41,7 +41,8 @@ async function postHandler(req: Request, ctx: { params: Promise<{ id: string }> 
     occupationCode: typeof tx.occupationCode === "string" ? tx.occupationCode.replace(/\D/g, "").slice(0, 7) : "",
     changeDate: typeof tx.changeDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tx.changeDate) ? tx.changeDate : undefined,
   };
-  if (!choices.planday && !choices.tripletex) return json({ error: "Velg Planday og/eller Tripletex." }, 400);
+  if (!HR_TRIPLETEX) delete choices.tripletex; // Personal oppdaterer bare Planday
+  if (!choices.planday && !choices.tripletex) return json({ error: "Velg Planday." }, 400);
   const verb = { create: "opprette", update: "endre", link: "koble til (ingen endring)" } as const;
   const what = [choices.planday && `${verb[choices.planday.action]} ${e.name} i Planday`, choices.tripletex && `${verb[choices.tripletex.action]} ${e.name} i Tripletex`].filter(Boolean).join(" og ");
   const denied = await requirePassword(u, b.password, what);

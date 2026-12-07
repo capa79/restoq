@@ -3,6 +3,7 @@ import { audit } from "@/lib/db";
 import { invoiceReaderEnabled } from "@/lib/invoice-reader";
 import { plandayConnected, todayOslo } from "@/lib/hr/check";
 import { tripletexStatus } from "@/lib/tripletex";
+import { HR_TRIPLETEX } from "@/lib/hr/sync";
 import { getSettings, hrAreas, hrUser, latestRun, listEmployees, putSettings, refreshEmployerFromBrreg } from "@/lib/hr/store";
 import { sanitizeSettings } from "@/lib/hr/sanitize";
 
@@ -11,7 +12,7 @@ export async function GET(req: Request) {
   const u = await hrUser(req);
   if (u instanceof Response) return u;
   const [settings, employees, latest, planday, ttx] = await Promise.all([getSettings(u.org_id!), listEmployees(u.org_id!), latestRun(u.org_id!), plandayConnected(u.org_id!), tripletexStatus(u.org_id!)]);
-  return json({ settings, employees, latest, planday, tripletex: ttx.connected, tripletexEnv: ttx.env, ai: invoiceReaderEnabled(), today: todayOslo(), access: hrAreas(u) });
+  return json({ settings, employees, latest, planday, tripletex: HR_TRIPLETEX && ttx.connected, tripletexEnv: ttx.env, ai: invoiceReaderEnabled(), today: todayOslo(), access: hrAreas(u) });
 }
 
 /** Lagre innstillinger ({settings}) eller hent arbeidsgiver på nytt fra Enhetsregisteret ({brreg: true}) */
