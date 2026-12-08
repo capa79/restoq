@@ -213,6 +213,22 @@ CREATE TABLE IF NOT EXISTS audit (
   detail TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Tofaktor (TOTP): kreves for brukere med tilgang til Personal (Kontroll, Ansatte, Kontraktsautomat). Hemmeligheten er kryptert.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_recovery TEXT[] NOT NULL DEFAULT '{}';
+-- Når økten ble bekreftet med tofaktor (null = bare passord/Google)
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS mfa_at TIMESTAMPTZ;
+-- Påbegynt innlogging som venter på tofaktorkode (5 minutter)
+CREATE TABLE IF NOT EXISTS mfa_challenges (
+  token_hash TEXT PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  next TEXT NOT NULL DEFAULT '/app',
+  method TEXT NOT NULL DEFAULT 'passord',
+  attempts INT NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ NOT NULL
+);
 `;
 
 async function init() {

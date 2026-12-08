@@ -33,6 +33,8 @@ const ERR: Record<string, string> = {
   feil: "Feil e-post eller passord.",
   mangler: "Fyll inn e-post og passord.",
   sperret: "For mange forsøk. Vent 15 minutter og prøv igjen.",
+  "kode-utlopt": "Innloggingen tok for lang tid. Logg inn på nytt.",
+  "kode-sperret": "For mange feil koder. Logg inn på nytt.",
   utlopt: "Det midlertidige passordet har gått ut. Be lederen din om et nytt.",
   arkivert: "Kontoen er avsluttet. Ta kontakt med Restoq hvis dette er feil.",
 };

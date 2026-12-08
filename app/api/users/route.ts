@@ -9,10 +9,10 @@ export async function GET(req: Request) {
   if (!canManage(u)) return json({ error: "Bare administrator kan se brukerne." }, 403);
   const p = await db();
   const { rows } = await p.query(
-    "SELECT id, email, name, role, modules, must_change_password, last_login_at, (google_sub IS NOT NULL) AS google FROM users WHERE org_id = $1 ORDER BY role, name, email",
+    "SELECT id, email, name, role, modules, must_change_password, last_login_at, (google_sub IS NOT NULL) AS google, (totp_enabled_at IS NOT NULL) AS totp FROM users WHERE org_id = $1 ORDER BY role, name, email",
     [u.org_id]
   );
-  return json({ users: rows.map((r) => ({ id: Number(r.id), email: r.email, name: r.name, role: r.role, perms: permsOf(r.role, r.modules), must_change_password: r.must_change_password, last_login_at: r.last_login_at, google: r.google, me: Number(r.id) === u.id })) });
+  return json({ users: rows.map((r) => ({ id: Number(r.id), email: r.email, name: r.name, role: r.role, perms: permsOf(r.role, r.modules), must_change_password: r.must_change_password, last_login_at: r.last_login_at, google: r.google, totp: r.totp, me: Number(r.id) === u.id })) });
 }
 
 /** Legg til bruker med tilganger fra tilgangstabellen. «Send midlertidig» (uten perms) gir bare nytt passord. */

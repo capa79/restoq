@@ -24,16 +24,21 @@ export type CurrentUser = {
   /** Kunden brukeren jobber i (for admin: kunden som er åpnet, ellers null) */
   org_id: number | null;
   org_name: string | null;
+  /** Brukeren har slått på tofaktor */
+  totp: boolean;
+  /** Når denne økten sist ble bekreftet med tofaktorkode (null = ikke bekreftet) */
+  mfa_at: string | null;
 };
 
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
-export async function createSession(userId: number) {
+/** mfa = økten er bekreftet med tofaktorkode (lib/mfa.ts) */
+export async function createSession(userId: number, mfa = false) {
   const token = randomBytes(32).toString("base64url");
   const p = await db();
   await p.query(
-    `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + ($3 || ' days')::interval)`,
-    [hashToken(token), userId, String(SESSION_DAYS)]
+    `INSERT INTO sessions (token_hash, user_id, expires_at, mfa_at) VALUES ($1, $2, now() + ($3 || ' days')::interval, CASE WHEN $4 THEN now() END)`,
+    [hashToken(token), userId, String(SESSION_DAYS), mfa]
   );
   await p.query("UPDATE users SET last_login_at = now() WHERE id = $1", [userId]);
   (await cookies()).set(SESSION_COOKIE, token, {
@@ -64,7 +69,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (!token) return null;
   const p = await db();
   const { rows } = await p.query(
-    `SELECT u.id, u.email, u.name, u.role, u.modules, u.is_root, u.is_developer, u.must_change_password, s.last_seen_at,
+    `SELECT u.id, u.email, u.name, u.role, u.modules, u.is_root, u.is_developer, u.must_change_password, s.last_seen_at, s.mfa_at, (u.totp_enabled_at IS NOT NULL) AS totp,
             COALESCE(CASE WHEN u.role = 'admin' THEN s.acting_org_id ELSE u.org_id END, NULL) AS org_id,
             o.name AS org_name
        FROM sessions s JOIN users u ON u.id = s.user_id
@@ -90,6 +95,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     must_change_password: r.must_change_password,
     org_id: r.org_id == null ? null : Number(r.org_id),
     org_name: r.org_name ?? null,
+    totp: !!r.totp,
+    mfa_at: r.mfa_at ? new Date(r.mfa_at).toISOString() : null,
   };
 }
 
