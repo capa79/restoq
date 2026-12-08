@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { apiUser, json } from "../api-auth";
 import { db } from "../db";
+import { hrMfaState } from "../mfa";
 import type { CurrentUser } from "../session";
 import type { Employee, HrRun, HrSettings } from "./types";
 
@@ -41,6 +42,9 @@ export async function hrUser(req: Request, write = false, need?: (HrArea | "admi
     const a = hrAreas(u);
     if (!need.some((k) => a[k])) return json({ error: "Du har ikke tilgang til denne delen av Personal. Kundens administrator gir tilgang under Innstillinger → Brukere." }, 403);
   }
+  // Personalregisteret krever tofaktor (lib/mfa.ts): bekreftet økt de siste HR_MFA_HOURS timene
+  const mfa = hrMfaState(u);
+  if (mfa !== "ok") return json({ error: mfa === "setup" ? "Personal krever tofaktorinnlogging. Sett det opp først." : "Bekreft med koden fra autentiseringsappen for å åpne Personal.", mfa }, 403);
   return u;
 }
 

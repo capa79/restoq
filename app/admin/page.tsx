@@ -2,7 +2,7 @@ import { LogoMark } from "../logo";
 import Link from "next/link";
 import {
   addUserAction, archiveOrgAction, createOrgAction, deleteUserAction, developerAction, editUserAction, leadAction, loadPilotAction,
-  logoutUserAction, openOrgAction, setModuleAction, purgeOrgAction, resetPasswordAction, restoreOrgAction, setPasswordAction, testMailAction, toggleAdminAction, toggleDeveloperAction, updateOrgAction,
+  logoutUserAction, openOrgAction, resetMfaAction, setModuleAction, purgeOrgAction, resetPasswordAction, restoreOrgAction, setPasswordAction, testMailAction, toggleAdminAction, toggleDeveloperAction, updateOrgAction,
 } from "./actions";
 import { logoutAction } from "../auth-actions";
 import { db } from "@/lib/db";
@@ -300,12 +300,12 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
   );
 }
 
-type URow = { id: number; email: string; name: string; role: string; modules: string[] | null; is_root: boolean; is_developer: boolean; must_change_password: boolean; google: boolean; org_id: number | null; org: string | null; created_at: Date; last_login_at: Date | null; sessions: number };
+type URow = { id: number; email: string; name: string; role: string; modules: string[] | null; is_root: boolean; is_developer: boolean; must_change_password: boolean; google: boolean; org_id: number | null; org: string | null; created_at: Date; last_login_at: Date | null; sessions: number; totp: boolean };
 async function userRows(where: string, args: unknown[]): Promise<URow[]> {
   const p = await db();
   return (await p.query(
     `SELECT u.id, u.email, u.name, u.role, u.modules, u.is_root, u.is_developer, u.must_change_password, (u.google_sub IS NOT NULL) AS google, u.org_id, o.name AS org, u.created_at, u.last_login_at,
-            (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND s.expires_at > now()) AS sessions
+            (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND s.expires_at > now()) AS sessions, (u.totp_enabled_at IS NOT NULL) AS totp
        FROM users u LEFT JOIN orgs o ON o.id = u.org_id
       ${where ? "WHERE " + where : ""} ORDER BY o.name NULLS FIRST, CASE u.role WHEN 'admin' THEN 0 WHEN 'owner' THEN 1 ELSE 2 END, u.name, u.email LIMIT 500`,
     args
@@ -329,6 +329,7 @@ function UserList({ users, orgs, back, meId }: { users: URow[]; orgs: { id: numb
                 {u.is_developer && u.role !== "admin" ? <span className="tag k-forslag">Utvikler</span> : null}{u.role === "staff" ? <span className="tag">{permsLabel(permsOf(u.role, u.modules))}</span> : null}
                 {u.must_change_password ? <span className="tag s-ny">Venter på nytt passord</span> : null}
                 {u.google ? <span className="tag">Google</span> : null}
+                {u.totp ? <span className="tag">Tofaktor</span> : null}
               </span>
               <span className="small muted">{u.org ?? (u.role === "admin" ? "Restoq" : "Ingen kunde")} · {u.last_login_at ? `sist innlogget ${dt(u.last_login_at)}` : "aldri innlogget"} · {u.sessions} aktiv(e) innlogging(er)</span>
             </summary>
@@ -348,6 +349,7 @@ function UserList({ users, orgs, back, meId }: { users: URow[]; orgs: { id: numb
               <div className="row" style={{ marginTop: 10 }}>
                 {!u.is_root ? <form action={resetPasswordAction}>{hidden}<button className="btn line sm">Nytt midlertidig passord</button></form> : null}
                 {!self && u.sessions ? <form action={logoutUserAction}>{hidden}<button className="btn line sm">Logg ut overalt</button></form> : null}
+                {u.totp ? <form action={resetMfaAction}>{hidden}<button className="btn line sm">Nullstill tofaktor</button></form> : null}
                 {u.role !== "admin" ? <form action={toggleDeveloperAction}>{hidden}{h("on", u.is_developer ? "0" : "1")}<button className="btn line sm">{u.is_developer ? "Fjern utviklertilgang" : "Gi utviklertilgang"}</button></form> : null}
                 {!u.is_root && !self && (u.role === "admin" || !u.org_id) ? <form action={toggleAdminAction}>{hidden}{h("on", u.role === "admin" ? "0" : "1")}<button className="btn line sm">{u.role === "admin" ? "Fjern administratorrolle" : "Gjør til administrator"}</button></form> : null}
                 {!u.is_root && !self ? <form action={deleteUserAction}>{hidden}<button className="btn line sm danger-text">Slett bruker</button></form> : null}

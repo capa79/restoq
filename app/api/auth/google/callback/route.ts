@@ -4,6 +4,7 @@ import { audit, db } from "@/lib/db";
 import { GOOGLE_COOKIE, googleEnabled, googleIdentity } from "@/lib/google-auth";
 import { clientIp, createSession, homeFor, safeNext } from "@/lib/session";
 import { noteFail, tooManyFails } from "@/lib/rate-limit";
+import { challengeCookie, needsLoginCode, startChallenge } from "@/lib/mfa";
 
 const to = (req: NextRequest, path: string) => {
   const res = NextResponse.redirect(publicOrigin(req) + path, 303);
@@ -49,8 +50,16 @@ export async function GET(req: NextRequest) {
   }
   if (u.archived && u.role !== "admin") return to(req, "/login?feil=arkivert");
   if (!u.google_sub) await p.query("UPDATE users SET google_sub = $2, must_change_password = FALSE WHERE id = $1", [u.id, id.sub]);
+  const next = safeNext(saved.next ?? "");
+  // Tofaktor gjelder også Google-innlogging
+  if (await needsLoginCode(Number(u.id))) {
+    const t = await startChallenge(Number(u.id), next, "google");
+    const res = to(req, "/login/kode");
+    res.cookies.set(challengeCookie(t));
+    await audit(u.email, "Google godkjent, venter på tofaktorkode");
+    return res;
+  }
   await createSession(Number(u.id));
   await audit(u.email, "logget inn med Google");
-  const next = safeNext(saved.next ?? "");
   return to(req, homeFor({ role: u.role, is_developer: u.is_developer, org_id: u.org_id == null ? null : Number(u.org_id) }, next));
 }

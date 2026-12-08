@@ -1,4 +1,5 @@
 "use server";
+import { resetTotp } from "@/lib/mfa";
 import { readFile as readFs } from "node:fs/promises";
 import path from "node:path";
 import { redirect } from "next/navigation";
@@ -296,6 +297,15 @@ export async function logoutUserAction(form: FormData) {
   const r = await (await db()).query("DELETE FROM sessions WHERE user_id = $1 AND user_id <> $2", [u.id, me.id]);
   await audit(me.email, "logget ut bruker", u.email, u.org_id);
   go(form, { ok: `${u.email} er logget ut fra ${r.rowCount} enhet(er).` });
+}
+
+/** Nullstill tofaktor for en bruker som har mistet telefonen og reservekodene */
+export async function resetMfaAction(form: FormData) {
+  const me = await requireAdmin();
+  const u = await target(form);
+  await resetTotp(u.id);
+  await audit(me.email, "nullstilte tofaktor", u.email, u.org_id);
+  go(form, { ok: `Tofaktor for ${u.email} er nullstilt. Brukeren setter det opp på nytt.` });
 }
 
 export async function toggleDeveloperAction(form: FormData) {

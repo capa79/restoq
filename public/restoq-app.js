@@ -69,7 +69,8 @@ async function api(method, path, body){
   if (res.status === 401){ location.href = '/login?next=/app'; throw {code:'auth'}; }
   const j = await res.json().catch(() => ({}));
   if (res.status === 402 && j.credit) creditNotice(j.error);
-  if (!res.ok) throw {code: res.status === 403 ? 'forbidden' : 'http', status: res.status, message: j.error || 'Kunne ikke lagre.', needPassword: !!j.needPassword, locked: !!j.locked, what: j.what || ''};
+  if (j.mfa && typeof window.onMfaNeeded === 'function') window.onMfaNeeded(j.mfa);
+  if (!res.ok) throw {code: res.status === 403 ? 'forbidden' : 'http', status: res.status, message: j.error || 'Kunne ikke lagre.', needPassword: !!j.needPassword, locked: !!j.locked, what: j.what || '', mfa: j.mfa || ''};
   return j;
 }
 /** Claude-kontoen er tom for kreditt: varsel øverst med lenke til påfylling i Claude Console. Vises én gang til det lukkes. */
@@ -2374,6 +2375,7 @@ function vOppsett(){
       <div class="f" style="display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;color:var(--muted)">Aksentfarge<div class="swatch"><input type="color" id="bAccent" value="${B.accent}"><span class="small">streker og markering</span></div></div></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" id="bReset" ${roM()}>Tilbakestill</button><button class="btn primary" id="bSave" ${roM()}>Lagre logo og farger</button></div></div>`;
   h += `<div class="card grid" style="gap:10px" data-sec="system"><h3>Data</h3><div class="small muted">Sikkerhetskopi av alle tellinger, bestillinger, svinn og innstillinger.</div><div class="row"><button class="btn" id="dExp">Last ned sikkerhetskopi</button><button class="btn" id="dWaste">Svinnrapport (Excel)</button><label class="btn" style="cursor:pointer">Gjenopprett fra fil<input type="file" id="dImp" accept=".json" class="hide" ${roM()}></label></div></div>`;
+  if (MODE_API) h += `<div class="card grid" style="gap:10px" data-sec="system" id="mfaCard"><h3>Tofaktorinnlogging</h3><div class="small muted">Sjekker …</div></div>`;
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:10px;border-color:var(--red)" data-sec="system"><h3>Nullstill kontoen</h3><div class="small muted">Sletter alle leverandører, varer, tellinger, bestillinger, avskrivninger, fakturaer, pakksedler, innstillinger og opplastede filer, så dere kan starte på nytt med Kom i gang. Brukere, logo og farger og stedets side beholdes. Kan ikke angres – last gjerne ned en sikkerhetskopi først.</div><div><button class="btn danger" id="resetAcc">Nullstill kontoen …</button></div></div>`;
   $('#view').innerHTML = h;
   // Rekkefølge innen seksjonene: logo før kapasitet; tilkoblinger før hvelv og API-nøkler
@@ -2395,6 +2397,7 @@ function vOppsett(){
   $('#wkAdd').onclick = async () => { const f = $('#wkFrom').value, v = num($('#wkSales').value.replace(/\s/g,'')), t = num(($('#wkTotal').value || '').replace(/\s/g,'')); if (!f || !v){ toast('Fyll inn dato og salg mat.'); return; } if (t != null && t < v){ toast('Salg totalt kan ikke være lavere enn salg mat.'); return; } const s = read(); s.weeks = s.weeks.filter(w => w.from !== f); s.weeks.push({wk:isoWeek(pd(f)), from:f, sales:v, ...(t != null ? {total:t} : {})}); await saveSettings(s); toast('Uka er lagt til.'); };
   document.querySelectorAll('[data-wkdel]').forEach(b => b.onclick = async () => { const s = read(); s.weeks = s.weeks.filter(w => w.from !== b.dataset.wkdel); await saveSettings(s); });
   const ra = $('#resetAcc'); if (ra) ra.onclick = resetAccountModal;
+  if ($('#mfaCard')) mfaCard();
   bindBrand();
   $('#dExp').onclick = () => download(`restoq-backup-${C.today}.json`, JSON.stringify({exported:new Date().toISOString(), waste:S.waste, orders:S.orders, counts:S.counts, settings:SET(), itemcfg:S.itemcfg, brand:S.brand}, null, 1));
   $('#dWaste').onclick = () => { const its = getItems(); download(`svinn-${C.today}.csv`, csv([['Dato','Leverandør','Varenr','Vare','Antall','Enhet','Årsak','Verdi','Kommentar'], ...[...S.waste].sort((a,b)=>a.date<b.date?-1:1).map(w => { const i = its.find(x=>x.id===w.itemId)||{}; return [w.date,i.sup,i.no,i.name,w.qty,i.unit,w.reason,w.value,w.comment||'']; })])); };
@@ -3051,12 +3054,12 @@ async function loadUsers(){
         <b>Restoq</b>: <b>Se</b> = lese, <b>Registrere</b> = bestille, ta imot varer, telle og avskrive.${BOOT && BOOT.plModule ? ' <b>Økonomi</b>: resultat og budsjett.' : ''}${BOOT && (BOOT.staffModule || BOOT.hrModule) ? ' <b>Personal</b>:' : ''}${BOOT && BOOT.staffModule ? ' <b>Vaktplan</b> = vakter og timer fra Planday.' : ''}${BOOT && BOOT.hrModule ? ' <b>Kontroll</b> = brudd og frister etter arbeidsmiljøloven. <b>Ansatte</b> = registeret med lønn og sykefravær. <b>Kontrakt</b> = kontraktsautomaten (viser også lønn og opplysninger om de ansatte).' : ''}
         <b>Admin</b> har alt og er den eneste som endrer brukere, oppsett og beholdning manuelt. Det må alltid være minst én administrator. Endringer gjelder med en gang.</div></details>
       <div class="tblwrap pm-wrap"><table class="permtbl"><thead>${permHead()}</thead><tbody>${j.users.map(u => `<tr data-urow="${u.id}">
-        <td class="pm-user"><div class="iname" translate="no">${esc(u.name || '–')}${u.me ? ' <span class="small muted">(deg)</span>' : ''}</div><div class="isub"><span translate="no">${esc(u.email)}</span></div><div class="isub">${u.must_change_password ? '<span class="pill p-tell">invitert</span> ' : ''}${u.last_login_at ? `<span>Sist inne</span> ${fmtDL(String(u.last_login_at).slice(0, 10))}` : (u.must_change_password ? '' : '<span>Ikke logget inn</span>')}</div></td>
+        <td class="pm-user"><div class="iname" translate="no">${esc(u.name || '–')}${u.me ? ' <span class="small muted">(deg)</span>' : ''}</div><div class="isub"><span translate="no">${esc(u.email)}</span></div><div class="isub">${u.must_change_password ? '<span class="pill p-tell">invitert</span> ' : ''}${u.totp ? '<span class="pill p-behov" title="Tofaktorinnlogging er slått på">tofaktor</span> ' : ((u.role === 'owner' || (u.perms && (u.perms.hrCheck || u.perms.hrEmployees || u.perms.hrContract))) ? '<span class="pill p-tell" title="Må sette opp tofaktor for å åpne Personal">mangler tofaktor</span> ' : '')}${u.last_login_at ? `<span>Sist inne</span> ${fmtDL(String(u.last_login_at).slice(0, 10))}` : (u.must_change_password ? '' : '<span>Ikke logget inn</span>')}</div></td>
         ${u.perms.admin
           ? `<td class="pm-all pm-gs" colspan="${nAdm}"><span class="small muted">Har tilgang til alt</span>${cols.filter(c => c[0] !== 'adm').map(c => `<input type="checkbox" data-pk="${c[0]}" checked hidden>`).join('')}</td>`
           : cols.filter(c => c[0] !== 'adm').map(c => `<td class="pm-c${pmGs(c) ? ' pm-gs' : ''}"><input type="checkbox" data-pk="${c[0]}" ${boxOn(u.perms, c[0]) ? 'checked' : ''} aria-label="${esc(c[2] + (c[1] ? ' ' + c[1] : ''))}"></td>`).join('')}
         <td class="pm-c pm-gs"><input type="checkbox" data-pk="adm" ${u.perms.admin ? 'checked' : ''} ${u.me ? 'disabled title="Du kan ikke fjerne din egen administratortilgang"' : ''} aria-label="Admin"></td>
-        <td class="pm-act">${u.me ? '' : `<button class="btn sm" data-umore="${u.id}" data-uemail="${esc(u.email)}" data-uname="${esc(u.name || '')}" aria-label="Flere valg">Mer ▾</button>`}</td></tr>`).join('')}</tbody></table></div>`;
+        <td class="pm-act">${u.me ? '' : `<button class="btn sm" data-umore="${u.id}" data-uemail="${esc(u.email)}" data-uname="${esc(u.name || '')}" data-utotp="${u.totp ? 1 : ''}" aria-label="Flere valg">Mer ▾</button>`}</td></tr>`).join('')}</tbody></table></div>`;
     box.querySelectorAll('[data-urow]').forEach(row => row.querySelectorAll('[data-pk]').forEach(cb => cb.onchange = async () => {
       const k = cb.dataset.pk; const q = key => row.querySelector(`[data-pk="${key}"]`);
       if (k === 'rreg' && cb.checked && q('rse')) q('rse').checked = true;   // Registrere gir også Se
@@ -3071,15 +3074,17 @@ async function loadUsers(){
     }));
     // «Mer»: passord og fjerning samlet i ett vindu, så tabellen får plass
     box.querySelectorAll('[data-umore]').forEach(b => b.onclick = () => {
-      const id = b.dataset.umore, email = b.dataset.uemail, name = b.dataset.uname;
+      const id = b.dataset.umore, email = b.dataset.uemail, name = b.dataset.uname, totp = !!b.dataset.utotp;
       modal(`<h3 translate="no">${esc(name || email)}</h3><div class="muted small" translate="no">${esc(email)}</div>
         <div class="grid" style="gap:8px;margin-top:8px">
           <button class="btn" id="umPw">Sett passord …</button><div class="small muted" style="margin-top:-4px">Du velger passordet og gir det til brukeren selv.</div>
           <button class="btn" id="umReset">Send nytt midlertidig passord på e-post …</button>
+          ${totp ? '<button class="btn" id="umMfa">Nullstill tofaktor …</button><div class="small muted" style="margin-top:-4px">Hvis brukeren har mistet telefonen og reservekodene. Brukeren setter opp tofaktor på nytt.</div>' : ''}
           <button class="btn danger" id="umDel">Fjern brukeren …</button></div>
         <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" data-close>Lukk</button></div>`, m => {
         m.querySelector('#umPw').onclick = () => { closeModal(); setPasswordModal(id, email); };
         m.querySelector('#umReset').onclick = () => { closeModal(); inviteUser({email, name}); };
+        const mf = m.querySelector('#umMfa'); if (mf) mf.onclick = () => { closeModal(); withPassword(pw => api('DELETE', `/api/users/${id}/tofaktor`, {password: pw}), {}).then(() => { toast('Tofaktor er nullstilt. Brukeren setter det opp på nytt ved neste besøk i Personal.'); loadUsers(); }).catch(e => { if (e && e.message) toast(e.message); }); };
         m.querySelector('#umDel').onclick = () => { closeModal(); confirmBox('Fjerne brukeren?', 'Brukeren mister tilgangen med en gang.', 'Fjern', async () => { try { await api('DELETE', '/api/users/' + id); } catch(e){ toast(e.message || 'Kunne ikke fjerne.'); } loadUsers(); }); };
       });
     });
@@ -4297,6 +4302,70 @@ function itemsFromInvoiceModal(){
 /** Laget for dialoger og skuffer. Lages på nytt hvis det mangler (f.eks. fjernet av en nettleserutvidelse eller oversettelse). */
 function LAYER(){ let l = document.getElementById('layer'); if (!l){ l = document.createElement('div'); l.id = 'layer'; document.body.appendChild(l); } return l; }
 function modal(html, bind){ LAYER().innerHTML = `<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`; const m = LAYER().querySelector('.modal'); m.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal); $('#mbg').onclick = e => { if (e.target.id === 'mbg') closeModal(); }; bind && bind(m); const f = m.querySelector('input,button.primary'); f && f.focus(); }
+/* ───── Tofaktorinnlogging (TOTP). Kreves for brukere med tilgang til Personal (lib/mfa.ts). ───── */
+function mfaSetupFlow(onDone){
+  withPassword(pw => api('POST', '/api/mfa/oppsett', {password: pw}), {}).then(j => {
+    modal(`<h3>Sett opp tofaktor</h3>
+      <ol class="small" style="margin:0;padding-left:18px;display:grid;gap:4px"><li>Installer en autentiseringsapp på telefonen, for eksempel Microsoft Authenticator, Google Authenticator eller 1Password.</li><li>Skann QR-koden med appen. På telefonen kan du trykke «Åpne i appen» i stedet.</li><li>Skriv inn den sekssifrede koden appen viser.</li></ol>
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="width:220px;max-width:70vw;background:#fff;border-radius:8px;line-height:0" class="mfa-qr">${j.qr.replace('<svg ', '<svg style="width:100%;height:auto;display:block" ')}</div>
+        <div class="small" style="display:grid;gap:6px"><a class="btn sm" href="${esc(j.url)}">Åpne i appen</a><div class="muted">Eller skriv inn nøkkelen:</div><code translate="no" style="user-select:all;word-break:break-all">${esc(j.secret)}</code></div></div>
+      <label class="f">Kode fra appen<input id="mfaC" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456"></label><div id="mfaE"></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="mfaOk">Slå på tofaktor</button></div>`, m => {
+      const inp = m.querySelector('#mfaC'); setTimeout(() => inp.focus(), 0);
+      const go = async () => { const b = m.querySelector('#mfaOk'); b.disabled = true;
+        try { const r = await api('POST', '/api/mfa/aktiver', {code: inp.value}); showRecoveryCodes(r.codes, onDone); }
+        catch(e){ m.querySelector('#mfaE').innerHTML = `<div class="note bad small"><div>${esc(e.message || 'Feil kode.')}</div></div>`; b.disabled = false; } };
+      m.querySelector('#mfaOk').onclick = go; inp.onkeydown = ev => { if (ev.key === 'Enter') go(); };
+    });
+  }).catch(e => { if (e && e.message && !/Avbrutt/.test(e.message)) toast(e.message); });
+}
+function showRecoveryCodes(codes, onDone){
+  const txt = `Reservekoder for Restoq (${S.me && S.me.email || ''})\nHver kode kan brukes én gang hvis du ikke har telefonen.\n\n${codes.join('\n')}\n`;
+  modal(`<h3>Lagre reservekodene</h3><div class="small muted">Har du ikke telefonen, kan du logge inn med én av disse kodene. Hver kode virker én gang. Lagre dem et trygt sted, for eksempel i passordbehandleren – de vises ikke igjen.</div>
+    <pre translate="no" style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;font-size:15px;margin:0;padding:10px;background:var(--bg2,#f3f2ef);border-radius:8px">${codes.map(c => `<span>${esc(c)}</span>`).join('')}</pre>
+    <div class="row" style="gap:8px"><button class="btn sm" id="rcCopy">Kopier</button><button class="btn sm" id="rcDl">Last ned</button></div>
+    <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" id="rcOk" style="width:20px;height:20px"> <span>Jeg har lagret reservekodene</span></label>
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" id="rcDone" disabled>Ferdig</button></div>`, m => {
+    m.querySelector('#rcCopy').onclick = () => { try { navigator.clipboard.writeText(txt); toast('Kopiert.'); } catch(e){} };
+    m.querySelector('#rcDl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type: 'text/plain'})); a.download = 'restoq-reservekoder.txt'; a.click(); };
+    const ok = m.querySelector('#rcOk'), d = m.querySelector('#rcDone'); ok.onchange = () => { d.disabled = !ok.checked; };
+    d.onclick = () => { closeModal(); onDone && onDone(); };
+  });
+}
+/** Ber om kode for å bekrefte økten (Personal spør på nytt etter 12 timer) */
+function mfaVerifyBox(el, onDone){
+  el.innerHTML = `<div class="card grid" style="gap:10px;max-width:460px"><h3>Bekreft med tofaktorkode</h3><div class="small muted">Personal inneholder lønn, kontonummer og sykefravær. Skriv inn koden fra autentiseringsappen for å åpne det (gjelder i 12 timer på denne enheten).</div>
+    <label class="f">Kode<input id="mvC" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="123456"></label><div id="mvE"></div>
+    <div><button class="btn primary" id="mvOk">Åpne Personal</button></div><div class="small muted">Uten telefonen kan du bruke en reservekode. Har du ingen, kan kundens administrator nullstille tofaktor for deg.</div></div>`;
+  const inp = el.querySelector('#mvC'); setTimeout(() => inp.focus(), 0);
+  const go = async () => { const b = el.querySelector('#mvOk'); b.disabled = true;
+    try { await api('POST', '/api/mfa/bekreft', {code: inp.value}); onDone && onDone(); }
+    catch(e){ el.querySelector('#mvE').innerHTML = `<div class="note bad small"><div>${esc(e.message || 'Feil kode.')}</div></div>`; b.disabled = false; } };
+  el.querySelector('#mvOk').onclick = go; inp.onkeydown = ev => { if (ev.key === 'Enter') go(); };
+}
+async function mfaCard(){
+  const box = $('#mfaCard'); if (!box) return;
+  try {
+    const s = await api('GET', '/api/mfa');
+    box.innerHTML = `<h3>Tofaktorinnlogging</h3>
+      <div class="small muted">${s.enabled ? `Slått på. Du skriver inn en kode fra autentiseringsappen når du logger inn. <span>Reservekoder igjen:</span> ${s.recoveryLeft}.` : (s.required ? 'Du har tilgang til Personal og må sette opp tofaktor før du kan åpne det.' : 'Ekstra sikkerhet: ved innlogging skriver du også inn en kode fra en autentiseringsapp på telefonen.')}</div>
+      ${s.required ? '<div class="small muted">Kreves for alle med tilgang til Personal (Kontroll, Ansatte eller Kontraktsautomat), fordi registeret har lønn, kontonummer og sykefravær.</div>' : ''}
+      <div class="row" style="gap:8px;flex-wrap:wrap">${s.enabled ? `<button class="btn sm" id="mfaNew">Nye reservekoder …</button>${s.required ? '' : '<button class="btn sm" id="mfaOff">Slå av …</button>'}` : '<button class="btn primary sm" id="mfaOn">Sett opp tofaktor</button>'}</div>`;
+    const on = box.querySelector('#mfaOn'); if (on) on.onclick = () => mfaSetupFlow(() => { toast('Tofaktor er slått på.'); mfaCard(); });
+    const nw = box.querySelector('#mfaNew'); if (nw) nw.onclick = () => askCode('Nye reservekoder', 'De gamle reservekodene slutter å virke. Skriv inn koden fra appen.', false, async (code) => { const r = await api('POST', '/api/mfa/reservekoder', {code}); showRecoveryCodes(r.codes, mfaCard); });
+    const off = box.querySelector('#mfaOff'); if (off) off.onclick = () => askCode('Slå av tofaktor', 'Skriv inn koden fra appen og passordet ditt.', true, async (code, pw) => { await api('POST', '/api/mfa/av', {code, password: pw}); closeModal(); toast('Tofaktor er slått av.'); mfaCard(); });
+  } catch(e){ box.innerHTML = '<h3>Tofaktorinnlogging</h3><div class="small muted">Kunne ikke hente status.</div>'; }
+}
+function askCode(title, text, withPw, run){
+  modal(`<h3>${esc(title)}</h3><div class="small muted">${esc(text)}</div><label class="f">Kode fra appen<input id="acC" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>${withPw ? '<label class="f">Passord<input type="password" id="acP" autocomplete="current-password"></label>' : ''}<div id="acE"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="acOk">OK</button></div>`, m => {
+    setTimeout(() => m.querySelector('#acC').focus(), 0);
+    m.querySelector('#acOk').onclick = async () => { const b = m.querySelector('#acOk'); b.disabled = true;
+      try { await run(m.querySelector('#acC').value, withPw ? m.querySelector('#acP').value : undefined); }
+      catch(e){ m.querySelector('#acE').innerHTML = `<div class="note bad small"><div>${esc(e.message || 'Feil.')}</div></div>`; b.disabled = false; } };
+  });
+}
+window.mfaSetupFlow = mfaSetupFlow; window.mfaVerifyBox = mfaVerifyBox;
 function closeModal(){ LAYER().innerHTML = ''; }
 function drawer(html, bind){ LAYER().innerHTML = `<div class="drawer-bg" id="dbg"><div class="drawer" role="dialog" aria-modal="true">${html}</div></div>`; const d = LAYER().querySelector('.drawer'); d.querySelectorAll('[data-close]').forEach(b => b.onclick = closeLayer); $('#dbg').onclick = e => { if (e.target.id === 'dbg') closeLayer(); }; bind && bind(d); }
 const closeLayer = closeModal;
