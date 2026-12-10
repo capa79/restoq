@@ -10,7 +10,13 @@ export type WeatherDoc = {
   days: Record<string, WeatherDay>;
   place?: { address: string; lat: number; lon: number; station: string; stationName: string; distanceKm: number | null; at: string };
   lastRun?: string; lastOk?: string; lastError?: string | null;
+  /** Koordinatene til stedet (fra Enhetsregisteret og Kartverket) – trengs for værvarselet og krever ikke Frost */
+  geo?: { address: string; lat: number; lon: number; at: string } | null;
+  /** Siste værvarsel fra MET (Locationforecast), per dag i norsk tid. Gjenbrukes til MET sier at det er utløpt. */
+  forecast?: { at: string; expires: string; updated: string | null; days: ForecastDay[] };
+  forecastError?: string | null;
 };
+export type ForecastDay = { date: string; tmax: number | null; tmin: number | null; rain: number; wind: number | null; symbol: string | null };
 const COL = "weather", ID = "days";
 const FROST = "https://frost.met.no";
 const ELEMENTS = ["sum(precipitation_amount P1D)", "mean(air_temperature P1D)", "max(air_temperature P1D)"];
@@ -64,6 +70,85 @@ async function nearestStation(lat: number, lon: number) {
   const j = await frost(`/sources/v0.jsonld?${q}`);
   const s = (j?.data ?? [])[0];
   return s ? { id: String(s.id), name: String(s.shortName || s.name || s.id), distanceKm: typeof s.distance === "number" ? Math.round(s.distance * 10) / 10 : null } : null;
+}
+
+const OSLO_DAY = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" });
+const OSLO_HOUR = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Oslo", hour: "2-digit", hourCycle: "h23" });
+// MET krever at klienten identifiserer seg med navn og kontaktadresse (vilkårene for api.met.no)
+const MET_UA = "Restoq/1.0 restoq.no post@capacapital.no";
+
+/** Koordinatene til stedet: fra Frost-oppsettet hvis det finnes, ellers slås adressen opp (lagres i 30 dager) */
+async function ensureGeo(orgId: number, doc: WeatherDoc): Promise<{ lat: number; lon: number; address: string } | null> {
+  if (doc.place) return { lat: doc.place.lat, lon: doc.place.lon, address: doc.place.address };
+  if (doc.geo && Date.now() - new Date(doc.geo.at).getTime() < 30 * 864e5) return doc.geo;
+  const orgnr = String((await (await db()).query("SELECT orgnr FROM orgs WHERE id = $1", [orgId])).rows[0]?.orgnr ?? "");
+  const addr = await placeAddress(orgnr);
+  if (!addr) throw new Error("Fant ikke adressen i Enhetsregisteret (sjekk org.nr. på kunden).");
+  const pt = await geocode(addr);
+  if (!pt) throw new Error(`Fant ikke koordinater for ${addrText(addr)}.`);
+  doc.geo = { address: addrText(addr), lat: pt.lat, lon: pt.lon, at: new Date().toISOString() };
+  return doc.geo;
+}
+
+type MetStep = { time: string; data: { instant: { details: { air_temperature?: number; wind_speed?: number } };
+  next_1_hours?: { summary?: { symbol_code?: string }; details?: { precipitation_amount?: number } };
+  next_6_hours?: { summary?: { symbol_code?: string }; details?: { precipitation_amount?: number; air_temperature_max?: number; air_temperature_min?: number } } } };
+
+/** Gjør timeserien fra Locationforecast om til dager i norsk tid: maks/min temperatur, nedbør, vind og symbolet midt på dagen */
+export function forecastDays(series: MetStep[]): ForecastDay[] {
+  const by: Record<string, { t: number[]; w: number[]; rain: number; rainTo: number; sym: { h: number; s: string }[] }> = {};
+  for (const st of series) {
+    const t = new Date(st.time); const day = OSLO_DAY.format(t), h = Number(OSLO_HOUR.format(t));
+    const b = (by[day] ??= { t: [], w: [], rain: 0, rainTo: 0, sym: [] });
+    const d = st.data;
+    if (d.instant.details.air_temperature != null) b.t.push(d.instant.details.air_temperature);
+    if (d.instant.details.wind_speed != null) b.w.push(d.instant.details.wind_speed);
+    if (d.next_6_hours?.details?.air_temperature_max != null) b.t.push(d.next_6_hours.details.air_temperature_max);
+    if (d.next_6_hours?.details?.air_temperature_min != null) b.t.push(d.next_6_hours.details.air_temperature_min);
+    // Nedbør: timesverdier der de finnes; ellers 6-timersverdien, uten å telle samme timer to ganger
+    const ms = t.getTime();
+    if (d.next_1_hours?.details?.precipitation_amount != null) { if (ms >= b.rainTo) { b.rain += d.next_1_hours.details.precipitation_amount; b.rainTo = ms + 36e5; } }
+    else if (d.next_6_hours?.details?.precipitation_amount != null && ms >= b.rainTo) { b.rain += d.next_6_hours.details.precipitation_amount; b.rainTo = ms + 6 * 36e5; }
+    const s = d.next_1_hours?.summary?.symbol_code ?? d.next_6_hours?.summary?.symbol_code;
+    if (s) b.sym.push({ h, s });
+  }
+  return Object.entries(by).sort(([a], [b]) => a.localeCompare(b)).map(([date, b]) => {
+    // Symbolet nærmest kl. 14 (når serveringen er i gang); dagsymboler foretrekkes framfor natt
+    const sym = b.sym.slice().sort((x, y) => Math.abs(x.h - 14) - Math.abs(y.h - 14))[0]?.s ?? null;
+    return { date, tmax: b.t.length ? Math.round(Math.max(...b.t) * 10) / 10 : null, tmin: b.t.length ? Math.round(Math.min(...b.t) * 10) / 10 : null,
+      rain: Math.round(b.rain * 10) / 10, wind: b.w.length ? Math.round(Math.max(...b.w) * 10) / 10 : null, symbol: sym };
+  });
+}
+
+/** Værvarselet for stedet (MET Locationforecast, åpent API uten nøkkel). Hentes på nytt først når MET sier at det er utløpt. */
+export async function getForecast(orgId: number): Promise<WeatherDoc> {
+  const doc = await getDoc(orgId);
+  if (doc.forecast && new Date(doc.forecast.expires).getTime() > Date.now()) return doc;
+  try {
+    const g = await ensureGeo(orgId, doc);
+    if (!g) throw new Error("Fant ikke stedet.");
+    // MET ber om maks fire desimaler i koordinatene (bedre hurtigbuffer hos dem)
+    const q = new URLSearchParams({ lat: g.lat.toFixed(4), lon: g.lon.toFixed(4) });
+    const r = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?${q}`, { headers: { "User-Agent": MET_UA, Accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) throw new Error(`MET svarte ${r.status}.`);
+    const j = await r.json();
+    const exp = Date.parse(r.headers.get("expires") ?? "");
+    doc.forecast = {
+      at: new Date().toISOString(),
+      // Minst 30 minutter mellom hver henting, uansett hva MET svarer
+      expires: new Date(Math.max(Number.isFinite(exp) ? exp : 0, Date.now() + 30 * 6e4)).toISOString(),
+      updated: j?.properties?.meta?.updated_at ?? null,
+      days: forecastDays(j?.properties?.timeseries ?? []),
+    };
+    doc.forecastError = null;
+  } catch (e) {
+    doc.forecastError = e instanceof Error ? e.message : String(e);
+    // Prøv igjen om 15 minutter, ikke ved hver sidevisning
+    if (doc.forecast) doc.forecast.expires = new Date(Date.now() + 15 * 6e4).toISOString();
+    else doc.forecast = { at: new Date().toISOString(), expires: new Date(Date.now() + 15 * 6e4).toISOString(), updated: null, days: [] };
+  }
+  await putDoc(orgId, doc);
+  return doc;
 }
 
 /** Henter de siste dagene (standard 10) for én kunde og legger dem til i loggen */
