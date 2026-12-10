@@ -3319,3 +3319,27 @@ Hvis brukeren har mistet telefonen og reservekodene. Brukeren setter opp tofakto
 tofaktor	two-factor	Zwei-Faktor	2FA	2 pasos
 mangler tofaktor	no two-factor	ohne Zwei-Faktor	brak 2FA	sin 2 pasos
 først.	first.	zuerst.	najpierw.	primero.
+Vær	Weather	Wetter	Pogoda	Tiempo
+Henter værvarselet …	Fetching the forecast …	Wettervorhersage wird geladen …	Pobieranie prognozy …	Obteniendo la previsión …
+Varsel fra Meteorologisk institutt (MET Norge, CC BY 4.0)	Forecast from the Norwegian Meteorological Institute (MET Norway, CC BY 4.0)	Vorhersage des Norwegischen Meteorologischen Instituts (MET Norway, CC BY 4.0)	Prognoza Norweskiego Instytutu Meteorologicznego (MET Norway, CC BY 4.0)	Previsión del Instituto Meteorológico de Noruega (MET Norway, CC BY 4.0)
+for	for	für	dla	para
+I går: målt på	Yesterday: measured at	Gestern: gemessen an	Wczoraj: zmierzone na	Ayer: medido en
+Målt vær bakover logges når FROST_CLIENT_ID er lagt inn i Render.	Past measured weather is logged once FROST_CLIENT_ID is added in Render.	Gemessenes Wetter wird protokolliert, sobald FROST_CLIENT_ID in Render eingetragen ist.	Zmierzona pogoda jest zapisywana po dodaniu FROST_CLIENT_ID w Render.	El tiempo medido se registra cuando se añade FROST_CLIENT_ID en Render.
+Omsetning denne uka	Revenue this week	Umsatz diese Woche	Obrót w tym tygodniu	Ventas esta semana
+Omsetning per uke	Revenue per week	Umsatz pro Woche	Obrót tygodniowy	Ventas por semana
+Hittil denne uka	This week so far	Diese Woche bisher	W tym tygodniu do tej pory	Esta semana hasta ahora
+Uka	The week	Die Woche	Tydzień	La semana
+i dag så langt:	today so far:	heute bisher:	dziś do tej pory:	hoy hasta ahora:
+dager med tall	days with figures	Tage mit Zahlen	dni z danymi	días con cifras
+Mot forrige uke	Vs. previous week	Ggü. Vorwoche	W porównaniu z poprzednim tygodniem	Frente a la semana anterior
+samme ukedager	same weekdays	gleiche Wochentage	te same dni tygodnia	mismos días de la semana
+dager	days	Tage	dni	días
+mangler tall	no figures	keine Zahlen	brak danych	sin cifras
+Mot samme uke i fjor	Vs. same week last year	Ggü. gleicher Woche im Vorjahr	W porównaniu z tym samym tygodniem rok temu	Frente a la misma semana del año pasado
+mangler fjorårstall	no figures from last year	keine Vorjahreszahlen	brak danych z zeszłego roku	sin cifras del año pasado
+Denne uka	This week	Diese Woche	Ten tydzień	Esta semana
+Samme uke i fjor	Same week last year	Gleiche Woche im Vorjahr	Ten sam tydzień rok temu	Misma semana del año pasado
+Netto salg (eks. mva) per dag fra kassen (Katria), ellers fra Planday. Fjoråret er samme ukedag 52 uker tilbake.	Net sales (excl. VAT) per day from the POS (Katria), otherwise from Planday. Last year is the same weekday 52 weeks back.	Nettoumsatz (ohne MwSt.) pro Tag aus der Kasse (Katria), sonst aus Planday. Vorjahr = gleicher Wochentag vor 52 Wochen.	Sprzedaż netto (bez VAT) dziennie z kasy (Katria), w przeciwnym razie z Planday. Rok temu = ten sam dzień tygodnia 52 tygodnie wcześniej.	Ventas netas (sin IVA) por día del TPV (Katria), si no de Planday. El año pasado es el mismo día de la semana 52 semanas atrás.
+Der Restoq ikke har fjorårstallet selv, brukes Katrias sammenligning med i fjor.	Where Restoq lacks last year's figure, Katria's own comparison with last year is used.	Wo Restoq die Vorjahreszahl nicht hat, wird Katrias Vorjahresvergleich verwendet.	Gdy Restoq nie ma danych z zeszłego roku, używane jest porównanie Katrii.	Cuando Restoq no tiene la cifra del año pasado, se usa la comparación de Katria.
+Prosentene sammenligner bare hele dager som finnes i begge periodene. Været over søylene er målt for dager som er over og varsel for resten.	The percentages compare only complete days present in both periods. The weather above the bars is measured for past days and forecast for the rest.	Die Prozente vergleichen nur ganze Tage, die in beiden Zeiträumen vorliegen. Das Wetter über den Balken ist für vergangene Tage gemessen, sonst Vorhersage.	Procenty porównują tylko pełne dni obecne w obu okresach. Pogoda nad słupkami: zmierzona dla minionych dni, prognoza dla pozostałych.	Los porcentajes comparan solo días completos presentes en ambos periodos. El tiempo sobre las barras es medido en días pasados y previsto en el resto.
+Ingen omsetningstall ennå. Kobles kassen (Katria) eller Planday til, vises omsetningen per dag her.	No revenue figures yet. Connect the POS (Katria) or Planday to see revenue per day here.	Noch keine Umsatzzahlen. Verbinden Sie die Kasse (Katria) oder Planday, um hier den Tagesumsatz zu sehen.	Brak danych o obrocie. Połącz kasę (Katria) lub Planday, aby zobaczyć obrót dzienny.	Aún no hay cifras de ventas. Conecta el TPV (Katria) o Planday para ver las ventas por día.

@@ -32,6 +32,7 @@ function permissionDenied(u: CurrentUser, req: Request): string | null {
   const path = new URL(req.url).pathname;
   const p = u.perms;
   if (p.admin) return null;
+  if (path === "/api/weather" && req.method === "GET") return null; // værvarsel – ikke følsomt
   if (path === "/api/lang" || path.startsWith("/api/i18n/") || path.startsWith("/api/health") || path === "/api/feedback") return null;
   if (path === "/api/pl" || path.startsWith("/api/pl/")) return p.pl && req.method === "GET" ? null : "Du har ikke tilgang til resultatregnskapet (P/L).";
   if (path === "/api/easytable" || path.startsWith("/api/easytable/")) return p.bookings ? null : "Du har ikke tilgang til Bookings.";

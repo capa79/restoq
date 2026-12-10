@@ -518,3 +518,35 @@ a.hlamp:hover span:not(.idot){text-decoration:underline}
 .set-tabs .chip { font-weight: 600; }
 
 [data-sec][hidden] { display: none !important; }
+/* Vær (Oversikt) */
+.wx-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px}
+.wx-day{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);text-align:center;min-width:0}
+.wx-day.today{border-color:var(--ink);background:var(--surface)}
+.wx-day.past{opacity:.8;border-style:dashed}
+.wx-lbl{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.wx-day.today .wx-lbl{color:var(--ink)}
+.wx-dt{font-size:11px;color:var(--muted)}
+.wx-sym{font-size:28px;line-height:1.15}
+.wx-t{font-size:14px}.wx-mm{font-size:12px;color:var(--blue)}.wx-mm.wet{font-weight:700}
+@media (max-width:560px){.wx-row{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* Omsetning per dag: denne uka, forrige uke, samme uke i fjor */
+.rw-chart{position:relative;padding-left:34px}
+.rw-plot{position:absolute;left:34px;right:0;top:46px;height:180px;border-bottom:1px solid var(--line);pointer-events:none}
+.rw-gl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.rw-gl i{position:absolute;left:-34px;top:-8px;width:28px;text-align:right;font-style:normal;font-size:11px;color:var(--muted)}
+.rw-cols{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.rw-col{display:flex;flex-direction:column;align-items:center;min-width:0}
+.rw-wx{height:46px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-size:12px;line-height:1.2;color:var(--muted);padding-bottom:4px}
+.rw-sym{font-size:17px}.rw-mm{color:var(--blue);font-size:11px}
+.rw-bars{height:180px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+.rw-b{display:block;width:min(22px,30%);border-radius:3px 3px 0 0;min-height:0}
+.rw-b.rw-cw{background:var(--ink)}.rw-b.rw-cw.part{opacity:.4}
+.rw-b.rw-pw{background:var(--muted);opacity:.45}
+.rw-b.rw-ly{background:var(--blue);opacity:.55}
+.rw-day{font-size:13px;font-weight:700;margin-top:6px}.rw-col.today .rw-day{color:var(--brand)}
+.rw-dt{font-size:11px;color:var(--muted)}
+.rw-legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted)}
+.rw-legend > span{display:inline-flex;align-items:center;gap:6px}
+.rw-k{display:inline-block;width:12px;height:12px;border-radius:3px}
+.rw-k.rw-cw{background:var(--ink)}.rw-k.rw-pw{background:var(--muted);opacity:.45}.rw-k.rw-ly{background:var(--blue);opacity:.55}
+@media (max-width:560px){.rw-chart{padding-left:26px}.rw-plot{left:26px}.rw-gl i{left:-28px;width:24px;font-size:10px}.rw-cols{gap:3px}.rw-b{width:27%}.rw-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.rw-tiles .tile{padding:10px 8px;border-left-width:3px}.home-tiles.rw-tiles .tile .big{font-size:18px;white-space:nowrap}.rw-tiles .lbl{font-size:10.5px;letter-spacing:.02em}.rw-tiles .tile-per,.rw-tiles .small{font-size:11px}.rw-wx{font-size:11px}}

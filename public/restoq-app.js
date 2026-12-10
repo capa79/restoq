@@ -1150,6 +1150,113 @@ document.addEventListener('click', e => {
   if (t.dataset.insVote) insVote(t.dataset.insKey, Number(t.dataset.insVote));
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ins-star')){ e.preventDefault(); e.target.click(); } });
+/* ================= VÆR OG OMSETNING PER UKE (Oversikt) =================
+ * Værkortet: varsel for i dag og de neste dagene fra MET (Locationforecast, åpent API) og målt vær i går fra
+ * Frost når FROST_CLIENT_ID er satt. Omsetningskortet: netto salg per dag denne uka mot forrige uke og samme
+ * uke i fjor (samme ukedager, 364 dager tilbake), med været over søylene som forklaring. */
+let WX = null;
+async function loadWx(){ WX = {loading: true}; try { WX = await api('GET', '/api/weather'); } catch(e){ WX = {err: e.message || 'Kunne ikke hente været.'}; } if (view === 'oversikt' || view === 'pl') render(); }
+/** MET-symbolkode («lightrainshowers_day») → emoji og norsk tekst */
+function wxSym(code){
+  if (!code) return null;
+  const night = /_night$/.test(code), c = code.replace(/_(day|night|polartwilight)$/, '');
+  const T = [
+    [/thunder/, '⛈️', 'Torden'], [/sleet/, '🌨️', 'Sludd'], [/snowshowers/, '🌨️', 'Snøbyger'], [/snow/, '❄️', 'Snø'],
+    [/^heavyrain(showers)?$/, '🌧️', 'Kraftig regn'], [/rainshowers/, '🌦️', 'Regnbyger'], [/^lightrain$/, '🌦️', 'Lett regn'], [/rain/, '🌧️', 'Regn'],
+    [/fog/, '🌫️', 'Tåke'], [/^cloudy$/, '☁️', 'Skyet'], [/partlycloudy/, night ? '☁️' : '⛅', 'Delvis skyet'], [/fair/, night ? '🌙' : '🌤️', 'Lettskyet'], [/clearsky/, night ? '🌙' : '☀️', 'Klarvær']];
+  const m = T.find(([re]) => re.test(c));
+  return m ? {e: m[1], t: m[2]} : null;
+}
+const wxT = v => v == null ? '–' : `${nf0.format(Math.round(v))}°`;
+const wxMm = v => v == null ? '' : `${nf1.format(v)} mm`;
+/** Været for én dag: målt (Frost) for dager som er over, ellers varselet */
+function wxDay(d){
+  if (!WX || WX.loading || WX.err) return null;
+  const f = (WX.forecast || []).find(x => x.date === d), o = (WX.observed || {})[d];
+  if (d < C.today && o) return {obs: true, rain: o.rain, tmax: o.tmax ?? o.temp, tmin: null, sym: o.rain != null && o.rain >= 1 ? {e: '🌧️', t: 'Regn (målt)'} : null};
+  if (f) return {obs: false, rain: f.rain, tmax: f.tmax, tmin: f.tmin, wind: f.wind, sym: wxSym(f.symbol)};
+  return null;
+}
+function weatherCardHtml(){
+  if (!WX) loadWx();
+  if (!WX || WX.loading) return `<div class="card grid home-card" style="gap:10px"><h3>Vær</h3><div class="muted small">Henter værvarselet …</div></div>`;
+  if (WX.err) return '';
+  const today = C.today, yd = addDays(today, -1);
+  const fc = (WX.forecast || []).filter(x => x.date >= today).slice(0, 7);
+  if (!fc.length && WX.forecastError) return `<div class="card grid home-card" style="gap:10px"><h3>Vær</h3><div class="note warn small"><div>${esc(WX.forecastError)}</div></div></div>`;
+  if (!fc.length) return '';
+  const o = (WX.observed || {})[yd];
+  const col = (lbl, sub, w, cls) => `<div class="wx-day ${cls || ''}" title="${esc(w.sym ? w.sym.t : '')}"><span class="wx-lbl">${lbl}</span><span class="wx-dt notranslate">${sub}</span><span class="wx-sym" aria-hidden="true">${w.sym ? w.sym.e : '·'}</span><span class="wx-t"><b>${wxT(w.tmax)}</b>${w.tmin != null ? ` <span class="muted">${wxT(w.tmin)}</span>` : ''}</span><span class="wx-mm ${w.rain >= 5 ? 'wet' : ''}">${w.rain ? wxMm(w.rain) : '<span class="muted">0 mm</span>'}</span></div>`;
+  let cols = '';
+  if (o) cols += col('I går', fmtD(yd), {rain: o.rain, tmax: o.tmax ?? o.temp, tmin: null, sym: o.rain != null && o.rain >= 1 ? {e: '🌧️', t: 'Regn (målt)'} : {e: '🌡️', t: 'Målt'}}, 'past');
+  fc.forEach(f => cols += col(f.date === today ? 'I dag' : cap(WD[pd(f.date).getDay()]), fmtD(f.date), {rain: f.rain, tmax: f.tmax, tmin: f.tmin, sym: wxSym(f.symbol)}, f.date === today ? 'today' : ''));
+  // Kort varsel om det som kan påvirke omsetningen: mye nedbør eller kulde i helga og de neste dagene
+  const flags = [];
+  fc.slice(0, 4).forEach(f => { const n = f.date === today ? 'i dag' : WDL[pd(f.date).getDay()]; if (f.rain >= 5) flags.push(`<span>${nf1.format(f.rain)} mm nedbør ${n}</span>`); else if (f.tmax != null && f.tmax <= -8) flags.push(`<span>Kaldt ${n} (${wxT(f.tmax)})</span>`); if (f.wind != null && f.wind >= 14) flags.push(`<span>Sterk vind ${n} (${nf0.format(f.wind)} m/s)</span>`); });
+  const src = `<span>Varsel fra Meteorologisk institutt (MET Norge, CC BY 4.0)</span>${WX.place ? ` <span>for</span> <span class="notranslate">${esc(WX.place)}</span>` : ''}.${o && WX.station ? ` <span>I går: målt på</span> <span class="notranslate">${esc(WX.station.name)}</span>.` : ''}${!WX.frost && PERMS.admin ? ' <span>Målt vær bakover logges når FROST_CLIENT_ID er lagt inn i Render.</span>' : ''}`;
+  return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="vaer"><div class="row between"><h3>Vær</h3>${WX.forecastUpdated ? `<span class="small muted">oppdatert ${new Date(WX.forecastUpdated).toLocaleString('nb-NO', {timeStyle: 'short', dateStyle: 'short', timeZone: 'Europe/Oslo'})}</span>` : ''}</div>
+    <div class="wx-row">${cols}</div>
+    ${flags.length ? `<div class="small" style="color:var(--amber)">${flags.join(' · ')}</div>` : ''}
+    <div class="small muted">${src}</div></div>`;
+}
+/** Netto omsetning for én dag: kassen (Katria), ellers faktisk omsetning i Planday */
+function dayRev(d){
+  const k = KATRIA && KATRIA.days ? KATRIA.days[d] : null, p = S.planday && S.planday.days ? S.planday.days[d] : null;
+  if (k && k.net != null) return {v: k.net, src: 'kassen'};
+  if (p && p.actual != null) return {v: p.actual, src: 'Planday'};
+  return null;
+}
+/** Samme dag i fjor: samme ukedag 52 uker tilbake (364 dager). Mangler den, brukes Katrias egen fjorårssammenligning for dagen. */
+function dayRevLy(d){
+  const r = dayRev(addDays(d, -364)); if (r) return r;
+  const k = KATRIA && KATRIA.days ? KATRIA.days[d] : null;
+  return k && k.netLastYear != null ? {v: k.netLastYear, src: 'Katria (i fjor)'} : null;
+}
+UI.revOff = 0;
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-revwk]'); if (!b) return; e.preventDefault(); UI.revOff = Math.min(0, UI.revOff + (+b.dataset.revwk)); render(); });
+function revWeekCardHtml(opt){
+  if (!KATRIA) loadKatria();
+  if (!WX) loadWx();
+  if (!KATRIA || KATRIA.loading) return '';
+  const today = C.today;
+  const mon = addDays(isoMon(today), 7 * UI.revOff), cur = UI.revOff === 0;
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(mon, i));
+  const rows = days.map(d => ({d, a: d <= today ? dayRev(d) : null, p: dayRev(addDays(d, -7)), l: dayRevLy(d), part: d === today}));
+  if (!rows.some(r => r.a || r.p || r.l)) return cur ? `<div class="card grid home-card home-wide" style="gap:10px" data-pltour="omsuke"><h3>Omsetning denne uka</h3><div class="muted small">Ingen omsetningstall ennå. Kobles kassen (Katria) eller Planday til, vises omsetningen per dag her.</div></div>` : '';
+  // Søylediagram (HTML, så tekstene har samme størrelse på mobil og PC): tre søyler per dag, været over
+  const mx = Math.max(1, ...rows.flatMap(r => [r.a, r.p, r.l].filter(Boolean).map(x => x.v)));
+  const step = [1e3, 2e3, 5e3, 1e4, 2e4, 25e3, 5e4, 1e5, 2e5, 5e5].find(s => mx / s <= 4) || 1e6, ymax = Math.ceil(mx / step) * step;
+  const hp = v => (v / ymax * 100).toFixed(2) + '%';
+  let grid = ''; for (let v = step; v <= ymax; v += step) grid += `<span class="rw-gl" style="bottom:${hp(v)}"><i>${v >= 1000 ? nf0.format(v / 1000) + 'k' : v}</i></span>`;
+  const bar = (r, cls, lbl) => `<span class="rw-b ${cls}" style="height:${r ? hp(r.v) : '0'}" title="${r ? `${lbl}: ${kr(r.v)} (${r.src})` : `${lbl}: mangler tall`}"></span>`;
+  const cols = rows.map(r => {
+    const w = wxDay(r.d);
+    const wx = w ? `<span class="rw-wx" title="${esc((w.sym ? w.sym.t + ' ' : '') + wxT(w.tmax) + (w.rain ? ', ' + wxMm(w.rain) : '') + (w.obs ? ' (målt)' : ' (varsel)'))}"><span class="rw-sym" aria-hidden="true">${w.sym ? w.sym.e : ''}</span><span>${wxT(w.tmax)}</span>${w.rain >= 0.5 ? `<span class="rw-mm">${nf1.format(w.rain)} mm</span>` : ''}</span>` : '<span class="rw-wx"></span>';
+    return `<div class="rw-col ${r.d === today ? 'today' : ''}">${wx}<div class="rw-bars">${bar(r.l, 'rw-ly', 'Samme uke i fjor')}${bar(r.p, 'rw-pw', 'Forrige uke')}${bar(r.a, r.part ? 'rw-cw part' : 'rw-cw', r.part ? 'I dag så langt' : 'Denne uka')}</div><span class="rw-day">${cap(WD[pd(r.d).getDay()])}</span><span class="rw-dt notranslate">${fmtD(r.d)}</span></div>`;
+  }).join('');
+  const svg = `<div class="rw-chart" role="img" aria-label="Omsetning per dag: denne uka, forrige uke og samme uke i fjor"><div class="rw-plot">${grid}</div><div class="rw-cols">${cols}</div></div>`;
+  // Summer: bare hele dager som finnes i alle seriene som sammenlignes (dagens tall er ikke ferdig)
+  const done = rows.filter(r => r.d < today);
+  const sumOf = (list, k) => list.reduce((t, r) => t + (r[k] ? r[k].v : 0), 0);
+  const cmp = k => { const both = done.filter(r => r.a && r[k]); if (!both.length) return null; const a = sumOf(both, 'a'), b = sumOf(both, k); return {a, b, n: both.length, pct: b ? (a / b - 1) * 100 : null, partial: both.length < done.filter(r => r.a).length}; };
+  const cP = cmp('p'), cL = cmp('l');
+  const pct = c => c && c.pct != null ? `<span class="${c.pct >= 0 ? 'pos' : 'neg'}">${c.pct > 0 ? '+' : ''}${nf1.format(c.pct)} %</span>` : '–';
+  const aSum = sumOf(done, 'a'), last = done.length ? done[done.length - 1].d : null;
+  const tile = (lbl, per, big, sub) => `<div class="tile"><span class="lbl">${lbl}</span><span class="tile-per">${per}</span><span class="big">${big}</span><span class="small muted">${sub}</span></div>`;
+  const perTxt = done.length ? `<span class="notranslate">${fmtD(mon)}–${fmtD(last)}</span>` : '';
+  const tiles = `<div class="grid g3 home-tiles rw-tiles">
+    ${tile(cur ? 'Hittil denne uka' : 'Uka', perTxt, done.filter(r => r.a).length ? kr(aSum) : '–', cur && rows.find(r => r.part && r.a) ? `<span>i dag så langt:</span> ${kr(rows.find(r => r.part).a.v)}` : `${done.filter(r => r.a).length} <span>dager med tall</span>`)}
+    ${tile('Mot forrige uke', perTxt ? `<span>samme ukedager</span>` : '', pct(cP), cP ? `${kr(cP.b)}${cP.partial ? ` · <span>${cP.n} dager</span>` : ''}` : '<span>mangler tall</span>')}
+    ${tile('Mot samme uke i fjor', `<span>Uke ${isoWeek(pd(addDays(mon, -364)))}</span> ${pd(addDays(mon, -364)).getFullYear()}`, pct(cL), cL ? `${kr(cL.b)}${cL.partial ? ` · <span>${cL.n} dager</span>` : ''}` : '<span>mangler fjorårstall</span>')}
+  </div>`;
+  const nav = `<div class="row" style="gap:4px"><button class="btn sm" data-revwk="-1" aria-label="Forrige uke">‹</button><button class="btn sm" data-revwk="1" aria-label="Neste uke" ${cur ? 'disabled' : ''}>›</button></div>`;
+  const lyKatria = rows.some(r => r.l && r.l.src.startsWith('Katria'));
+  return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="omsuke"><div class="row between"><div class="row" style="gap:10px;align-items:baseline"><h3>${cur ? 'Omsetning denne uka' : 'Omsetning per uke'}</h3><span class="small muted card-per"><span>Uke ${isoWeek(pd(mon))}</span> <span class="notranslate">· ${fmtD(mon)}–${fmtD(addDays(mon, 6))}${pd(mon).getFullYear()}</span></span></div>${nav}</div>
+    ${tiles}
+    <div class="rw-legend small"><span><i class="rw-k rw-cw"></i><span>Denne uka</span></span><span><i class="rw-k rw-pw"></i><span>Forrige uke</span></span><span><i class="rw-k rw-ly"></i><span>Samme uke i fjor</span></span></div>
+    ${svg}
+    <div class="small muted"><span>Netto salg (eks. mva) per dag fra kassen (Katria), ellers fra Planday. Fjoråret er samme ukedag 52 uker tilbake.</span>${lyKatria ? ' <span>Der Restoq ikke har fjorårstallet selv, brukes Katrias sammenligning med i fjor.</span>' : ''} <span>Prosentene sammenligner bare hele dager som finnes i begge periodene. Været over søylene er målt for dager som er over og varsel for resten.</span></div></div>`;
+}
 /* ================= OVERSIKT (hovedsiden) =================
  * Samler det viktigste fra modulene brukeren har tilgang til: Dispo (lager og innkjøp), Staff, Booking og P/L.
  * Har brukeren ikke tilgang til en modul, vises ingenting fra den. */
@@ -1250,6 +1357,10 @@ function vHome(){
   h += insH;
   // Kassetall fra Katria (administrator og P/L-tilgang)
   if (MODE_API && (PERMS.admin || plOn)) h += katriaCardHtml();
+  // Omsetning per dag denne uka mot forrige uke og samme uke i fjor, med været over søylene (samme tilgang som kassetallene)
+  if (MODE_API && (PERMS.admin || plOn)) h += revWeekCardHtml();
+  // Været: varsel for i dag og de neste dagene (MET) og målt vær i går
+  if (MODE_API) h += weatherCardHtml();
   // Kalenderen øverst: bestillingsfrister, leveranser, omsetning og (med Staff-tilgang) timer og effektivitet
   if (dispoOn) h += calHtml();
   if (!cards.length) h += '<div class="card"><div class="empty">Du har ikke tilgang til noen moduler ennå. Ta kontakt med administratoren.</div></div>';
