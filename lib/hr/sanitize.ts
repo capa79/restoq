@@ -65,7 +65,12 @@ export function sanitizeEmployee(input: unknown, prev: Employee | null, by: stri
     probationMonths: numb(o.probationMonths, 0, 12) ?? 0, probationExtend: o.probationExtend === true, variableHours: o.variableHours === true, noticeMonths: numb(o.noticeMonths, 0, 12) ?? 1,
     vacation: str(o.vacation, 400).trim(), holidayPayPct: numb(o.holidayPayPct, 0, 20) ?? 10.2,
     pension: line(o.pension, 160), insurance: line(o.insurance, 160), tariff: line(o.tariff, 200), training: str(o.training, 600).trim(), breaks: str(o.breaks, 800).trim(),
-    agreements: { sunday: ag.sunday === true, averaging: ag.averaging === true },
+    agreements: {
+      sunday: ag.sunday === true, averaging: ag.averaging === true,
+      // Søndagsavtalen gjelder fra signert dato; tom dato = tidligere signert (gjelder hele perioden)
+      sundayFrom: ag.sunday === true ? ("sundayFrom" in ag ? date(ag.sundayFrom) || null : prev?.agreements?.sundayFrom ?? null) : null,
+      sundayDraftAt: prev?.agreements?.sundayDraftAt ?? null,
+    },
     plandayId: numb(o.plandayId, 1, 1e12) ?? null,
     // Settes bare av synkroniseringen (lib/hr/sync.ts), ikke fra skjemaet
     // Kobling til Tripletex settes av serveren ved oppdatering, eller når opplysninger er hentet derfra (tripletexLink) og den ansatte ikke er koblet fra før

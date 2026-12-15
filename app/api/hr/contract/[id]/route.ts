@@ -1,10 +1,7 @@
 import { json } from "@/lib/api-auth";
-import { audit, db } from "@/lib/db";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import sharp from "sharp";
-import { dataUrlBuffer } from "@/lib/brand";
-import { contractDocx, contractHtml, validate, type Lang, type Logo } from "@/lib/hr/contract";
+import { audit } from "@/lib/db";
+import { loadLogo } from "@/lib/hr/logo";
+import { contractDocx, contractHtml, validate, type Lang } from "@/lib/hr/contract";
 import { getEmployee, getSettings, hrUser, putEmployee } from "@/lib/hr/store";
 import { DOCX_MIME, saveHrFile } from "@/lib/files";
 
@@ -37,23 +34,6 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     return new Response(new Uint8Array(buf), { headers: { ...head, "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Content-Disposition": `attachment; filename="${fname.replace(/[^\x20-\x7e]/g, "_")}.docx"; filename*=UTF-8''${encodeURIComponent(fname)}.docx` } });
   }
   return new Response(contractHtml(e, s, lang, logo), { headers: { ...head, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:" } });
-}
-
-/** Kundens logo (whitelabel-profilen) som PNG – øverst i avtalen, som i malen. Ingen logo = ingen feil. */
-async function loadLogo(orgId: number | string): Promise<Logo> {
-  try {
-    const brand = (await (await db()).query("SELECT data FROM docs WHERE org_id = $1 AND col = 'config' AND id = 'brand'", [orgId])).rows[0]?.data as { logo?: string | null } | undefined;
-    const src = brand?.logo;
-    if (typeof src !== "string") return null;
-    let raw: Buffer | null = null;
-    if (src.startsWith("data:image/")) raw = dataUrlBuffer(src);
-    else if (/^\/[\w./-]+$/.test(src) && !src.includes("..")) raw = await readFile(path.join(process.cwd(), "public", src));
-    if (!raw) return null;
-    const png = await sharp(raw, { density: 300 }).resize(600, 600, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
-    const m = await sharp(png).metadata();
-    if (!m.width || !m.height) return null;
-    return { png, w: m.width, h: m.height, dataUrl: `data:image/png;base64,${png.toString("base64")}` };
-  } catch { return null; }
 }
 
 /** Lager avtalen i Word og lagrer den på den ansatte i Restoq (Ansatte → ansattkortet → Arbeidsavtaler). Body: { lang } */

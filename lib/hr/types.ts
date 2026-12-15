@@ -77,7 +77,9 @@ export type Employee = {
   training?: string;
   breaks?: string;
   /** Skriftlige avtaler med arbeidstakeren som påvirker kontrollen */
-  agreements?: { sunday?: boolean; averaging?: boolean };
+  /** Skriftlige avtaler med arbeidstakeren. sundayFrom = signert dato for søndagsavtalen (gjelder fra da, aml. § 10-8 (4)).
+   *  sundayDraftAt = søndagsavtale laget i Restoq, ikke registrert som signert. */
+  agreements?: { sunday?: boolean; averaging?: boolean; sundayFrom?: string | null; sundayDraftAt?: string | null };
   /** Planday-ansatt-ID (kobler vaktene til registeret) */
   plandayId?: number | null;
   /** Tripletex: ansatt-ID og ansettelsesforhold (settes av lib/hr/sync.ts) */
@@ -214,4 +216,4 @@ export type AgentResult = {
   caveats: string[];
 };
 
-export type HrDoc = { id: string; kind: "avtale" | "signert"; name: string; mime: string; size: number; at: string; by: string; lang?: string; title?: string };
+export type HrDoc = { id: string; kind: "avtale" | "signert" | "sondag" | "sondag-signert"; name: string; mime: string; size: number; at: string; by: string; lang?: string; title?: string };
