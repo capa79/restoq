@@ -87,7 +87,13 @@ export type Employee = {
   occupationCode?: string;
   /** Det som sist ble sendt til Planday/Tripletex (uten fødselsnummer og kontonummer) */
   sync?: { planday?: { at: string; by: string; snap: Record<string, string> }; tripletex?: { at: string; by: string; snap: Record<string, string> } };
-  contract?: { generatedAt?: string | null; signedAt?: string | null; lang?: string };
+  contract?: {
+    generatedAt?: string | null; signedAt?: string | null; lang?: string;
+    /** Avtalen finnes et annet sted (f.eks. signert i Planday eller i papirperm) – Restoq varsler ikke om manglende avtale */
+    elsewhere?: { at: string; by?: string; note?: string } | null;
+    /** Påminn om manglende avtale først fra denne datoen */
+    remindAt?: string | null;
+  };
   /** Arbeidsavtaler lagret i Restoq (Word fra kontraktsautomaten, eller opplastet signert avtale). Filene ligger i «files» med id «hr-…». */
   documents?: HrDoc[];
   /** Kontonummer for lønn, kryptert (lib/crypto.ts). Klarteksten sendes aldri til nettleseren – bare de fire siste sifrene. */
@@ -184,6 +190,8 @@ export type Finding = {
   due?: string | null;
   /** Gjelder planlagte vakter fram i tid (kan rettes før det skjer) */
   planned?: boolean;
+  /** Funnet kommer fra ansattregisteret (ikke vaktplanen) og regnes ut på nytt hver gang Personal åpnes */
+  src?: "register";
 };
 
 export type HrRun = {

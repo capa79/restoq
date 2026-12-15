@@ -18,7 +18,7 @@ const addMonths = (iso: string, n: number) => {
 export function checkObligations(emps: Employee[], s: HrSettings, today: string): Finding[] {
   const out: Finding[] = [];
   const lead = Math.max(1, Math.min(60, s.leadDays || 14));
-  const push = (f: Omit<Finding, "id">, key: string) => out.push({ id: `${f.rule}|${f.emp}|${key}`, ...f });
+  const push = (f: Omit<Finding, "id">, key: string) => out.push({ id: `${f.rule}|${f.emp}|${key}`, ...f, src: "register" });
   /** Frist: brudd når den er passert, frist når den nærmer seg (innen varseltiden), ellers ingenting */
   const deadline = (due: string) => (today > due ? "brudd" : days(today, due) <= lead ? "frist" : null);
   const active = emps.filter((e) => e.status !== "sluttet");
@@ -66,13 +66,17 @@ export function checkObligations(emps: Employee[], s: HrSettings, today: string)
         detail: "Arbeidsgiver betaler sykepenger de første 16 kalenderdagene. Deretter betaler NAV – husk inntektsmelding til NAV hvis den ikke er sendt." }, k + "agp");
     }
 
-    // ── Skriftlig arbeidsavtale (aml. § 14-5)
-    if (ok(e.startDate) && !e.contract?.signedAt) {
+    // ── Skriftlig arbeidsavtale (aml. § 14-5). Varsles ikke når brukeren har markert at avtalen finnes et annet sted,
+    //    eller har bedt om påminnelse senere (contract.remindAt).
+    const snoozed = !!e.contract?.remindAt && e.contract.remindAt > today;
+    if (ok(e.startDate) && !e.contract?.signedAt && !e.contract?.elsewhere && !snoozed) {
       const due = addDays(e.startDate, 7);
+      // Arbeidsforhold under én måned: avtalen skal foreligge «snarest mulig», ingen fast sjudagersfrist
       const short = ok(e.endDate) && days(e.startDate, e.endDate) < 31;
       const sev = deadline(due);
-      if (sev || today >= e.startDate) push({ ...base, kind: "kontrakt", severity: sev === "brudd" && !short ? "brudd" : sev ?? "varsel", rule: "aml. § 14-5", date: e.startDate, due,
-        title: sev === "brudd" && !short ? "Signert arbeidsavtale mangler" : `Skriftlig arbeidsavtale senest ${fmt(due)}`,
+      const severity = sev === "brudd" ? (short ? "varsel" : "brudd") : sev ?? "varsel";
+      if (sev || today >= e.startDate) push({ ...base, kind: "kontrakt", severity, rule: "aml. § 14-5", date: e.startDate, due: short ? null : due,
+        title: severity === "brudd" ? "Signert arbeidsavtale mangler" : short ? "Skriftlig arbeidsavtale snarest mulig" : `Skriftlig arbeidsavtale senest ${fmt(due)}`,
         detail: `Startdato ${fmt(e.startDate)}. Skriftlig arbeidsavtale skal foreligge snarest mulig, og i arbeidsforhold som varer mer enn én måned senest sju dager etter at arbeidsforholdet begynte.${e.contract?.generatedAt ? ` Avtale laget i Restoq ${fmt(e.contract.generatedAt.slice(0, 10))} – registrer signeringsdatoen når den er signert.` : " Bruk kontraktsautomaten."}` }, "avtale");
     } else if (e.contract?.signedAt && e.contract.signedAt < "2024-07-01") push({ ...base, kind: "kontrakt", severity: "info", rule: "aml. § 14-6", date: e.contract.signedAt, due: null,
       title: "Arbeidsavtale fra før 1. juli 2024",
