@@ -276,8 +276,13 @@ export type Logo = { dataUrl: string; png: Buffer; w: number; h: number } | null
 const escH = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Utskriftsside med samme oppsett som Word-malen: logo, sentrert tittel, partstabeller, punktene og signaturfeltet */
-export function contractHtml(e: Employee, s: HrSettings, lang: Lang, logo: Logo = null) {
+export function contractHtml(e: Employee, s: HrSettings, lang: Lang, logo: Logo = null, opts: { bar?: boolean } = {}) {
   const { title, blocks } = contractBlocks(e, s);
+  return blocksHtml(title, blocks, e, s, lang, logo, { bar: opts.bar });
+}
+
+/** Utskriftsside fra blokker (arbeidsavtalen og søndagsavtalen). bar=false: uten «Skriv ut»-knapp (til PDF for signering). */
+export function blocksHtml(title: Pair, blocks: Block[], e: Employee, s: HrSettings, lang: Lang, logo: Logo = null, opts: { bar?: boolean; subtitle?: string; esign?: boolean } = {}) {
   const L = lang === "en" ? 1 : 0;
   const render = (k: 0 | 1, withSign: boolean) => blocks.map((b) => {
     if ("h" in b) return `<h2>${escH(b.h[k])}</h2>`;
@@ -286,6 +291,7 @@ export function contractHtml(e: Employee, s: HrSettings, lang: Lang, logo: Logo 
     if ("ul" in b) return `<ul>${b.ul.map((x) => `<li>${escH(x[k])}</li>`).join("")}</ul>`;
     if ("parts" in b) return `<table class="parts">${b.parts.map(([a, z]) => `<tr><th>${escH(a.l[k])}:</th><td>${escH(a.v)}</td><td>${z ? `${escH(z.l[k])}: ${escH(z.v)}` : ""}</td></tr>`).join("")}</table>`;
     if (!withSign) return "";
+    if (opts.esign) return `<div class="sign"><p>${k ? `Signed electronically with BankID by ${escH(s.employer.name)} and ${escH(e.name)}. The signatures, with name and time, are sealed in this document.` : `Signeres elektronisk med BankID av ${escH(s.employer.name)} og ${escH(e.name)}. Signaturene, med navn og tidspunkt, forsegles i dokumentet.`}</p></div>`;
     return `<div class="sign"><p>${k ? "Place and date" : "Sted og dato"}: ______________________</p><div class="line"></div><p class="b">${k ? "For" : "For"} ${escH(s.employer.name)}${s.employer.signer ? ` – ${escH(s.employer.signer)}` : ""}</p><div class="line"></div><p class="b">${escH(e.name)} (${k ? "employee" : "arbeidstaker"})</p></div>`;
   }).join("\n");
   const main = render(L as 0 | 1, true);
@@ -307,8 +313,8 @@ table.parts th{width:24%}table.parts td{width:38%}
 .bar{max-width:210mm;margin:12px auto 0;display:flex;gap:8px;justify-content:flex-end}.bar button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #141A18;background:#141A18;color:#fff;cursor:pointer}
 @media print{body{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}.bar{display:none}}
 </style></head><body>
-<div class="bar"><button onclick="window.print()">${lang === "en" ? "Print / save as PDF" : "Skriv ut / lagre som PDF"}</button></div>
-<div class="page">${logo ? `<div class="logo"><img src="${escH(logo.dataUrl)}" alt=""></div>` : ""}<h1>${escH(t)}</h1>
+${opts.bar === false ? "" : `<div class="bar"><button onclick="window.print()">${lang === "en" ? "Print / save as PDF" : "Skriv ut / lagre som PDF"}</button></div>`}
+<div class="page">${logo ? `<div class="logo"><img src="${escH(logo.dataUrl)}" alt=""></div>` : ""}<h1${opts.subtitle ? ' style="margin-bottom:4px"' : ""}>${escH(t)}</h1>${opts.subtitle ? `<p style="text-align:center;font-size:10pt;margin:0 0 15px">${escH(opts.subtitle)}</p>` : ""}
 ${main}
 ${summary}</div></body></html>`;
 }

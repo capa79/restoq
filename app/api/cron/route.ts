@@ -8,6 +8,7 @@ import { katriaOrgs, syncKatria } from "@/lib/katria";
 import { syncWeather, weatherConfigured } from "@/lib/weather";
 import { weeklyHrScan } from "@/lib/hr/weekly";
 import { nightlyRetention } from "@/lib/hr/retention";
+import { refreshAllOpen } from "@/lib/hr/signing";
 
 // Planlagt henting for alle kunder (Render Cron Job eller annen planlegger):
 //   GET /api/cron med «Authorization: Bearer <CRON_SECRET>»
@@ -48,6 +49,11 @@ export async function GET(req: Request) {
       try { out.push({ org: o.id, weather: await syncWeather(o.id) }); }
       catch (e) { const msg = e instanceof Error ? e.message : String(e); out.push({ org: o.id, provider: "weather", error: msg }); await logError({ source: "server", message: `cron weather: ${msg}`, path: "/api/cron", orgId: o.id }).catch(() => {}); }
     }
+  }
+  // Signering med BankID: hent status for åpne signeringer (også i timekjøringen for kassen). Idura varsler i tillegg med webhook.
+  if (!only || only === "personal" || only === "katria" || only === "bankid") {
+    try { const n = await refreshAllOpen(); if (n) out.push({ provider: "bankid", updated: n }); }
+    catch (e) { const msg = e instanceof Error ? e.message : String(e); out.push({ provider: "bankid", error: msg }); }
   }
   // Personal: ukentlig kontroll av arbeidstid og frister (mandager, første kjøring) med e-post til administratorene
   if (!only || only === "personal") {

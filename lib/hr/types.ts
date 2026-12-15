@@ -96,6 +96,8 @@ export type Employee = {
     /** Påminn om manglende avtale først fra denne datoen */
     remindAt?: string | null;
   };
+  /** Signering med BankID (Idura): én ordre per dokument som er sendt til signering */
+  signings?: Signing[];
   /** Arbeidsavtaler lagret i Restoq (Word fra kontraktsautomaten, eller opplastet signert avtale). Filene ligger i «files» med id «hr-…». */
   documents?: HrDoc[];
   /** Kontonummer for lønn, kryptert (lib/crypto.ts). Klarteksten sendes aldri til nettleseren – bare de fire siste sifrene. */
@@ -217,3 +219,16 @@ export type AgentResult = {
 };
 
 export type HrDoc = { id: string; kind: "avtale" | "signert" | "sondag" | "sondag-signert"; name: string; mime: string; size: number; at: string; by: string; lang?: string; title?: string };
+
+/** Dokument sendt til signering med BankID (lib/hr/signing.ts). Lenkene er personlige og gis bare til den som skal signere. */
+export type Signing = {
+  id: string; // Idura-ordrens id
+  doc: "kontrakt" | "sondag";
+  title: string;
+  status: "open" | "signed" | "cancelled" | "expired" | "rejected" | "error";
+  createdAt: string; by: string; expiresAt: string;
+  /** PDF-en som ble sendt (lagret i files) og den signerte (når alle har signert) */
+  pdfId: string; signedDocId?: string | null; signedAt?: string | null;
+  signers: { id: string; role: "arbeidsgiver" | "arbeidstaker"; name: string; email?: string | null; href: string; status: string; signedAt?: string | null; mailedAt?: string | null }[];
+  checkedAt?: string;
+};
