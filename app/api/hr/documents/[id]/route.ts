@@ -8,7 +8,7 @@ import { getEmployee, hrUser, putEmployee } from "@/lib/hr/store";
 const disp = (name: string) => `attachment; filename="${name.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const u = await hrUser(req, false, ["ansatte", "kontrakt"]);
+  const u = await hrUser(req, false, ["ansatte", "kontrakt", "kontroll"]);
   if (u instanceof Response) return u;
   const { id } = await ctx.params;
   const fid = new URL(req.url).searchParams.get("file") ?? "";
@@ -21,7 +21,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 }
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const u = await hrUser(req, true, ["ansatte", "kontrakt"]);
+  const u = await hrUser(req, true, ["ansatte", "kontrakt", "kontroll"]);
   if (u instanceof Response) return u;
   const { id } = await ctx.params;
   const e = await getEmployee(u.org_id!, id);
@@ -30,14 +30,21 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const file = fd?.get("file");
   if (!(file instanceof File)) return json({ error: "Velg en fil." }, 400);
   const signedAt = String(fd?.get("signedAt") ?? "");
+  const okDate = /^\d{4}-\d{2}-\d{2}$/.test(signedAt);
+  // type=sondag: signert avtale om søndagsarbeid (aml. § 10-8 (4)) – gjelder fra signert dato
+  const sunday = fd?.get("type") === "sondag";
+  if (sunday && !okDate) return json({ error: "Fyll inn datoen avtalen ble signert." }, 400);
   try {
     const f = await saveHrFile(u.org_id!, file.name, file.type, Buffer.from(await file.arrayBuffer()), u.id);
     const now = new Date().toISOString();
-    const doc = { id: f.id, kind: "signert" as const, name: f.name, mime: f.mime, size: f.size, at: now, by: u.email, title: `Signert arbeidsavtale${/^\d{4}-\d{2}-\d{2}$/.test(signedAt) ? ` ${signedAt}` : ""}` };
+    const doc = sunday
+      ? { id: f.id, kind: "sondag-signert" as const, name: f.name, mime: f.mime, size: f.size, at: now, by: u.email, title: `Signert avtale om søndagsarbeid ${signedAt}` }
+      : { id: f.id, kind: "signert" as const, name: f.name, mime: f.mime, size: f.size, at: now, by: u.email, title: `Signert arbeidsavtale${okDate ? ` ${signedAt}` : ""}` };
     e.documents = [doc, ...(e.documents ?? [])].slice(0, 50);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(signedAt)) e.contract = { ...(e.contract ?? {}), signedAt };
+    if (sunday) e.agreements = { ...(e.agreements ?? {}), sunday: true, sundayFrom: signedAt };
+    else if (okDate) e.contract = { ...(e.contract ?? {}), signedAt };
     await putEmployee(u.org_id!, e, u.id);
-    await audit(u.email, "lastet opp signert arbeidsavtale", e.name, u.org_id);
+    await audit(u.email, sunday ? "lastet opp signert avtale om søndagsarbeid" : "lastet opp signert arbeidsavtale", e.name, u.org_id);
     return json({ doc, employee: e });
   } catch (err) { return json({ error: err instanceof Error ? err.message : "Kunne ikke lagre filen." }, 400); }
 }

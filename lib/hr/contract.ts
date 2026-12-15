@@ -8,10 +8,10 @@ import type { Employee, HrSettings } from "./types";
 import { decrypt } from "../crypto";
 
 export type Lang = "nb" | "en" | "both";
-type Pair = [string, string]; // [norsk, engelsk]
+export type Pair = [string, string]; // [norsk, engelsk]
 type Cell = { l: Pair; v: string };
 /** h = nummerert overskrift, p = avsnitt, ul = punktliste, sub = fet underoverskrift, parts = partstabell (rader med to felt), sign = signaturfelt */
-type Block = { h: Pair } | { p: Pair } | { ul: Pair[] } | { sub: Pair } | { parts: [Cell, Cell | null][] } | { sign: true };
+export type Block = { h: Pair } | { p: Pair } | { ul: Pair[] } | { sub: Pair } | { parts: [Cell, Cell | null][] } | { sign: true };
 
 const ok = (s?: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const d = (iso?: string | null) => { if (!ok(iso)) return ""; const [y, m, dd] = iso.split("-"); return `${dd}.${m}.${y}`; }; // som i malen: 07.10.2026
@@ -347,13 +347,19 @@ function docxBody(blocks: Block[], k: 0 | 1, s: HrSettings, e: Employee, withSig
 
 export async function contractDocx(e: Employee, s: HrSettings, lang: Lang, logo: Logo = null): Promise<Buffer> {
   const { title, blocks } = contractBlocks(e, s);
+  return blocksDocx(title, blocks, e, s, lang, logo);
+}
+
+/** Word-dokument fra blokker (brukes av arbeidsavtalen og søndagsavtalen) */
+export async function blocksDocx(title: Pair, blocks: Block[], e: Employee, s: HrSettings, lang: Lang, logo: Logo = null, subtitle?: string): Promise<Buffer> {
   const L = (lang === "en" ? 1 : 0) as 0 | 1;
   const xml: string[] = [];
   if (logo) {
     const cx = 1107196, cy = Math.round((cx * logo.h) / logo.w); // samme bredde som i malen (2,9 cm)
     xml.push(`<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="1" name="Logo"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`);
   }
-  xml.push(para(run(title[L], { b: true, sz: 30 }), { before: 100, after: 300, center: true }));
+  xml.push(para(run(title[L], { b: true, sz: 30 }), { before: 100, after: subtitle ? 60 : 300, center: true }));
+  if (subtitle) xml.push(para(run(subtitle, { sz: 20 }), { before: 0, after: 300, center: true }));
   xml.push(docxBody(blocks, L, s, e, true));
   if (lang === "both") {
     xml.push(para(run(SUMMARY_HEAD, { b: true }), { before: 0, after: 100, pageBreak: true }));

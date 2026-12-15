@@ -14,7 +14,7 @@ export type EmpShifts = {
   name: string;
   shifts: Shift[];
   birthDate?: string;
-  agreements?: { sunday?: boolean; averaging?: boolean };
+  agreements?: { sunday?: boolean; averaging?: boolean; sundayFrom?: string | null };
   hoursWeek?: number;
   percent?: number;
 };
@@ -181,21 +181,26 @@ export function checkWorkTime(emps: EmpShifts[], ctx: Ctx): Finding[] {
     // ── Søn- og helgedager (aml. § 10-8 (4) og § 10-10)
     {
       const days = red.filter((r) => isoOfMs(r.start) >= ctx.dataFrom && r.date <= ctx.dataTo).map((r) => ({ ...r, worked: overlap(sh, r.start, r.end) > 0 }));
-      if (!e.agreements?.sunday) {
+      // Søndagsavtalen gjelder fra den ble signert (sundayFrom); før det gjelder hovedregelen
+      const agreedFrom = e.agreements?.sunday ? (e.agreements.sundayFrom || "0000-00-00") : null;
+      {
         for (let i = 1; i < days.length; i++) {
           const a = days[i - 1], b = days[i];
+          if (agreedFrom && b.date >= agreedFrom) continue;
           if (a.worked && b.worked && inRange(b.date)) add({ ...base, key: b.date, kind: "arbeidstid", severity: "brudd", rule: "aml. § 10-8 (4)", date: b.date, planned: planned(b.date),
             title: `Arbeid på to søn-/helgedager etter hverandre (${dm(dayMs(a.date))} og ${dm(dayMs(b.date))})`,
             detail: `Den som har arbeidet på en søn- eller helgedag (${a.name.toLowerCase()} ${dm(dayMs(a.date))}), skal ha fri følgende søn- og helgedagsdøgn (${b.name.toLowerCase()} ${dm(dayMs(b.date))}). Arbeid fra kl. 18 dagen før til kl. 22 regnes som søn- og helgedagsarbeid (aml. § 10-10 (1)). Unntak krever skriftlig avtale med arbeidstakeren om fri i snitt annenhver søn-/helgedag over 26 uker.` });
         }
-      } else {
+      }
+      if (agreedFrom) {
         for (let i = 3; i < days.length; i++) {
           const four = days.slice(i - 3, i + 1);
+          if (four[0].date < agreedFrom) continue;
           if (four.every((x) => x.worked) && inRange(four[3].date)) add({ ...base, key: four[3].date, kind: "arbeidstid", severity: "brudd", rule: "aml. § 10-8 (4)", date: four[3].date, planned: planned(four[3].date),
             title: "Arbeid på fire søn-/helgedager på rad",
             detail: `Selv med skriftlig avtale om gjennomsnittsberegning skal det ukentlige fridøgnet minst hver fjerde uke falle på en søn- eller helgedag (${four.map((x) => dm(dayMs(x.date))).join(", ")}).` });
         }
-        const rep = days.filter((x) => inRange(x.date));
+        const rep = days.filter((x) => inRange(x.date) && x.date >= agreedFrom);
         const w = rep.filter((x) => x.worked).length;
         if (rep.length >= 4 && w / rep.length > 0.5) add({ ...base, key: "snitt", kind: "arbeidstid", severity: "varsel", rule: "aml. § 10-8 (4)", date: ctx.from,
           title: `Arbeid på ${w} av ${rep.length} søn-/helgedager`,
