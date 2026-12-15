@@ -4,6 +4,7 @@ import { db } from "../db";
 import { dueFor } from "./retention";
 import { plandayShifts, type StaffShift } from "../planday";
 import { checkObligations } from "./obligations";
+import type { HrSettings } from "./types";
 import { addDays, checkWorkTime, dayMs, isoOfMs, type EmpShifts } from "./rules";
 import { getSettings, listEmployees, newId, putRun } from "./store";
 import type { Employee, Finding, HrRun } from "./types";
@@ -97,24 +98,45 @@ export async function runCheck(orgId: number, opts: { weeksBack: number; weeksAh
     notes.push("Planday er ikke koblet til, så arbeidstiden er ikke kontrollert. Koble til under Innstillinger → Planday.");
   }
 
-  findings.push(...checkObligations(emps, settings, today));
-  // Lagringstid (GDPR art. 5 nr. 1 e): opplysninger som har passert fristene i innstillingene
-  {
-    let mini = 0, docs = 0, sick = 0;
-    for (const e of emps) { const d = dueFor(e, settings.retention, today); if (d.minimize) mini++; docs += d.docs.length; sick += d.sick.length; }
-    const noEnd = emps.filter((e) => e.status === "sluttet" && !e.endDate && !e.minimizedAt).length;
-    if (mini + docs + sick) findings.push({ id: "GDPR|org|lagringstid", kind: "virksomhet", severity: "varsel", rule: "GDPR art. 5 nr. 1 e", emp: null, name: "", date: null,
-      title: "Personopplysninger har passert lagringstiden",
-      detail: [mini && `${mini} tidligere ${mini === 1 ? "ansatt" : "ansatte"} (kontakt, lønn, kontonummer, fravær)`, docs && `${docs} ${docs === 1 ? "arbeidsavtale" : "arbeidsavtaler"}`, sick && `${sick} ${sick === 1 ? "avsluttet fraværsperiode" : "avsluttede fraværsperioder"}`].filter(Boolean).join(", ") + ". Slett under Kontroll → Innstillinger → Lagringstid, eller slå på automatisk sletting." });
-    if (noEnd) findings.push({ id: "GDPR|org|sluttdato", kind: "virksomhet", severity: "info", rule: "GDPR art. 5 nr. 1 e", emp: null, name: "", date: null,
-      title: `${noEnd} ${noEnd === 1 ? "tidligere ansatt mangler" : "tidligere ansatte mangler"} sluttdato`,
-      detail: "Uten sluttdato kan Restoq ikke beregne når opplysningene skal slettes. Legg inn sluttdato i ansattkortet." });
-  }
-  const rank = { brudd: 0, frist: 1, varsel: 2, info: 3 } as const;
-  findings = findings.sort((a, b) => rank[a.severity] - rank[b.severity] || (a.due ?? a.date ?? "9").localeCompare(b.due ?? b.date ?? "9") || a.name.localeCompare(b.name, "nb"));
+  findings.push(...registerFindings(emps, settings, today));
+  findings = sortFindings(findings);
   const run: HrRun = { id: newId("r"), at: new Date().toISOString(), by: opts.by, from, to, today, findings, stats, notes };
   await putRun(orgId, run, opts.userId);
   return run;
 }
 
 export { isoOfMs };
+
+const RANK = { brudd: 0, frist: 1, varsel: 2, info: 3 } as const;
+const sortFindings = (f: Finding[]) => f.sort((a, b) => RANK[a.severity] - RANK[b.severity] || (a.due ?? a.date ?? "9").localeCompare(b.due ?? b.date ?? "9") || a.name.localeCompare(b.name, "nb"));
+
+/** Funn som bare bygger på ansattregisteret og innstillingene (ikke vaktplanen): plikter og lagringstid */
+export function registerFindings(emps: Employee[], settings: HrSettings, today: string): Finding[] {
+  const out = checkObligations(emps, settings, today);
+  // Lagringstid (GDPR art. 5 nr. 1 e): opplysninger som har passert fristene i innstillingene
+  let mini = 0, docs = 0, sick = 0;
+  for (const e of emps) { const d = dueFor(e, settings.retention, today); if (d.minimize) mini++; docs += d.docs.length; sick += d.sick.length; }
+  const noEnd = emps.filter((e) => e.status === "sluttet" && !e.endDate && !e.minimizedAt).length;
+  if (mini + docs + sick) out.push({ id: "GDPR|org|lagringstid", kind: "virksomhet", severity: "varsel", rule: "GDPR art. 5 nr. 1 e", emp: null, name: "", date: null, src: "register",
+    title: "Personopplysninger har passert lagringstiden",
+    detail: [mini && `${mini} tidligere ${mini === 1 ? "ansatt" : "ansatte"} (kontakt, lønn, kontonummer, fravær)`, docs && `${docs} ${docs === 1 ? "arbeidsavtale" : "arbeidsavtaler"}`, sick && `${sick} ${sick === 1 ? "avsluttet fraværsperiode" : "avsluttede fraværsperioder"}`].filter(Boolean).join(", ") + ". Slett under Kontroll → Innstillinger → Lagringstid, eller slå på automatisk sletting." });
+  if (noEnd) out.push({ id: "GDPR|org|sluttdato", kind: "virksomhet", severity: "info", rule: "GDPR art. 5 nr. 1 e", emp: null, name: "", date: null, src: "register",
+    title: `${noEnd} ${noEnd === 1 ? "tidligere ansatt mangler" : "tidligere ansatte mangler"} sluttdato`,
+    detail: "Uten sluttdato kan Restoq ikke beregne når opplysningene skal slettes. Legg inn sluttdato i ansattkortet." });
+  return out;
+}
+
+/** Kontroller fra før «src» fantes: registerfunn kjennes igjen på tema (vaktplanfunn er arbeidstid, deltid, ungdom fra vakter og Planday-kobling) */
+const fromRegister = (f: Finding) => f.src === "register" || (f.src === undefined && (["sykefravaer", "kontrakt", "provetid", "midlertidig", "medarbeidersamtale"].includes(f.kind) || f.id.endsWith("|u18") || (f.kind === "virksomhet" && f.id !== "Register|org|planday")));
+
+/** Siste kontroll med registerfunnene regnet ut på nytt i dag, så endringer i ansattkortet (signert avtale, oppfølging,
+ *  «lagret et annet sted») vises med en gang. Vaktplanfunnene er fra da kontrollen ble kjørt.
+ *  aiStale = funnene har endret seg siden handlingsplanen ble laget. */
+export function withFreshRegister(run: HrRun | null, emps: Employee[], settings: HrSettings, today: string) {
+  if (!run) return null;
+  const old = run.findings.filter(fromRegister);
+  const fresh = registerFindings(emps, settings, today);
+  const key = (l: Finding[]) => l.map((f) => `${f.id}:${f.severity}`).sort().join("|");
+  const changed = key(old) !== key(fresh);
+  return { ...run, findings: sortFindings([...run.findings.filter((f) => !fromRegister(f)), ...fresh]), registerAt: today, aiStale: !!run.ai && changed };
+}

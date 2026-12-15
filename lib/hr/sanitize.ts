@@ -30,6 +30,17 @@ function sick(v: unknown): SickLeave[] {
   }).filter((x): x is SickLeave => !!x).sort((a, b) => b.from.localeCompare(a.from));
 }
 
+/** Arbeidsavtale-status fra ansattkortet. «elsewhere» = avtalen finnes utenfor Restoq; «remindAt» = påminn senere. */
+function contractState(c: Record<string, unknown> | undefined, prev: Employee | null | undefined, by: string) {
+  const p = prev?.contract ?? {};
+  const signedAt = date(c?.signedAt) || null;
+  const wantElse = c ? c.elsewhere === true || (typeof c.elsewhere === "object" && c.elsewhere !== null) : !!p.elsewhere;
+  const note = c && typeof c.elsewhereNote === "string" ? line(c.elsewhereNote, 120) : p.elsewhere?.note ?? "";
+  const elsewhere = wantElse ? { at: p.elsewhere?.at ?? new Date().toISOString(), by: p.elsewhere?.by ?? by, note } : null;
+  const remindAt = signedAt || elsewhere ? null : c && "remindAt" in c ? date(c.remindAt) || null : p.remindAt ?? null;
+  return { generatedAt: p.generatedAt ?? null, signedAt, lang: p.lang, elsewhere, remindAt };
+}
+
 export function sanitizeEmployee(input: unknown, prev: Employee | null, by: string): Employee | string {
   const o = (input ?? {}) as Record<string, unknown>;
   const link = (o.tripletexLink ?? {}) as Record<string, unknown>;
@@ -63,7 +74,7 @@ export function sanitizeEmployee(input: unknown, prev: Employee | null, by: stri
     ...bankAccount(o, prev),
     minimizedAt: prev?.minimizedAt ?? null,
     documents: prev?.documents ?? [], // settes bare av serveren (lagring/opplasting av avtaler)
-    contract: { generatedAt: prev?.contract?.generatedAt ?? null, signedAt: date((o.contract as Record<string, unknown> | undefined)?.signedAt) || null, lang: prev?.contract?.lang },
+    contract: contractState(o.contract as Record<string, unknown> | undefined, prev, by),
     appraisals: Array.isArray(o.appraisals) ? (o.appraisals as Record<string, unknown>[]).slice(0, 50).map((a) => ({ id: typeof a?.id === "string" && ID.test(a.id) ? a.id : newId("m"), date: date(a?.date), note: line(a?.note, 300) })).filter((a) => a.date).sort((a, b) => b.date.localeCompare(a.date)) : prev?.appraisals ?? [],
     sick: "sick" in o ? sick(o.sick) : prev?.sick ?? [],
     createdAt: prev?.createdAt ?? now, updatedAt: now, updatedBy: by,
