@@ -3394,3 +3394,35 @@ Velg signert avtale …	Choose signed agreement …	Unterschriebene Vereinbarung
 Søndagsavtalen er signert (gjelder fra)	Sunday agreement signed (valid from)	Sonntagsvereinbarung unterschrieben (gilt ab)	Umowa niedzielna podpisana (obowiązuje od)	Acuerdo de domingo firmado (válido desde)
 Tomt = avtalen gjaldt allerede i hele perioden som kontrolleres.	Empty = the agreement already applied throughout the checked period.	Leer = die Vereinbarung galt bereits im gesamten geprüften Zeitraum.	Puste = umowa obowiązywała już w całym kontrolowanym okresie.	Vacío = el acuerdo ya regía en todo el periodo revisado.
 Fyll inn datoen avtalen ble signert.	Enter the date the agreement was signed.	Geben Sie das Datum der Unterzeichnung ein.	Wpisz datę podpisania umowy.	Introduce la fecha de firma del acuerdo.
+Venter på signatur	Awaiting signature	Wartet auf Unterschrift	Oczekuje na podpis	Pendiente de firma
+Signert med BankID	Signed with BankID	Mit BankID unterschrieben	Podpisano BankID	Firmado con BankID
+Trukket tilbake	Withdrawn	Zurückgezogen	Wycofano	Retirado
+Utløpt	Expired	Abgelaufen	Wygasło	Caducado
+sendt	sent	gesendet	wysłano	enviado
+signert	signed	unterschrieben	podpisano	firmado
+utløper	expires	läuft ab	wygasa	caduca
+Oppdater status	Update status	Status aktualisieren	Odśwież status	Actualizar estado
+Trekk tilbake	Withdraw	Zurückziehen	Wycofaj	Retirar
+Arbeidsgiver	Employer	Arbeitgeber	Pracodawca	Empleador
+Venter	Waiting	Wartet	Oczekuje	Pendiente
+Signer nå med BankID	Sign now with BankID	Jetzt mit BankID unterschreiben	Podpisz teraz BankID	Firmar ahora con BankID
+Kopier lenke	Copy link	Link kopieren	Kopiuj link	Copiar enlace
+lenke sendt på e-post	link sent by email	Link per E-Mail gesendet	link wysłany e-mailem	enlace enviado por correo
+E-posten kunne ikke sendes – send lenken selv.	The email could not be sent – send the link yourself.	Die E-Mail konnte nicht gesendet werden – senden Sie den Link selbst.	Nie udało się wysłać e-maila – wyślij link samodzielnie.	No se pudo enviar el correo: envía el enlace tú mismo.
+Mangler e-post – send lenken selv.	No email – send the link yourself.	Keine E-Mail – senden Sie den Link selbst.	Brak e-maila – wyślij link samodzielnie.	Sin correo: envía el enlace tú mismo.
+Last ned signert PDF	Download signed PDF	Unterschriebene PDF herunterladen	Pobierz podpisany PDF	Descargar PDF firmado
+Send til signering med BankID …	Send for signing with BankID …	Zur Unterschrift mit BankID senden …	Wyślij do podpisu BankID …	Enviar a firmar con BankID …
+Begge signerer med BankID – arbeidstakeren får lenken på e-post.	Both sign with BankID – the employee gets the link by email.	Beide unterschreiben mit BankID – der Mitarbeiter erhält den Link per E-Mail.	Obie strony podpisują BankID – pracownik dostaje link e-mailem.	Ambos firman con BankID: el empleado recibe el enlace por correo.
+Signering med BankID er ikke satt opp ennå.	Signing with BankID is not set up yet.	Die Unterschrift mit BankID ist noch nicht eingerichtet.	Podpisywanie BankID nie jest jeszcze skonfigurowane.	La firma con BankID aún no está configurada.
+Sende til signering med BankID?	Send for signing with BankID?	Zur Unterschrift mit BankID senden?	Wysłać do podpisu BankID?	¿Enviar a firmar con BankID?
+Send til signering	Send for signing	Zur Unterschrift senden	Wyślij do podpisu	Enviar a firmar
+Trekke tilbake signeringen?	Withdraw the signing?	Unterschrift zurückziehen?	Wycofać podpisywanie?	¿Retirar la firma?
+Lenkene slutter å virke, og dokumentet må sendes på nytt hvis det skal signeres.	The links stop working, and the document must be sent again to be signed.	Die Links funktionieren nicht mehr, und das Dokument muss erneut gesendet werden.	Linki przestaną działać, a dokument trzeba będzie wysłać ponownie.	Los enlaces dejarán de funcionar y habrá que volver a enviar el documento.
+2. Signer	2. Sign	2. Unterschreiben	2. Podpisz	2. Firmar
+Begge signerer digitalt – avtalen registreres automatisk når begge har signert.	Both sign digitally – the agreement is registered automatically when both have signed.	Beide unterschreiben digital – die Vereinbarung wird automatisch erfasst, wenn beide unterschrieben haben.	Obie strony podpisują cyfrowo – umowa zostanie zarejestrowana automatycznie po obu podpisach.	Ambos firman digitalmente: el acuerdo se registra automáticamente cuando ambos han firmado.
+Signering med BankID er ikke satt opp ennå – skriv ut og last opp den signerte under.	Signing with BankID is not set up yet – print and upload the signed copy below.	Die Unterschrift mit BankID ist noch nicht eingerichtet – drucken Sie aus und laden Sie die unterschriebene unten hoch.	Podpisywanie BankID nie jest jeszcze skonfigurowane – wydrukuj i prześlij podpisaną poniżej.	La firma con BankID aún no está configurada: imprime y sube la firmada abajo.
+Signert på papir?	Signed on paper?	Auf Papier unterschrieben?	Podpisano na papierze?	¿Firmado en papel?
+Last opp avtalen og velg signert dato. Restoq registrerer da søndagsavtalen i ansattkortet fra den datoen, og kontrollen bruker reglene for avtalen fra da.	Upload the agreement and choose the signing date. Restoq then registers the Sunday agreement in the employee card from that date, and the check applies its rules from then.	Laden Sie die Vereinbarung hoch und wählen Sie das Unterschriftsdatum. Restoq erfasst sie dann ab diesem Datum, und die Kontrolle wendet ab dann ihre Regeln an.	Prześlij umowę i wybierz datę podpisu. Restoq zarejestruje ją od tej daty, a kontrola zastosuje jej zasady od tego dnia.	Sube el acuerdo y elige la fecha de firma. Restoq lo registra desde esa fecha y la revisión aplica sus reglas desde entonces.
+Takk!	Thank you!	Danke!	Dziękujemy!	¡Gracias!
+Signeringen er registrert. Når begge parter har signert, får arbeidsgiveren det signerte dokumentet. Du kan be arbeidsgiveren om en kopi.	Your signature is registered. When both parties have signed, the employer receives the signed document. You can ask the employer for a copy.	Die Unterschrift ist erfasst. Wenn beide unterschrieben haben, erhält der Arbeitgeber das unterschriebene Dokument. Sie können eine Kopie anfordern.	Podpis został zarejestrowany. Gdy obie strony podpiszą, pracodawca otrzyma podpisany dokument. Możesz poprosić o kopię.	La firma está registrada. Cuando ambas partes hayan firmado, el empleador recibe el documento firmado. Puedes pedirle una copia.
+Du kan lukke denne siden.	You can close this page.	Sie können diese Seite schließen.	Możesz zamknąć tę stronę.	Puedes cerrar esta página.

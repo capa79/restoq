@@ -78,6 +78,7 @@ export function sanitizeEmployee(input: unknown, prev: Employee | null, by: stri
     occupationCode: line(o.occupationCode, 12).replace(/[^\d]/g, ""),
     ...bankAccount(o, prev),
     minimizedAt: prev?.minimizedAt ?? null,
+    signings: prev?.signings ?? [], // settes bare av serveren (lib/hr/signing.ts)
     documents: prev?.documents ?? [], // settes bare av serveren (lagring/opplasting av avtaler)
     contract: contractState(o.contract as Record<string, unknown> | undefined, prev, by),
     appraisals: Array.isArray(o.appraisals) ? (o.appraisals as Record<string, unknown>[]).slice(0, 50).map((a) => ({ id: typeof a?.id === "string" && ID.test(a.id) ? a.id : newId("m"), date: date(a?.date), note: line(a?.note, 300) })).filter((a) => a.date).sort((a, b) => b.date.localeCompare(a.date)) : prev?.appraisals ?? [],
