@@ -37,23 +37,26 @@ async function putDoc(orgId: number, d: WeatherDoc) {
 }
 
 type BrregAddr = { adresse?: string[]; postnummer?: string; poststed?: string; kommunenummer?: string };
-const addrText = (a: BrregAddr) => [...(a.adresse ?? []), [a.postnummer, a.poststed].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+/** «c/o …»-linjer er en annen virksomhets adresse (f.eks. regnskapsfører eller eier), ikke der stedet ligger */
+const isCo = (line: string) => /^\s*(c\/o|co\.?|v\/)\s/i.test(line);
+const realLines = (a: BrregAddr) => (a.adresse ?? []).filter((l) => l && !isCo(l));
+const addrText = (a: BrregAddr) => [...realLines(a), [a.postnummer, a.poststed].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 
-/** Adressen til stedet: første underenhet (beliggenhetsadresse), ellers foretakets forretningsadresse */
+/** Adressen til stedet. Rekkefølge: underenhet uten «c/o», foretakets forretningsadresse uten «c/o», ellers det som finnes.
+ *  (About Contrasts' underenhet står registrert «c/o» eierselskapet i Lørenskog, mens restauranten ligger på forretningsadressen.) */
 async function placeAddress(orgnr: string): Promise<BrregAddr | null> {
   const nr = orgnr.replace(/\D/g, "");
   if (nr.length !== 9) return null;
   const get = (u: string) => fetch(u, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const sub = await get(`https://data.brreg.no/enhetsregisteret/api/underenheter?overordnetEnhet=${nr}&size=5`);
-  const subs = (sub?._embedded?.underenheter ?? []) as { beliggenhetsadresse?: BrregAddr; slettedato?: string }[];
-  const s = subs.find((x) => !x.slettedato && x.beliggenhetsadresse?.adresse?.length);
-  if (s?.beliggenhetsadresse) return s.beliggenhetsadresse;
-  const main = await get(`https://data.brreg.no/enhetsregisteret/api/enheter/${nr}`);
-  return main?.forretningsadresse ?? main?.postadresse ?? null;
+  const [sub, main] = await Promise.all([get(`https://data.brreg.no/enhetsregisteret/api/underenheter?overordnetEnhet=${nr}&size=20`), get(`https://data.brreg.no/enhetsregisteret/api/enheter/${nr}`)]);
+  const subs = ((sub?._embedded?.underenheter ?? []) as { beliggenhetsadresse?: BrregAddr; slettedato?: string }[]).filter((x) => !x.slettedato && x.beliggenhetsadresse?.adresse?.length).map((x) => x.beliggenhetsadresse!);
+  const all: BrregAddr[] = [...subs, ...[main?.forretningsadresse, main?.postadresse].filter((a): a is BrregAddr => !!a?.adresse?.length)];
+  const clean = all.find((a) => !(a.adresse ?? []).some(isCo) && !(a.adresse ?? []).some((l) => /^postboks/i.test(l)));
+  return clean ?? all.find((a) => realLines(a).length) ?? null;
 }
 /** Koordinater fra Kartverkets adresse-API (åpent, uten nøkkel) */
 async function geocode(a: BrregAddr): Promise<{ lat: number; lon: number } | null> {
-  const q = new URLSearchParams({ sok: (a.adresse ?? []).join(" "), treffPerSide: "1", utkoordsys: "4258" });
+  const q = new URLSearchParams({ sok: realLines(a).join(" "), treffPerSide: "1", utkoordsys: "4258" });
   if (a.postnummer) q.set("postnummer", a.postnummer);
   const j = await fetch(`https://ws.geonorge.no/adresser/v1/sok?${q}`, { signal: AbortSignal.timeout(15_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const p = j?.adresser?.[0]?.representasjonspunkt;
@@ -127,8 +130,9 @@ export async function getForecast(orgId: number): Promise<WeatherDoc> {
   const doc = await getDoc(orgId);
   // Org.nr. endret siden sist (f.eks. lagt inn etter en feil): glem stedet og varselet og slå opp på nytt
   const orgnr = String((await (await db()).query("SELECT orgnr FROM orgs WHERE id = $1", [orgId])).rows[0]?.orgnr ?? "").replace(/\D/g, "");
-  if ((doc.orgnr ?? "") !== orgnr && !doc.place) { doc.geo = null; doc.forecast = undefined; }
-  doc.orgnr = orgnr;
+  const key = `${orgnr}:v2`; // v2: nytt adressevalg (hopper over «c/o»)
+  if ((doc.orgnr ?? "") !== key && !doc.place) { doc.geo = null; doc.forecast = undefined; }
+  doc.orgnr = key;
   if (doc.forecast && new Date(doc.forecast.expires).getTime() > Date.now()) return doc;
   try {
     const g = await ensureGeo(orgId, doc);
