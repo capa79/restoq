@@ -15,6 +15,8 @@ export type WeatherDoc = {
   /** Siste værvarsel fra MET (Locationforecast), per dag i norsk tid. Gjenbrukes til MET sier at det er utløpt. */
   forecast?: { at: string; expires: string; updated: string | null; days: ForecastDay[] };
   forecastError?: string | null;
+  /** Org.nr. som stedet ble slått opp med – endres det på kunden, hentes alt på nytt med en gang */
+  orgnr?: string;
 };
 export type ForecastDay = { date: string; tmax: number | null; tmin: number | null; rain: number; wind: number | null; symbol: string | null };
 const COL = "weather", ID = "days";
@@ -123,6 +125,10 @@ export function forecastDays(series: MetStep[]): ForecastDay[] {
 /** Værvarselet for stedet (MET Locationforecast, åpent API uten nøkkel). Hentes på nytt først når MET sier at det er utløpt. */
 export async function getForecast(orgId: number): Promise<WeatherDoc> {
   const doc = await getDoc(orgId);
+  // Org.nr. endret siden sist (f.eks. lagt inn etter en feil): glem stedet og varselet og slå opp på nytt
+  const orgnr = String((await (await db()).query("SELECT orgnr FROM orgs WHERE id = $1", [orgId])).rows[0]?.orgnr ?? "").replace(/\D/g, "");
+  if ((doc.orgnr ?? "") !== orgnr && !doc.place) { doc.geo = null; doc.forecast = undefined; }
+  doc.orgnr = orgnr;
   if (doc.forecast && new Date(doc.forecast.expires).getTime() > Date.now()) return doc;
   try {
     const g = await ensureGeo(orgId, doc);
