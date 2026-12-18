@@ -3547,3 +3547,5 @@ Trolig for lavt	Probably too low	Wahrscheinlich zu niedrig	Prawdopodobnie za nis
 fakturaer er ikke godkjent	invoices not approved	Rechnungen nicht freigegeben	faktury niezatwierdzone	facturas no aprobadas
 faktura er ikke godkjent	invoice not approved	Rechnung nicht freigegeben	faktura niezatwierdzona	factura no aprobada
 mål	target	Ziel	cel	objetivo
+Mot budsjett	Vs. budget	Ggü. Budget	Względem budżetu	Frente al presupuesto
+Budsjett: omsetningsplanen i Planday; avviket regnes for hele dager med både budsjett og omsetning.	Budget: the revenue plan in Planday; the variance is calculated for full days with both budget and revenue.	Budget: Umsatzplan in Planday; die Abweichung gilt für ganze Tage mit Budget und Umsatz.	Budżet: plan obrotu w Planday; odchylenie liczone dla pełnych dni z budżetem i obrotem.	Presupuesto: el plan de ventas en Planday; la desviación se calcula para días completos con presupuesto y ventas.
