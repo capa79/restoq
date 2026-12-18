@@ -1,0 +1,456 @@
+openapi: 3.1.0
+info:
+  title: Restoq API
+  version: "1.0.0"
+  summary: Fakturaer, pakksedler, bestillinger og varekatalog for barer og restauranter.
+  description: |
+    Med Restoq API v1 kan skannere, EDI-løsninger, regnskapsbyråer og andre systemer
+    registrere leverandørfakturaer og pakksedler i Restoq, og lese bestillinger og varekatalog.
+    Restoq matcher fakturaer automatisk mot bestilling og varemottak (trevei-matching).
+    Godkjenning, sending til regnskap (Tripletex) og betaling gjøres av kundens leder i appen –
+    ikke via API-et.
+
+    **Autentisering:** kundens administrator lager en API-nøkkel under
+    *Innstillinger → Integrasjoner → API-nøkler*. Nøkkelen gjelder for ett utsted (én kunde),
+    vises bare én gang og sendes som `Authorization: Bearer rq_…`. Bare en SHA-256-hash
+    lagres hos Restoq. Nøkler for arkiverte kunder avvises.
+
+    **Format:** HTTPS og JSON (UTF-8). Datoer er `ÅÅÅÅ-MM-DD`, beløp i NOK med punktum som
+    desimalskille. Svar har `Cache-Control: no-store`.
+
+    **Grenser:** lister returnerer maks 200 elementer, nyeste først. Vedlegg maks 10 MB
+    (PDF, PNG, JPEG, TIFF, WebP eller EHF/XML).
+  contact:
+    name: Restoq
+    url: https://restoq.no
+  license:
+    name: Proprietær – bruk krever avtale med Restoq
+servers:
+  - url: https://restoq.no
+    description: Produksjon
+tags:
+  - name: Fakturaer
+    description: Leverandørfakturaer og trevei-matching
+  - name: Pakksedler
+    description: Pakksedler og varemottak
+  - name: Bestillinger
+    description: Bestillinger med linjer (for å koble skannede dokumenter)
+  - name: Varer
+    description: Varekatalog med avtalte priser
+  - name: System
+    description: Driftsstatus
+security:
+  - apiKey: []
+paths:
+  /api/v1/invoices:
+    post:
+      tags: [Fakturaer]
+      operationId: createInvoice
+      summary: Registrer leverandørfaktura
+      description: |
+        Lagrer fakturaen og matcher den med en gang mot bestilling og varemottak.
+        Status blir `matchet`, `avvik` eller `kontroll` (ingen bestilling funnet).
+        Samme fakturanummer fra samme leverandør avvises som duplikat (422).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvoiceInput" }
+            example:
+              supplier: SG
+              invoiceNo: "104882"
+              invoiceDate: "2026-11-17"
+              dueDate: "2026-12-01"
+              amountExVat: 1375.60
+              vat: 206.34
+              amount: 1581.94
+              kid: "000104882"
+              lines:
+                - { itemNo: "545657", description: "SMØR 500G", qty: 8, unitPrice: 62.50 }
+                - { itemNo: "2474740", description: "HELMELK 1L", qty: 40, unitPrice: 21.89 }
+              file: { name: "faktura-104882.pdf", contentBase64: "JVBERi0xLjcK..." }
+      responses:
+        "201":
+          description: Registrert og matchet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvoiceCreated" }
+              example:
+                id: m3k9x2ab12cd
+                status: avvik
+                orderId: lq8w1z3k
+                match:
+                  orderId: lq8w1z3k
+                  ok: false
+                  issues:
+                    - "Fakturert 1375.60 kr eks. mva, forventet 1250.60 kr ut fra mottatte varer og avtalte priser."
+                    - "1 varelinje har avvik."
+                  expectedExVat: 1250.60
+                  invoicedExVat: 1375.60
+                  checkedAt: "2026-11-17T10:12:03.000Z"
+                  lines:
+                    - itemId: SG-545657
+                      itemNo: "545657"
+                      name: "SMØR 500G"
+                      ordered: 8
+                      received: 6
+                      invoiced: 8
+                      agreedPrice: 62.5
+                      invoicedPrice: 62.5
+                      flags: ["Fakturert 8, mottatt 6"]
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Invalid" }
+    get:
+      tags: [Fakturaer]
+      operationId: listInvoices
+      summary: List fakturaer
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Filtrer på status.
+          schema: { $ref: "#/components/schemas/InvoiceStatus" }
+      responses:
+        "200":
+          description: Inntil 200 fakturaer, sist endret først
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invoices]
+                properties:
+                  invoices:
+                    type: array
+                    items: { $ref: "#/components/schemas/InvoiceSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/invoices/{id}:
+    get:
+      tags: [Fakturaer]
+      operationId: getInvoice
+      summary: Hent faktura med matching og historikk
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[A-Za-z0-9_.:-]{1,80}$" }
+      responses:
+        "200":
+          description: Fakturaen
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invoice" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/packing-slips:
+    post:
+      tags: [Pakksedler]
+      operationId: createPackingSlip
+      summary: Registrer pakkseddel
+      description: |
+        Kobles til åpen bestilling hos leverandøren (oppgitt `orderId`, ellers beste treff
+        innen 21 dager). Med `"receive": true` og en bestilling med status `bestilt`
+        registreres varemottaket med pakkseddelens antall; varer på bestillingen som ikke står
+        på pakkseddelen registreres som 0 mottatt, og bestillingen får status `mottatt`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PackingSlipInput" }
+            example:
+              supplier: SG
+              slipNo: PS-77812
+              date: "2026-11-17"
+              receive: true
+              lines:
+                - { itemNo: "545657", qty: 6 }
+                - { itemNo: "2474740", qty: 40 }
+      responses:
+        "201":
+          description: Registrert
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, orderId, received]
+                properties:
+                  id: { type: string }
+                  orderId: { type: [string, "null"], description: Bestillingen pakkseddelen ble koblet til }
+                  received: { type: boolean, description: Om varemottaket ble registrert }
+              example: { id: m3ka01xy77ef, orderId: lq8w1z3k, received: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /api/v1/orders:
+    get:
+      tags: [Bestillinger]
+      operationId: listOrders
+      summary: List bestillinger med linjer
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Filtrer på status, f.eks. `bestilt` (sendt til leverandør, ikke mottatt), `mottatt` eller `kansellert`.
+          schema: { type: string, examples: [bestilt] }
+      responses:
+        "200":
+          description: Inntil 200 bestillinger, seneste leveringsdato først
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders]
+                properties:
+                  orders:
+                    type: array
+                    items: { $ref: "#/components/schemas/Order" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/items:
+    get:
+      tags: [Varer]
+      operationId: listItems
+      summary: Varekatalog
+      description: Aktive varer (fjernede varer utelates) med leverandør, varenummer, navn, enhet og avtalt pris eks. mva.
+      responses:
+        "200":
+          description: Varene
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Item" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/health:
+    get:
+      tags: [System]
+      operationId: health
+      summary: Helsesjekk
+      security: []
+      responses:
+        "200":
+          description: Tjenesten er oppe
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+                  startedAt: { type: string, format: date-time }
+                  version: { type: [string, "null"], description: Git-commit som kjører }
+        "503":
+          description: Databasen svarer ikke
+          content:
+            application/json:
+              schema: { type: object, properties: { ok: { type: boolean, const: false } } }
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: "rq_<32 tegn base64url>"
+      description: API-nøkkel fra Innstillinger → Integrasjoner → API-nøkler. Gjelder én kunde.
+  responses:
+    BadRequest:
+      description: Body er ikke gyldig JSON
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: bad_request, message: "Body må være JSON." }
+    Unauthorized:
+      description: Mangler eller ugyldig API-nøkkel
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: unauthorized, message: "Mangler eller ugyldig API-nøkkel (Authorization: Bearer rq_…)." }
+    NotFound:
+      description: Fant ikke ressursen
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: not_found }
+    Invalid:
+      description: Ugyldige data (ukjent leverandør, duplikat, manglende felt, for stort eller ugyldig vedlegg)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: invalid, message: "Ukjent leverandør «XX». Bruk leverandørkoden fra Innstillinger." }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [bad_request, unauthorized, not_found, invalid] }
+        message: { type: string, description: Lesbar forklaring på norsk }
+    InvoiceStatus:
+      type: string
+      enum: [kontroll, avvik, matchet, godkjent, sendt, betalt, avvist]
+      description: |
+        `kontroll` ingen bestilling funnet · `avvik` matchet med avvik · `matchet` uten avvik ·
+        `godkjent` godkjent av leder · `sendt` sendt til regnskap · `betalt` · `avvist`
+    Attachment:
+      type: object
+      required: [contentBase64]
+      description: Vedlegg. Kreves for å kunne sende fakturaen til regnskapet.
+      properties:
+        name: { type: string, examples: ["faktura-104882.pdf"] }
+        mime: { type: string, description: Valgfri; filtypen gjenkjennes fra innholdet }
+        contentBase64: { type: string, contentEncoding: base64, description: "PDF, PNG, JPEG, TIFF, WebP eller EHF (XML), maks 10 MB" }
+    LineInput:
+      type: object
+      required: [itemNo, qty]
+      properties:
+        itemNo: { type: string, description: Leverandørens varenummer }
+        description: { type: string }
+        qty: { type: number }
+        unitPrice: { type: number, description: Enhetspris eks. mva }
+        total: { type: number, description: Linjesum eks. mva }
+        vat: { type: number, description: Mva-sats i prosent }
+    InvoiceInput:
+      type: object
+      required: [supplier, invoiceNo]
+      properties:
+        supplier: { type: string, maxLength: 10, description: "Leverandørkoden fra Innstillinger, f.eks. `SG`" }
+        invoiceNo: { type: string, maxLength: 60 }
+        invoiceDate: { type: string, format: date, description: Standard er dagens dato }
+        dueDate: { type: string, format: date }
+        amountExVat: { type: number }
+        vat: { type: number }
+        amount: { type: number, description: Totalt å betale inkl. mva }
+        currency: { type: string, maxLength: 3, default: NOK }
+        kid: { type: string, maxLength: 30 }
+        orderId: { type: string, description: "Restoq-bestillingen. Utelates den, finner Restoq beste treff hos leverandøren rundt fakturadatoen." }
+        slipId: { type: string, description: Pakkseddel registrert tidligere }
+        fileId: { type: string, description: Fil lastet opp tidligere (alternativ til `file`) }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/LineInput" }
+        file: { $ref: "#/components/schemas/Attachment" }
+    PackingSlipInput:
+      type: object
+      required: [supplier, slipNo]
+      properties:
+        supplier: { type: string, maxLength: 10 }
+        slipNo: { type: string, maxLength: 60 }
+        date: { type: string, format: date, description: Mottaksdato. Standard er dagens dato. }
+        orderId: { type: string }
+        receive: { type: boolean, default: false, description: Registrer varemottak på bestillingen }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/LineInput" }
+        file: { $ref: "#/components/schemas/Attachment" }
+        fileId: { type: string }
+    MatchLine:
+      type: object
+      properties:
+        itemId: { type: [string, "null"], description: "Restoq-vare-id (`<leverandørkode>-<varenr>`)" }
+        itemNo: { type: string }
+        name: { type: string }
+        ordered: { type: [number, "null"] }
+        received: { type: [number, "null"] }
+        invoiced: { type: [number, "null"] }
+        agreedPrice: { type: [number, "null"] }
+        invoicedPrice: { type: [number, "null"] }
+        flags:
+          type: array
+          items: { type: string }
+          description: "Avvik: fakturert mer enn mottatt, ikke bestilt, mottatt men ikke fakturert, ikke registrert mottatt, prisavvik over 2 %, ukjent vare"
+        charge: { type: boolean, description: "Frakt, gebyr, pant o.l. – ikke en vare" }
+        amount: { type: [number, "null"] }
+    Match:
+      type: object
+      description: Resultat av trevei-matching. Totalbeløp eks. mva godtas innenfor 1 % (minst 10 kr).
+      properties:
+        orderId: { type: [string, "null"] }
+        ok: { type: boolean }
+        issues: { type: array, items: { type: string } }
+        expectedExVat: { type: [number, "null"] }
+        invoicedExVat: { type: [number, "null"] }
+        checkedAt: { type: string, format: date-time }
+        lines: { type: array, items: { $ref: "#/components/schemas/MatchLine" } }
+    InvoiceCreated:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string }
+        status: { $ref: "#/components/schemas/InvoiceStatus" }
+        orderId: { type: [string, "null"] }
+        match: { $ref: "#/components/schemas/Match" }
+    InvoiceSummary:
+      type: object
+      properties:
+        id: { type: string }
+        supplier: { type: string }
+        invoiceNo: { type: string }
+        invoiceDate: { type: string, format: date }
+        amount: { type: [number, "null"] }
+        status: { $ref: "#/components/schemas/InvoiceStatus" }
+        orderId: { type: [string, "null"] }
+        ok: { type: [boolean, "null"], description: Matchet uten avvik }
+    Invoice:
+      type: object
+      properties:
+        supplier: { type: string }
+        invoiceNo: { type: string }
+        invoiceDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+        amountExVat: { type: number }
+        vat: { type: number }
+        amount: { type: number }
+        currency: { type: string }
+        kid: { type: string }
+        orderId: { type: [string, "null"] }
+        slipId: { type: [string, "null"] }
+        fileId: { type: [string, "null"] }
+        lines: { type: array, items: { $ref: "#/components/schemas/LineInput" } }
+        source: { type: string, enum: [app, api, tripletex] }
+        status: { $ref: "#/components/schemas/InvoiceStatus" }
+        match: { $ref: "#/components/schemas/Match" }
+        ttx:
+          type: object
+          description: Kobling til Tripletex (leverandørfaktura, bilag, godkjenning, betaling)
+          properties:
+            supplierInvoiceId: { type: integer }
+            voucherIds: { type: array, items: { type: integer } }
+            approvedAt: { type: string, format: date-time }
+            paymentAt: { type: string, format: date-time }
+            inbox: { type: boolean }
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              ts: { type: string, format: date-time }
+              by: { type: string }
+              action: { type: string }
+              note: { type: string }
+        createdAt: { type: string, format: date-time }
+    OrderLine:
+      type: object
+      properties:
+        itemNo: { type: string }
+        itemId: { type: string }
+        qty: { type: number, description: Bestilt antall }
+        received: { type: [number, "null"], description: Mottatt antall }
+        price: { type: [number, "null"], description: Avtalt pris eks. mva }
+    Order:
+      type: object
+      properties:
+        id: { type: string }
+        supplier: { type: string, description: Leverandørkode }
+        status: { type: string, examples: [bestilt, mottatt, kansellert] }
+        orderDate: { type: string, format: date }
+        deliveryDate: { type: string, format: date }
+        lines: { type: array, items: { $ref: "#/components/schemas/OrderLine" } }
+    Item:
+      type: object
+      properties:
+        itemId: { type: string }
+        supplier: { type: string }
+        itemNo: { type: string }
+        name: { type: string }
+        unit: { type: string }
+        price: { type: number, description: Avtalt pris eks. mva }

@@ -55,8 +55,10 @@ export default function ApiDocs() {
         <h1>Restoq API v1</h1>
         <p>Med API-et kan skannere, EDI-løsninger og andre systemer registrere leverandørfakturaer og pakksedler i Restoq. Restoq matcher dem automatisk mot bestilling og varemottak. Godkjenning, sending til regnskap og betaling gjøres av leder i appen.</p>
 
+        <p><a href="/api-dokumentasjon/swagger"><b>Åpne interaktiv dokumentasjon (Swagger)</b></a> · <a href="/openapi.yaml" download>Last ned OpenAPI-spesifikasjonen (YAML)</a></p>
+
         <h2>Autentisering</h2>
-        <p>Leder lager en API-nøkkel under <b>Innstillinger → API-nøkler</b>. Nøkkelen gjelder for ett utsted og sendes i hver forespørsel:</p>
+        <p>Leder lager en API-nøkkel under <b>Innstillinger → Integrasjoner → API-nøkler</b>. Nøkkelen gjelder for ett utsted og sendes i hver forespørsel:</p>
         <pre>Authorization: Bearer rq_xxxxxxxxxxxxxxxxxxxxxxxx</pre>
         <p>Nøkkelen vises bare én gang. Behandle den som et passord, og slett den i appen hvis den kommer på avveie. Alle kall går over HTTPS og bruker JSON.</p>
 
