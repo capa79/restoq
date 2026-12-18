@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   if (bad.length) return v1json({ error: "invalid", message: bad.slice(0, 20).join("; ") }, 422);
   if (unknown.length) return v1json({ error: "invalid", message: `Ukjente varer (${unknown.length}). Bruk itemId fra GET /api/v1/items eller leverandørkode + varenummer.`, unknownItems: unknown.slice(0, 50) }, 422);
 
-  const open = d.counts.find((c) => c.status === "pågår");
+  const open = d.counts.find((c) => c.status === "pågår" || c.status === "pause"); // en telling på pause regnes som påbegynt
   if (open && !b.mergeIntoOpen) {
     return v1json({ error: "conflict", message: "Det finnes allerede en påbegynt telling. Send mergeIntoOpen: true for å fylle inn i den, eller be stedet fullføre den først.", countId: open.id, date: open.date }, 409);
   }
@@ -63,7 +63,7 @@ export async function POST(req: Request) {
       L[id] = { ...(L[id] || {}), q: l.q, ...(l.exp ? { exp: l.exp } : {}) }; set++;
     }
     const { id, ...rest } = open;
-    await p.query("UPDATE docs SET data = $3, updated_at = now() WHERE org_id = $1 AND col = 'counts' AND id = $2", [k.orgId, id, JSON.stringify({ ...rest, lines: L })]);
+    await p.query("UPDATE docs SET data = $3, updated_at = now() WHERE org_id = $1 AND col = 'counts' AND id = $2", [k.orgId, id, JSON.stringify({ ...rest, status: "pågår", lines: L })]);
     await audit(k.label, "fylte inn varetelling", `${open.date}: ${set} varer`, k.orgId);
     return v1json({ id, date: open.date, status: "pågår", updatedItems: set, skippedItems: Object.keys(lines).length - set, message: "Tellingen må fullføres og signeres i appen (Varer → Varetelling)." }, 200);
   }
