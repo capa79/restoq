@@ -688,3 +688,6 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 @media (max-width:900px){.dl-grid{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:560px){.dl-act{flex-wrap:wrap}.dl-act .btn{margin-left:28px}}
 .dl-act .btn{background:var(--ink);color:var(--surface);border-color:var(--ink);white-space:nowrap}.dl-act .btn:hover{opacity:.9}
+.cc-rev{position:relative}
+.cc-bud{position:absolute;left:14%;right:14%;height:0;border-top:2px dashed var(--ink);opacity:.55;pointer-events:auto}
+.cc-bud-k{display:inline-block;width:16px;height:0;border-top:2px dashed var(--ink);opacity:.55;vertical-align:middle}
