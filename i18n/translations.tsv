@@ -3650,4 +3650,12 @@ Omløp:	Turnover:	Umschlag:	Rotacja:	Rotación:
 Varetellingen i Restoq; varekjøp fra leverandørfakturaene	Stock counts in Restoq; purchases from supplier invoices	Inventur in Restoq; Wareneinkauf aus Lieferantenrechnungen	Inwentaryzacja w Restoq; zakupy z faktur dostawców	Recuentos en Restoq; compras de facturas de proveedores
 Avskrivninger registrert i Restoq; varekjøp fra leverandørfakturaene	Write-offs registered in Restoq; purchases from supplier invoices	In Restoq erfasste Abschreibungen; Wareneinkauf aus Lieferantenrechnungen	Odpisy zarejestrowane w Restoq; zakupy z faktur dostawców	Mermas registradas en Restoq; compras de facturas de proveedores
 Personalmat og representasjon er ikke med.	Staff meals and entertainment are not included.	Personalessen und Bewirtung sind nicht enthalten.	Posiłki pracowników i reprezentacja nie są uwzględnione.	No incluye comidas del personal ni atenciones.
-
+/setetime	/seat hour	/Sitzplatzstunde	/godzinę miejsca	/hora-asiento
+omsetning per tilgjengelige setetime	revenue per available seat hour	Umsatz pro verfügbarer Sitzplatzstunde	obrót na dostępną godzinę miejsca	ventas por hora-asiento disponible
+legg inn seter og åpningstider under Innstillinger	add seats and opening hours under Settings	Sitzplätze und Öffnungszeiten unter Einstellungen eintragen	dodaj miejsca i godziny otwarcia w Ustawieniach	añade asientos y horario en Ajustes
+kapasitet er ikke lagt inn	capacity has not been set up	Kapazität ist nicht eingetragen	pojemność nie została ustawiona	no se ha configurado la capacidad
+ingen hele dager med kassetall	no full days with till figures	keine vollen Tage mit Kassendaten	brak pełnych dni z danymi z kasy	no hay días completos con datos de caja
+setetimer	seat hours	Sitzplatzstunden	godziny miejsc	horas-asiento
+Omsetning: kassen (Katria). Setetimer: seter × åpne timer (Innstillinger → Kapasitet og åpningstider)	Revenue: the till (Katria). Seat hours: seats × open hours (Settings → Capacity and opening hours)	Umsatz: Kasse (Katria). Sitzplatzstunden: Plätze × Öffnungsstunden (Einstellungen → Kapazität und Öffnungszeiten)	Obrót: kasa (Katria). Godziny miejsc: miejsca × godziny otwarcia (Ustawienia → Pojemność i godziny otwarcia)	Ventas: caja (Katria). Horas-asiento: asientos × horas abiertas (Ajustes → Capacidad y horario)
+Bare hele dager som er over	Only completed days	Nur abgeschlossene Tage	Tylko zakończone dni	Solo días completos
+åpne dager	open days	geöffnete Tage	dni otwarte	días abiertos
