@@ -799,3 +799,10 @@ tr.swipe-row.swiped td{background:var(--red-bg)}
 .swipe-wrap{display:grid}
 .swipe-wrap>.swipe-body{height:100%;margin:0}
 .swipe-wrap:not(.swiped):not(.swiping)>.swipe-act{visibility:hidden}
+/* Betalingsvalg: faktura / kort / utlegg / kontant */
+.sf-paybox{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--muted)}
+.sf-pay .chip{font-weight:600}
+select.paypick{width:auto;min-height:0;padding:2px 26px 2px 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;border-radius:999px;border:1px solid transparent;cursor:pointer}
+select.paypick.p-inv{background-color:var(--grey-bg);color:var(--ink)}
+select.paypick.p-cash{background-color:var(--amber-bg);color:var(--amber)}
+

@@ -3840,3 +3840,6 @@ Kort, utlegg eller kontant	Card, out of pocket or cash	Karte, Auslage oder bar	K
 Slett leverandør	Delete supplier	Lieferant löschen	Usuń dostawcę	Eliminar proveedor
 Slette leverandøren?	Delete the supplier?	Lieferanten löschen?	Usunąć dostawcę?	¿Eliminar el proveedor?
 Leverandøren er slettet.	The supplier has been deleted.	Der Lieferant wurde gelöscht.	Dostawca został usunięty.	El proveedor ha sido eliminado.
+Faktura = fakturaleverandør. Kort, utlegg og kontant = kontantleverandør, trenger ikke kontonummer.	Invoice = invoice supplier. Card, out of pocket and cash = cash supplier, no account number needed.	Rechnung = Rechnungslieferant. Karte, Auslage und bar = Barzahlungslieferant, keine Kontonummer nötig.	Faktura = dostawca na fakturę. Karta, wydatek własny i gotówka = dostawca gotówkowy, numer konta niepotrzebny.	Factura = proveedor con factura. Tarjeta, gasto adelantado y efectivo = proveedor al contado, sin número de cuenta.
+kontantleverandør	cash supplier	Barzahlungslieferant	dostawca gotówkowy	proveedor al contado
+fakturaleverandør	invoice supplier	Rechnungslieferant	dostawca na fakturę	proveedor con factura
