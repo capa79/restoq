@@ -42,6 +42,12 @@ function permissionDenied(u: CurrentUser, req: Request): string | null {
   if (path === "/api/hvelv" || path.startsWith("/api/hvelv/")) return "Bare administrator har tilgang til hvelvet.";
   // Personal (lønn, sykefravær, kontrakter): Kontroll, Ansatte og Kontraktsautomat gis hver for seg; hvilken side hvert API hører til sjekkes i lib/hr/store.ts (hrUser)
   if (path === "/api/hr" || path.startsWith("/api/hr/")) return p.hrCheck || p.hrEmployees || p.hrContract ? null : "Du har ikke tilgang til Personal.";
+  // Timer per dag (sum, uten navn) til grafen på Oversikt: samme tilgang som omsetningstallene, eller Personal
+  if (path === "/api/planday/timer") return (p.pl || p.staff) && req.method === "GET" ? null : "Ingen tilgang til timetallene.";
+  // Dagsnotater forklarer omsetningen: samme tilgang som omsetningstallene (Økonomi)
+  if (path === "/api/notater") return p.pl ? null : "Ingen tilgang til dagsnotatene.";
+  // Benchmark bygger på eget resultatregnskap
+  if (path === "/api/benchmark") return p.pl && req.method === "GET" ? null : "Ingen tilgang til benchmark.";
   if (path === "/api/planday/skift") return p.staff && req.method === "GET" ? null : "Du har ikke tilgang til Personal.";
   // Appen henter alt med GET /api/data; uten Restoq-tilgang får brukeren bare status for egne moduler (se app/api/data)
   if (path === "/api/data" && req.method === "GET") return p.restoq !== "none" || p.bookings || p.pl || p.staff || p.hrCheck || p.hrEmployees || p.hrContract ? null : "Du har ikke tilgang til Restoq.";

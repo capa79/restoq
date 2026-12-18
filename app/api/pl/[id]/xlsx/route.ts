@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { ID_RE, json } from "@/lib/api-auth";
 import { getBrand } from "@/lib/brand";
+import { plSafe, PL_NEUTRAL_HEAD, PL_NEUTRAL_ACCENT } from "@/lib/pl/colors";
 import { buildReport, periodText, type ReportRow, applyYoY } from "@/lib/pl/report";
 import { computeStatement } from "@/lib/pl/compute";
 import { getPl, plUser, salesAllMonths } from "@/lib/pl/store";
@@ -24,7 +25,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const k = new URL(req.url).searchParams.get("k") === "1000" ? 1000 : 1;
   const st = doc.statement; const calc = computeStatement(st); const rep = applyYoY(buildReport(st, calc, doc.stock), await salesAllMonths(u.org_id!));
   const brand = await getBrand(u.org_id!);
-  const HEAD = hex(brand.head, "141A18"), ACC = hex(brand.accent, "D2372B"), HEADINK = ink(HEAD), ACCINK = ink(ACC);
+  // Ikke rødt i regnskapet (lib/pl/colors.ts)
+  const HEAD = plSafe("#" + hex(brand.head, "141A18"), PL_NEUTRAL_HEAD).slice(1), ACC = plSafe("#" + hex(brand.accent, "3D5A73"), PL_NEUTRAL_ACCENT).slice(1), HEADINK = ink(HEAD), ACCINK = ink(ACC);
   const SEC = tint(ACC, 0.18), YTD = tint(ACC, 0.1), TOT = tint(HEAD, 0.1), SUB = "F2F2F0";
 
   const wb = new ExcelJS.Workbook();

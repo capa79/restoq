@@ -48,6 +48,58 @@ const nf1 = new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
 const kr = v => nf0.format(Math.round(v||0)) + ' kr';
 const kr2 = v => new Intl.NumberFormat('nb-NO', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(v || 0) + ' kr';
 const q = v => v == null || v === '' ? '–' : nf1.format(v);
+/* ---------- merkedager ----------
+ * Norske helligdager (offentlige høytidsdager etter helligdagsloven og 1. og 17. mai) og dager som påvirker
+ * omsetningen i serveringsbransjen (aftener, valentinsdag, morsdag, farsdag, Black Friday). Vises i grafer og kalendere.
+ * kind: 'hd' = helligdag, 'aften' = aften før helligdag, 'handel' = merkedag uten fri */
+const MD_CACHE = {};
+function easterSunday(y){ // gregoriansk påskeformel (Meeus/Jones/Butcher)
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
+  return iso(new Date(y, mo - 1, da));
+}
+/** n-te gitte ukedag (0 = søndag) i måneden (1–12) */
+const nthWd = (y, mo, wd, n) => { const f = new Date(y, mo - 1, 1); return iso(new Date(y, mo - 1, 1 + ((wd - f.getDay() + 7) % 7) + 7 * (n - 1))); };
+function merkedagerYear(y){
+  if (MD_CACHE[y]) return MD_CACHE[y];
+  const E = easterSunday(y), o = {};
+  const add = (d, name, short, kind) => (o[d] = o[d] || []).push({name, short, kind});
+  const dt = (mo, da) => `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+  add(dt(1, 1), 'Nyttårsdag', 'Nyttår', 'hd');
+  add(dt(2, 14), 'Valentinsdag', 'Valentin', 'handel');
+  add(nthWd(y, 2, 0, 2), 'Morsdag', 'Morsdag', 'handel');
+  add(addDays(E, -49), 'Fastelavnssøndag', 'Fastelavn', 'handel');
+  add(addDays(E, -7), 'Palmesøndag', 'Palmesøndag', 'handel');
+  add(addDays(E, -3), 'Skjærtorsdag', 'Skjærtorsdag', 'hd');
+  add(addDays(E, -2), 'Langfredag', 'Langfredag', 'hd');
+  add(addDays(E, -1), 'Påskeaften', 'Påskeaften', 'aften');
+  add(E, '1. påskedag', '1. påskedag', 'hd');
+  add(addDays(E, 1), '2. påskedag', '2. påskedag', 'hd');
+  add(dt(5, 1), 'Arbeidernes dag (offentlig høytidsdag)', '1. mai', 'hd');
+  add(dt(5, 16), 'Aften før 17. mai', '16. mai', 'aften');
+  add(dt(5, 17), 'Grunnlovsdagen (offentlig høytidsdag)', '17. mai', 'hd');
+  add(addDays(E, 38), 'Aften før Kristi himmelfartsdag', 'Før Kr. himmelfart', 'aften');
+  add(addDays(E, 39), 'Kristi himmelfartsdag', 'Kr. himmelfart', 'hd');
+  add(addDays(E, 48), 'Pinseaften', 'Pinseaften', 'aften');
+  add(addDays(E, 49), '1. pinsedag', '1. pinsedag', 'hd');
+  add(addDays(E, 50), '2. pinsedag', '2. pinsedag', 'hd');
+  add(dt(6, 23), 'Sankthansaften', 'Sankthans', 'handel');
+  add(dt(10, 31), 'Halloween', 'Halloween', 'handel');
+  add(nthWd(y, 11, 0, 2), 'Farsdag', 'Farsdag', 'handel');
+  add(addDays(nthWd(y, 11, 4, 4), 1), 'Black Friday', 'Black Friday', 'handel');
+  add(dt(12, 23), 'Lille julaften', 'Lille julaften', 'handel');
+  add(dt(12, 24), 'Julaften', 'Julaften', 'aften');
+  add(dt(12, 25), '1. juledag', '1. juledag', 'hd');
+  add(dt(12, 26), '2. juledag', '2. juledag', 'hd');
+  add(dt(12, 31), 'Nyttårsaften', 'Nyttårsaften', 'aften');
+  return (MD_CACHE[y] = o);
+}
+/** Merkedager for en dato (YYYY-MM-DD): [{name, short, kind}] */
+const merkedag = d => d ? (merkedagerYear(+d.slice(0, 4))[d] || []) : [];
+/** Liten merkelapp til kalendere og grafer */
+const mdHtml = (d, cls) => { const m = merkedag(d); return m.length ? `<span class="md ${m.some(x => x.kind === 'hd') ? 'hd' : m.some(x => x.kind === 'aften') ? 'aften' : 'handel'} ${cls || ''}" title="${esc(m.map(x => x.name).join(' · '))}">${esc(m.map(x => x.short).join(' · '))}</span>` : ''; };
+
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const num = v => { if(v === '' || v == null) return null; const n = Number(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
 function toast(msg){ const t = document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), 2600); }
@@ -564,7 +616,7 @@ function calHtml(){
       const m = stMin[d] || 0; wMin += m; if (e.actual != null) wMinA += m;
       const eff = m ? (e.actual != null ? effOf(e.actual, m) : e.plan != null ? effOf(e.plan, m) : null) : null;
       const staffLine = staffOn && sd && sd.data && m ? `<div class="cd-staff" title="Planlagte timer fra Planday${eff != null ? ' · omsetning per planlagte time' : ''}"><span>${hrs(m)} t</span>${eff != null ? ` · <span>${nf0.format(Math.round(eff))} kr/t</span>${e.actual == null ? ' <span class="muted">(plan)</span>' : ''}` : ''}</div>` : '';
-      h += `<div class="calday ${d === today ? 'today' : ''} ${past ? 'past' : ''}"><div class="cd-h"><span class="cd-wd">${cap(WD[pd(d).getDay()])}</span> <b>${pd(d).getDate()}.</b>${pd(d).getDate() === 1 || (w === 0 && i === 0) ? ` <span class="muted small">${['jan','feb','mar','apr','mai','jun','jul','aug','sep','okt','nov','des'][pd(d).getMonth()]}</span>` : ''}</div>
+      h += `<div class="calday ${d === today ? 'today' : ''} ${past ? 'past' : ''}"><div class="cd-h"><span class="cd-wd">${cap(WD[pd(d).getDay()])}</span> <b>${pd(d).getDate()}.</b>${pd(d).getDate() === 1 || (w === 0 && i === 0) ? ` <span class="muted small">${['jan','feb','mar','apr','mai','jun','jul','aug','sep','okt','nov','des'][pd(d).getMonth()]}</span>` : ''}</div>${mdHtml(d, 'cd-md')}
         ${e.actual != null || e.plan != null ? `<div class="cd-rev">${e.plan != null ? `<div class="muted"><span>Plan</span> <span>${kk(e.plan)}</span></div>` : ''}${e.actual != null ? `<div><span>Faktisk</span> <b>${kk(e.actual)}</b>${pct != null ? ` <span class="${pct < 0 ? 'neg' : 'pos'}">${pct > 0 ? '+' : ''}${pct} %</span>` : ''}</div>` : ''}</div>` : ''}
         ${staffLine}
         ${e.ord.length || e.del.length ? `<div class="cd-chips">` : ''}${e.ord.map(o => `<button class="cchip ord" data-go="bestill" data-sup="${esc(o.sup)}" title="Bestill innen denne dagen for levering ${fmtD(o.del)}">🛒 Bestill <span translate="no">${esc(o.sup)}</span></button>`).join('')}
@@ -1209,7 +1261,7 @@ function wxHistHtml(){
     const o = obs[d], sym = wxObsSym(o);
     if (!o || d >= today) return `<div class="wx-day ${ly ? 'ly' : ''} empty"><span class="wx-lbl">${cap(WD[pd(d).getDay()])}</span><span class="wx-dt notranslate">${fmtD(d)}</span><span class="wx-sym muted">–</span><span class="small muted">${d >= today ? 'ikke målt ennå' : 'mangler'}</span></div>`;
     const t = o.tmax ?? o.temp;
-    return `<div class="wx-day ${ly ? 'ly' : ''}" title="${esc(sym ? sym.t : '')}"><span class="wx-lbl">${cap(WD[pd(d).getDay()])}</span><span class="wx-dt notranslate">${fmtD(d)}${ly ? pd(d).getFullYear() : ''}</span><span class="wx-sym" aria-hidden="true">${sym ? sym.e : '·'}</span><span class="wx-t"><b>${wxT(t)}</b>${o.tmin != null ? ` <span class="muted">${wxT(o.tmin)}</span>` : ''}</span><span class="wx-mm ${o.rain >= 5 ? 'wet' : ''}">${o.rain != null ? (o.rain ? wxMm(o.rain) : '<span class="muted">0 mm</span>') : ''}</span>${o.sun != null ? `<span class="small muted">☀ ${nf1.format(o.sun)} t</span>` : ''}${o.snow != null && o.snow > 0 ? `<span class="small muted">snø ${nf0.format(o.snow)} cm</span>` : ''}</div>`;
+    return `<div class="wx-day ${ly ? 'ly' : ''}" title="${esc(sym ? sym.t : '')}"><span class="wx-lbl">${cap(WD[pd(d).getDay()])}</span><span class="wx-dt notranslate">${fmtD(d)}${ly ? pd(d).getFullYear() : ''}</span>${mdHtml(d, 'wx-md')}<span class="wx-sym" aria-hidden="true">${sym ? sym.e : '·'}</span><span class="wx-t"><b>${wxT(t)}</b>${o.tmin != null ? ` <span class="muted">${wxT(o.tmin)}</span>` : ''}</span><span class="wx-mm ${o.rain >= 5 ? 'wet' : ''}">${o.rain != null ? (o.rain ? wxMm(o.rain) : '<span class="muted">0 mm</span>') : ''}</span>${o.sun != null ? `<span class="small muted">☀ ${nf1.format(o.sun)} t</span>` : ''}${o.snow != null && o.snow > 0 ? `<span class="small muted">snø ${nf0.format(o.snow)} cm</span>` : ''}</div>`;
   };
   const sum = list => { const r = list.map(d => obs[d]).filter(o => o && o.rain != null); const t = list.map(d => obs[d]).filter(o => o && (o.tmax ?? o.temp) != null); return {rain: r.reduce((a, o) => a + o.rain, 0), rn: r.length, t: t.length ? t.reduce((a, o) => a + (o.tmax ?? o.temp), 0) / t.length : null}; };
   const lyDays = days.map(d => addDays(d, -364));
@@ -1233,10 +1285,10 @@ function weatherCardHtml(){
   if (!fc.length && WX.forecastError) return `<div class="card grid home-card" style="gap:10px"><h3>Vær</h3><div class="note warn small"><div>${esc(WX.forecastError)}</div></div></div>`;
   if (!fc.length) return '';
   const o = (WX.observed || {})[yd];
-  const col = (lbl, sub, w, cls) => `<div class="wx-day ${cls || ''}" title="${esc(w.sym ? w.sym.t : '')}"><span class="wx-lbl">${lbl}</span><span class="wx-dt notranslate">${sub}</span><span class="wx-sym" aria-hidden="true">${w.sym ? w.sym.e : '·'}</span><span class="wx-t"><b>${wxT(w.tmax)}</b>${w.tmin != null ? ` <span class="muted">${wxT(w.tmin)}</span>` : ''}</span><span class="wx-mm ${w.rain >= 5 ? 'wet' : ''}">${w.rain ? wxMm(w.rain) : '<span class="muted">0 mm</span>'}</span></div>`;
+  const col = (lbl, sub, w, cls) => `<div class="wx-day ${cls || ''}" title="${esc(w.sym ? w.sym.t : '')}"><span class="wx-lbl">${lbl}</span><span class="wx-dt notranslate">${sub}</span>${w.d ? mdHtml(w.d, 'wx-md') : ''}<span class="wx-sym" aria-hidden="true">${w.sym ? w.sym.e : '·'}</span><span class="wx-t"><b>${wxT(w.tmax)}</b>${w.tmin != null ? ` <span class="muted">${wxT(w.tmin)}</span>` : ''}</span><span class="wx-mm ${w.rain >= 5 ? 'wet' : ''}">${w.rain ? wxMm(w.rain) : '<span class="muted">0 mm</span>'}</span></div>`;
   let cols = '';
-  if (o) cols += col('I går', fmtD(yd), {rain: o.rain, tmax: o.tmax ?? o.temp, tmin: o.tmin ?? null, sym: wxObsSym(o) || {e: '🌡️', t: 'Målt'}}, 'past');
-  fc.forEach(f => cols += col(f.date === today ? 'I dag' : cap(WD[pd(f.date).getDay()]), fmtD(f.date), {rain: f.rain, tmax: f.tmax, tmin: f.tmin, sym: wxSym(f.symbol)}, f.date === today ? 'today' : ''));
+  if (o) cols += col('I går', fmtD(yd), {d: yd, rain: o.rain, tmax: o.tmax ?? o.temp, tmin: o.tmin ?? null, sym: wxObsSym(o) || {e: '🌡️', t: 'Målt'}}, 'past');
+  fc.forEach(f => cols += col(f.date === today ? 'I dag' : cap(WD[pd(f.date).getDay()]), fmtD(f.date), {d: f.date, rain: f.rain, tmax: f.tmax, tmin: f.tmin, sym: wxSym(f.symbol)}, f.date === today ? 'today' : ''));
   // Kort varsel om det som kan påvirke omsetningen: mye nedbør eller kulde i helga og de neste dagene
   const flags = [];
   fc.slice(0, 4).forEach(f => { const n = f.date === today ? 'i dag' : WDL[pd(f.date).getDay()]; if (f.rain >= 5) flags.push(`<span>${nf1.format(f.rain)} mm nedbør ${n}</span>`); else if (f.tmax != null && f.tmax <= -8) flags.push(`<span>Kaldt ${n} (${wxT(f.tmax)})</span>`); if (f.wind != null && f.wind >= 14) flags.push(`<span>Sterk vind ${n} (${nf0.format(f.wind)} m/s)</span>`); });
@@ -1260,52 +1312,296 @@ function dayRevLy(d){
   const k = KATRIA && KATRIA.days ? KATRIA.days[d] : null;
   return k && k.netLastYear != null ? {v: k.netLastYear, src: 'Katria (i fjor)'} : null;
 }
-UI.revOff = 0;
-document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-revwk]'); if (!b) return; e.preventDefault(); UI.revOff = Math.min(0, UI.revOff + (+b.dataset.revwk)); render(); });
-function revWeekCardHtml(opt){
+/* ================= PERIODE, OMSETNING, TIMER, DAGSNOTATER OG BENCHMARK (Oversikt og Økonomi) =================
+ * Én periodevelger (uke, måned, kvartal, år eller egen periode) styrer omsetningsgrafen og grafen med timer og
+ * kroner per time. Sammenligning mot samme periode i fjor (samme ukedager, 52 uker tilbake; måned, kvartal og år
+ * mot samme kalenderperiode) eller mot forrige periode. Oppsettet er inspirert av Apera. */
+const MON_S = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
+const MON_L = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
+(function(){ let p = null; try { p = JSON.parse(localStorage.getItem('restoq-per') || 'null'); } catch(e){}
+  UI.per = Object.assign({mode: 'uke', off: 0, cmp: 'yoy', from: null, to: null}, p && typeof p === 'object' ? {mode: p.mode, cmp: p.cmp, from: p.from, to: p.to} : {}); })();
+const perSave = () => { try { localStorage.setItem('restoq-per', JSON.stringify({mode: UI.per.mode, cmp: UI.per.cmp, from: UI.per.from, to: UI.per.to})); } catch(e){} };
+const ymd = (y, m, d) => iso(new Date(y, m, d));
+const lastOfMonth = (y, m) => ymd(y, m + 1, 0);
+/** Samme dato i fjor (29. februar → 28. februar) */
+const minusYear = d => { const t = pd(d); const y = t.getFullYear() - 1, m = t.getMonth(); return ymd(y, m, Math.min(t.getDate(), new Date(y, m + 1, 0).getDate())); };
+/** Valgt periode: {from, to, mode, label, sub} */
+function perRange(mode, off){
+  mode = mode || UI.per.mode; off = off == null ? UI.per.off : off;
+  const t = pd(C.today), y = t.getFullYear(), m = t.getMonth();
+  if (mode === 'uke'){ const f = addDays(isoMon(C.today), 7 * off); return {mode, from: f, to: addDays(f, 6), label: `Uke ${isoWeek(pd(f))}`, sub: `${fmtD(f)}–${fmtD(addDays(f, 6))}${pd(f).getFullYear()}`}; }
+  if (mode === 'mnd'){ const d = new Date(y, m + off, 1), f = iso(d); return {mode, from: f, to: lastOfMonth(d.getFullYear(), d.getMonth()), label: cap(MON_L[d.getMonth()]), sub: String(d.getFullYear())}; }
+  if (mode === 'kv'){ const q0 = Math.floor(m / 3) + off, yy = y + Math.floor(q0 / 4), q = ((q0 % 4) + 4) % 4; return {mode, from: ymd(yy, q * 3, 1), to: lastOfMonth(yy, q * 3 + 2), label: `${q + 1}. kvartal`, sub: String(yy)}; }
+  if (mode === 'ar'){ const yy = y + off; return {mode, from: ymd(yy, 0, 1), to: ymd(yy, 11, 31), label: String(yy), sub: ''}; }
+  // Egen periode: lengden beholdes når man blar
+  const f0 = UI.per.from || addDays(C.today, -27), t0 = UI.per.to && UI.per.to >= f0 ? UI.per.to : C.today, len = daysBetween(f0, t0) + 1;
+  const f = addDays(f0, len * off), to = addDays(t0, len * off);
+  return {mode: 'egen', from: f, to, label: `${fmtD(f)}${pd(f).getFullYear()}–${fmtD(to)}${pd(to).getFullYear()}`, sub: `${len} dager`};
+}
+/** Sammenligningsperioden */
+function cmpRange(r, cmp){
+  cmp = cmp || UI.per.cmp;
+  if (cmp === 'yoy'){
+    // Uke og egen periode: samme ukedager 52 uker tilbake. Måned, kvartal og år: samme kalenderperiode i fjor.
+    if (r.mode === 'uke' || r.mode === 'egen') return {from: addDays(r.from, -364), to: addDays(r.to, -364)};
+    return {from: minusYear(r.from), to: r.mode === 'ar' ? minusYear(r.to) : lastOfMonth(pd(minusYear(r.to)).getFullYear(), pd(r.to).getMonth())};
+  }
+  if (r.mode === 'egen'){ const len = daysBetween(r.from, r.to) + 1; return {from: addDays(r.from, -len), to: addDays(r.to, -len)}; }
+  const p = perRange(r.mode, UI.per.off - 1); return {from: p.from, to: p.to};
+}
+const cmpName = () => UI.per.cmp === 'yoy' ? 'i fjor' : ({uke: 'forrige uke', mnd: 'forrige måned', kv: 'forrige kvartal', ar: 'forrige år', egen: 'forrige periode'})[UI.per.mode];
+/** Oppløsning: dager til og med 62 dager, uker til og med 200 dager, ellers måneder */
+const granOf = (from, to) => { const n = daysBetween(from, to) + 1; return n <= 62 ? 'dag' : n <= 200 ? 'uke' : 'mnd'; };
+function bucketsOf(from, to, g){
+  const out = [];
+  if (g === 'dag') for (let d = from; d <= to; d = addDays(d, 1)) out.push({from: d, to: d});
+  else if (g === 'uke') for (let d = from; d <= to; d = addDays(d, 7)) out.push({from: d, to: addDays(d, 6) < to ? addDays(d, 6) : to});
+  else { let d = from; while (d <= to){ const t = pd(d), e = lastOfMonth(t.getFullYear(), t.getMonth()); out.push({from: d, to: e < to ? e : to}); d = addDays(e, 1); } }
+  return out;
+}
+const bLabel = (b, g) => g === 'dag' ? cap(WD[pd(b.from).getDay()]) : g === 'uke' ? `Uke ${isoWeek(pd(b.from))}` : cap(MON_S[pd(b.from).getMonth()]);
+const bSub = (b, g) => g === 'dag' ? fmtD(b.from) : g === 'uke' ? fmtD(b.from) : String(pd(b.from).getFullYear());
+/** Sum per bøtte: omsetning, gjester (kassen), timer (Planday), antall dager med tall */
+function bucketVals(b, hrsDays, maxDays){
+  let rev = 0, nRev = 0, guests = 0, nG = 0, min = 0, nH = 0, src = {};
+  for (let d = b.from, i = 0; d <= b.to; d = addDays(d, 1), i++){
+    if (d > C.today || (maxDays != null && i >= maxDays)) break;
+    const r = dayRev(d); if (r){ rev += r.v; nRev++; src[r.src] = 1; }
+    const k = KATRIA && KATRIA.days ? KATRIA.days[d] : null; if (k && k.guests != null && k.net != null){ guests += k.guests; nG++; }
+    if (hrsDays && hrsDays[d] != null){ min += hrsDays[d]; nH++; }
+  }
+  return {rev: nRev ? rev : null, nRev, guests: nG ? guests : null, min: nH ? min : null, nH, src: Object.keys(src).join(', ')};
+}
+/* ----- timer per dag fra Planday (planlagte vakter, sum uten navn) ----- */
+const HRS = {};
+async function loadHrs(from, to){
+  const k = from + ':' + to; if (HRS[k] && (HRS[k].loading || HRS[k].days || HRS[k].err)) return;
+  HRS[k] = {loading: true};
+  try { const r = await api('GET', `/api/planday/timer?fra=${from}&til=${to}`); HRS[k] = {days: r.days || {}, missing: r.missing}; }
+  catch(e){ HRS[k] = {err: e.message || 'Kunne ikke hente timene.'}; }
+  if (view === 'oversikt' || view === 'pl') render();
+}
+/** Timer for perioden og sammenligningen (ett oppslag som dekker begge); null til de er hentet */
+function hrsFor(r, c){
+  if (!(BOOT && BOOT.staffPlan) && !PERMS.admin && !PERMS.pl) return {off: true};
+  const from = c.from < r.from ? c.from : r.from, lim = addDays(C.today, 42), to = r.to < lim ? r.to : lim; // planlagte vakter fram i tid også
+  if (to < from) return {days: {}};
+  const k = from + ':' + to; if (!HRS[k]) loadHrs(from, to);
+  return HRS[k] || {loading: true};
+}
+/* ----- dagsnotater ----- */
+let NOTES = null; const NOTE_TAGS = ['vær', 'fravær', 'vikar', 'selskap', 'arrangement', 'langhelg', 'kampanje', 'stengt', 'teknisk feil'];
+async function loadNotes(){ NOTES = {loading: true, days: {}}; try { const r = await api('GET', '/api/notater'); NOTES = {days: r.days || {}}; } catch(e){ NOTES = {err: e.message, days: {}}; } if (view === 'oversikt' || view === 'pl') render(); }
+const noteOf = d => NOTES && NOTES.days ? NOTES.days[d] : null;
+async function saveNote(d, text, tags){
+  try { const r = await api('PUT', '/api/notater', {date: d, text, tags}); if (!NOTES) NOTES = {days: {}}; if (r.note) NOTES.days[d] = r.note; else delete NOTES.days[d]; toast(r.note ? 'Notatet er lagret' : 'Notatet er slettet'); }
+  catch(e){ toast(e.message || 'Kunne ikke lagre notatet', true); }
+  render();
+}
+/* ----- klikk ----- */
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-per],[data-pernav],[data-percmp],[data-perjump],[data-noteday],[data-notetag],[data-notesave],[data-notedel],[data-noteclose],[data-benchny]');
+  if (!b) return;
+  if (b.matches('[data-per]')){ e.preventDefault(); UI.per.mode = b.dataset.per; UI.per.off = 0; if (UI.per.mode === 'egen' && !UI.per.from){ UI.per.from = addDays(C.today, -27); UI.per.to = C.today; } perSave(); render(); }
+  else if (b.matches('[data-pernav]')){ e.preventDefault(); UI.per.off = +b.dataset.pernav === 0 ? 0 : UI.per.off + (+b.dataset.pernav); render(); }
+  else if (b.matches('[data-perjump]')){ e.preventDefault(); UI.per.off = +b.dataset.perjump; render(); }
+  else if (b.matches('[data-percmp]')){ e.preventDefault(); UI.per.cmp = b.dataset.percmp; perSave(); render(); }
+  else if (b.matches('[data-noteday]')){ e.preventDefault(); UI.noteDay = UI.noteDay === b.dataset.noteday ? null : b.dataset.noteday; const n = noteOf(UI.noteDay); UI.noteTags = n ? [...n.tags] : []; render(); setTimeout(() => { const t = document.getElementById('noteText'); if (t) t.focus(); }, 30); }
+  else if (b.matches('[data-notetag]')){ e.preventDefault(); const t = b.dataset.notetag, a = UI.noteTags || []; UI.noteTags = a.includes(t) ? a.filter(x => x !== t) : [...a, t]; b.classList.toggle('on'); }
+  else if (b.matches('[data-notesave]')){ e.preventDefault(); const t = document.getElementById('noteText'); saveNote(b.dataset.notesave, t ? t.value : '', UI.noteTags || []); }
+  else if (b.matches('[data-notedel]')){ e.preventDefault(); if (confirm('Slette notatet for denne dagen?')) { UI.noteDay = null; saveNote(b.dataset.notedel, '', []); } }
+  else if (b.matches('[data-noteclose]')){ e.preventDefault(); UI.noteDay = null; render(); }
+  else if (b.matches('[data-benchny]')){ e.preventDefault(); BENCH = null; loadBench(true); }
+});
+document.addEventListener('change', e => {
+  const t = e.target; if (!t || !t.matches || !t.matches('[data-perfrom],[data-perto]')) return;
+  if (t.matches('[data-perfrom]')) UI.per.from = t.value; else UI.per.to = t.value;
+  if (UI.per.from && UI.per.to && UI.per.to < UI.per.from){ const x = UI.per.from; UI.per.from = UI.per.to; UI.per.to = x; }
+  if (UI.per.from && UI.per.to && daysBetween(UI.per.from, UI.per.to) > 730) UI.per.to = addDays(UI.per.from, 730);
+  UI.per.mode = 'egen'; UI.per.off = 0; perSave(); render();
+});
+const pctTxt = (a, b) => a != null && b ? (a / b - 1) * 100 : null;
+const pctHtml = (v, good) => v == null ? '<span class="muted">–</span>' : `<span class="${(good == null ? v >= 0 : good) ? 'pos' : 'neg'}">${v > 0 ? '+' : ''}${nf1.format(v)} %</span>`;
+/** Periodevelgeren (felles for kortene under) */
+function perBarHtml(){
+  const r = perRange(), cur = UI.per.off === 0;
+  const modes = [['uke', 'Uke'], ['mnd', 'Måned'], ['kv', 'Kvartal'], ['ar', 'År'], ['egen', 'Egen periode']];
+  return `<div class="perbar" data-pltour="periode">
+    <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-pernav="-1" aria-label="Forrige periode">‹</button><span class="per-lbl"><b>${esc(r.label)}</b> <span class="muted small notranslate">${esc(r.sub)}</span></span><button class="btn sm" data-pernav="1" aria-label="Neste periode">›</button>${cur ? '' : '<button class="btn sm" data-pernav="0">Nå</button>'}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><span class="segsm">${modes.map(([k, l]) => `<button class="btn sm ${UI.per.mode === k ? 'on' : ''}" data-per="${k}">${l}</button>`).join('')}</span>
+    <span class="segsm" title="Sammenlign med">${[['yoy', 'Mot i fjor'], ['prev', 'Mot forrige']].map(([k, l]) => `<button class="btn sm ${UI.per.cmp === k ? 'on' : ''}" data-percmp="${k}">${l}</button>`).join('')}</span></div>
+    ${UI.per.mode === 'egen' ? `<div class="row small" style="gap:8px;flex-wrap:wrap;width:100%"><label class="row" style="gap:6px"><span>Fra</span><input type="date" data-perfrom value="${esc(r.from)}" max="${esc(C.today)}"></label><label class="row" style="gap:6px"><span>Til</span><input type="date" data-perto value="${esc(r.to)}"></label><span class="muted">Høyst to år.</span></div>` : ''}
+  </div>`;
+}
+/** Kort for forrige, valgt og neste periode (som i Apera): omsetning, timer og kr per time, merkedager i perioden */
+function perStripHtml(hrsAll){
+  const cards = [-1, 0, 1].map(dx => {
+    const r = perRange(UI.per.mode, UI.per.off + dx), fut = r.from > C.today;
+    const md = []; for (let d = r.from; d <= r.to && md.length < 40; d = addDays(d, 1)) merkedag(d).forEach(m => md.push(m.short));
+    const mdTxt = md.length ? `<div class="ps-md">${esc(md.slice(0, 2).join(', '))}${md.length > 2 ? ` +${md.length - 2}` : ''}</div>` : '';
+    if (fut) return `<button class="ps-card fut" data-perjump="${UI.per.off + dx}"><div class="ps-h"><b>${esc(r.label)}</b> <span class="muted small notranslate">${esc(r.sub)}</span></div><div class="muted small">Fremtidig</div>${mdTxt}</button>`;
+    const v = bucketVals(r, hrsAll && hrsAll.days), eff = v.rev != null && v.min ? v.rev / (v.min / 60) : null;
+    const now = r.from <= C.today && r.to >= C.today;
+    return `<button class="ps-card ${dx === 0 ? 'on' : ''}" data-perjump="${UI.per.off + dx}"><div class="ps-h"><b>${esc(r.label)}</b>${now ? ' <span class="ps-now">nå</span>' : ''} <span class="muted small notranslate">${esc(r.sub)}</span></div>
+      <div class="ps-r"><span>Omsetning</span><b>${v.rev != null ? kr(v.rev) : '–'}</b></div><div class="ps-r"><span>Timer</span><b>${v.min != null ? hrs(v.min) + ' t' : '–'}</b></div><div class="ps-r"><span>Kr per time</span><b>${eff != null ? nf0.format(Math.round(eff)) : '–'}</b></div>${mdTxt}</button>`;
+  });
+  return `<div class="ps-row">${cards.join('')}</div>`;
+}
+/** HTML-søylediagram med inntil tre serier og valgfri linje (kr per time) */
+function barChartHtml(cols, opt){
+  const vals = cols.flatMap(c => (c.bars || []).map(b => b.v).filter(v => v != null));
+  const mx = Math.max(1, ...vals);
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1e3, 2e3, 25e2, 5e3, 1e4, 2e4, 25e3, 5e4, 1e5, 2e5, 25e4, 5e5, 1e6, 2e6, 5e6].find(s => mx / s <= 4) || 1e7, ymax = Math.ceil(mx / step) * step;
+  const hp = v => (v / ymax * 100).toFixed(2) + '%';
+  const fmtAx = v => v >= 1e6 ? nf1.format(v / 1e6) + ' m' : v >= 1000 ? nf0.format(v / 1000) + 'k' : nf0.format(v);
+  let grid = ''; for (let v = step; v <= ymax; v += step) grid += `<span class="rw-gl" style="bottom:${hp(v)}"><i>${fmtAx(v)}</i></span>`;
+  // Linje (f.eks. kr per time) på egen skala til høyre
+  let line = '';
+  if (opt && opt.line){
+    const lv = cols.map(c => c.line).filter(v => v != null), lmx = Math.max(1, ...lv);
+    const lstep = [10, 20, 50, 100, 200, 250, 500, 1e3, 2e3, 5e3].find(s => lmx / s <= 4) || 1e4, lmax = Math.ceil(lmx / lstep) * lstep;
+    const n = cols.length, pts = cols.map((c, i) => c.line == null ? null : [((i + 0.5) / n * 100), 100 - c.line / lmax * 100]);
+    const segs = []; let cur = []; pts.forEach(p => { if (p) cur.push(p); else if (cur.length){ segs.push(cur); cur = []; } }); if (cur.length) segs.push(cur);
+    line = `<svg class="rw-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${segs.map(s => `<polyline points="${s.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ')}"/>`).join('')}</svg>`
+      + pts.map((p, i) => p ? `<span class="rw-dot" style="left:${p[0].toFixed(2)}%;top:${p[1].toFixed(2)}%" title="${esc(cols[i].lineTip || '')}"></span>` : '').join('')
+      + `<span class="rw-rax">${[lmax, lmax / 2].map(v => `<i style="top:${(100 - v / lmax * 100).toFixed(1)}%">${nf0.format(v)}</i>`).join('')}</span>`;
+  }
+  const colsH = cols.map(c => `<div class="rw-col ${c.cls || ''}" ${c.attr || ''}>${c.top || '<span class="rw-wx"></span>'}<div class="rw-bars">${(c.bars || []).map(b => `<span class="rw-b ${b.cls}" style="height:${b.v != null ? hp(Math.max(0, b.v)) : '0'}" title="${esc(b.tip || '')}"></span>`).join('')}</div><span class="rw-day">${c.label}</span><span class="rw-dt notranslate">${c.sub || ''}</span>${c.under || ''}</div>`).join('');
+  return `<div class="rw-chart ${opt && opt.line ? 'has-line' : ''} ${cols.length > 16 ? 'dense' : ''}" role="img" aria-label="${esc(opt && opt.aria || '')}"><div class="rw-plot">${grid}${line}</div><div class="rw-cols" style="grid-template-columns:repeat(${cols.length},minmax(0,1fr))">${colsH}</div></div>`;
+}
+/** Merkedager i en bøtte (dag: alle; uke/måned: de viktigste) */
+function bucketMd(b){
+  const m = []; for (let d = b.from; d <= b.to; d = addDays(d, 1)) merkedag(d).forEach(x => m.push({...x, d}));
+  if (!m.length) return '';
+  if (b.from === b.to) return mdHtml(b.from, 'rw-md');
+  const top = m.filter(x => x.kind === 'hd').concat(m.filter(x => x.kind !== 'hd'));
+  return `<span class="md ${top[0].kind} rw-md" title="${esc(m.map(x => fmtD(x.d) + ' ' + x.name).join(' · '))}">${esc(top[0].short)}${m.length > 1 ? ` +${m.length - 1}` : ''}</span>`;
+}
+/** Omsetningskortet (Oversikt og Økonomi) */
+function revPeriodCardHtml(){
   if (!KATRIA) loadKatria();
   if (!WX) loadWx();
-  if (!KATRIA || KATRIA.loading) return '';
-  const today = C.today;
-  const mon = addDays(isoMon(today), 7 * UI.revOff), cur = UI.revOff === 0;
-  const days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(mon, i));
-  const rows = days.map(d => ({d, a: d <= today ? dayRev(d) : null, p: dayRev(addDays(d, -7)), l: dayRevLy(d), part: d === today}));
-  if (!rows.some(r => r.a || r.p || r.l)) return cur ? `<div class="card grid home-card home-wide" style="gap:10px" data-pltour="omsuke"><h3>Omsetning denne uka</h3><div class="muted small">Ingen omsetningstall ennå. Kobles kassen (Katria) eller Planday til, vises omsetningen per dag her.</div></div>` : '';
-  // Søylediagram (HTML, så tekstene har samme størrelse på mobil og PC): tre søyler per dag, været over
-  const mx = Math.max(1, ...rows.flatMap(r => [r.a, r.p, r.l].filter(Boolean).map(x => x.v)));
-  const step = [1e3, 2e3, 5e3, 1e4, 2e4, 25e3, 5e4, 1e5, 2e5, 5e5].find(s => mx / s <= 4) || 1e6, ymax = Math.ceil(mx / step) * step;
-  const hp = v => (v / ymax * 100).toFixed(2) + '%';
-  let grid = ''; for (let v = step; v <= ymax; v += step) grid += `<span class="rw-gl" style="bottom:${hp(v)}"><i>${v >= 1000 ? nf0.format(v / 1000) + 'k' : v}</i></span>`;
-  const bar = (r, cls, lbl, w) => `<span class="rw-b ${cls}" style="height:${r ? hp(r.v) : '0'}" title="${esc((r ? `${lbl}: ${kr(r.v)} (${r.src})` : `${lbl}: mangler tall`) + (w ? '\n' + wxTip(w) : ''))}"></span>`;
-  const cols = rows.map(r => {
-    const w = wxDay(r.d);
-    const wx = w ? `<span class="rw-wx" title="${esc(wxTip(w))}"><span class="rw-sym" aria-hidden="true">${w.sym ? w.sym.e : ''}</span><span>${wxT(w.tmax)}</span>${w.rain >= 0.5 ? `<span class="rw-mm">${nf1.format(w.rain)} mm</span>` : ''}</span>` : '<span class="rw-wx"></span>';
-    const wl = wxDay(addDays(r.d, -364)), wp = wxDay(addDays(r.d, -7));
-    const ly = wl ? `<span class="rw-lywx" title="${esc('Samme dag i fjor: ' + wxTip(wl))}"><span aria-hidden="true">${wl.sym ? wl.sym.e : ''}</span> ${wxT(wl.tmax)}${wl.rain >= 0.5 ? ` <span class="rw-mm">${nf1.format(wl.rain)}</span>` : ''}</span>` : '<span class="rw-lywx"></span>';
-    return `<div class="rw-col ${r.d === today ? 'today' : ''}">${wx}<div class="rw-bars">${bar(r.l, 'rw-ly', 'Samme uke i fjor', wl)}${bar(r.p, 'rw-pw', 'Forrige uke', wp)}${bar(r.a, r.part ? 'rw-cw part' : 'rw-cw', r.part ? 'I dag så langt' : 'Denne uka', w)}</div><span class="rw-day">${cap(WD[pd(r.d).getDay()])}</span><span class="rw-dt notranslate">${fmtD(r.d)}</span>${ly}</div>`;
-  }).join('');
-  const svg = `<div class="rw-chart" role="img" aria-label="Omsetning per dag: denne uka, forrige uke og samme uke i fjor"><div class="rw-plot">${grid}</div><div class="rw-cols">${cols}</div></div>`;
-  // Summer: bare hele dager som finnes i alle seriene som sammenlignes (dagens tall er ikke ferdig)
-  const done = rows.filter(r => r.d < today);
-  const sumOf = (list, k) => list.reduce((t, r) => t + (r[k] ? r[k].v : 0), 0);
-  const cmp = k => { const both = done.filter(r => r.a && r[k]); if (!both.length) return null; const a = sumOf(both, 'a'), b = sumOf(both, k); return {a, b, n: both.length, pct: b ? (a / b - 1) * 100 : null, partial: both.length < done.filter(r => r.a).length}; };
-  const cP = cmp('p'), cL = cmp('l');
-  const pct = c => c && c.pct != null ? `<span class="${c.pct >= 0 ? 'pos' : 'neg'}">${c.pct > 0 ? '+' : ''}${nf1.format(c.pct)} %</span>` : '–';
-  const aSum = sumOf(done, 'a'), last = done.length ? done[done.length - 1].d : null;
+  if (!NOTES) loadNotes();
+  const r = perRange(), c = cmpRange(r), g = granOf(r.from, r.to), today = C.today;
+  const H = hrsFor(r, c);
+  const bs = bucketsOf(r.from, r.to, g), cbs = bucketsOf(c.from, c.to, g);
+  const rows = bs.map((b, i) => ({b, cb: cbs[i] || null, a: bucketVals(b, H.days), p: cbs[i] ? bucketVals(cbs[i], H.days, b.from <= today && b.to >= today && g !== 'dag' ? daysBetween(b.from, today) + 1 : null) : null, part: b.from <= today && b.to >= today, fut: b.from > today}));
+  const has = rows.some(x => x.a.rev != null || (x.p && x.p.rev != null));
+  // Summer: bare dager som finnes i begge periodene (dagens tall er ikke ferdig)
+  let aSum = 0, pSum = 0, nBoth = 0, aAll = 0, nAll = 0, nDone = 0, gSum = 0, gRev = 0;
+  for (const x of rows) for (let d = x.b.from, i = 0; d <= x.b.to; d = addDays(d, 1), i++){
+    if (d > today) break;
+    const a = dayRev(d); if (a){ aAll += a.v; nAll++; const k = KATRIA && KATRIA.days ? KATRIA.days[d] : null; if (k && k.guests && k.net != null){ gSum += k.guests; gRev += k.net; } }
+    if (d === today) break; // dagens tall er ikke ferdige og sammenlignes ikke
+    if (a) nDone++;
+    const cd = x.cb ? (g === 'dag' ? x.cb.from : addDays(x.cb.from, i)) : null, p = cd && cd <= (x.cb ? x.cb.to : '') ? dayRev(cd) : null;
+    if (a && p){ aSum += a.v; pSum += p.v; nBoth++; }
+  }
+  const chg = nBoth ? pctTxt(aSum, pSum) : null;
+  const todayRev = dayRev(today);
   const tile = (lbl, per, big, sub) => `<div class="tile"><span class="lbl">${lbl}</span><span class="tile-per">${per}</span><span class="big">${big}</span><span class="small muted">${sub}</span></div>`;
-  const perTxt = done.length ? `<span class="notranslate">${fmtD(mon)}–${fmtD(last)}</span>` : '';
   const tiles = `<div class="grid g3 home-tiles rw-tiles">
-    ${tile(cur ? 'Hittil denne uka' : 'Uka', perTxt, done.filter(r => r.a).length ? kr(aSum) : '–', cur && rows.find(r => r.part && r.a) ? `<span>i dag så langt:</span> ${kr(rows.find(r => r.part).a.v)}` : `${done.filter(r => r.a).length} <span>dager med tall</span>`)}
-    ${tile('Mot forrige uke', perTxt ? `<span>samme ukedager</span>` : '', pct(cP), cP ? `${kr(cP.b)}${cP.partial ? ` · <span>${cP.n} dager</span>` : ''}` : '<span>mangler tall</span>')}
-    ${tile('Mot samme uke i fjor', `<span>Uke ${isoWeek(pd(addDays(mon, -364)))}</span> ${pd(addDays(mon, -364)).getFullYear()}`, pct(cL), cL ? `${kr(cL.b)}${cL.partial ? ` · <span>${cL.n} dager</span>` : ''}` : '<span>mangler fjorårstall</span>')}
+    ${tile(r.from <= today && r.to >= today ? 'Hittil i perioden' : 'Omsetning', `<span class="notranslate">${esc(r.label)}</span>`, nAll ? kr(aAll) : '–', todayRev && r.from <= today && r.to >= today ? `<span>i dag så langt:</span> ${kr(todayRev.v)}` : `${nAll} <span>dager med tall</span>`)}
+    ${tile('Mot ' + cmpName(), `<span class="notranslate">${fmtD(c.from)}${pd(c.from).getFullYear()}–${fmtD(c.to)}${pd(c.to).getFullYear()}</span>`, pctHtml(chg), nBoth ? `${kr(pSum)}${nBoth < nDone ? ` · <span>${nBoth} dager i begge</span>` : ''}` : '<span>mangler tall</span>')}
+    ${tile('Snitt per gjest', '<span>netto, fra kassen</span>', gSum ? kr(gRev / gSum) : '–', gSum ? `${nf0.format(gSum)} <span>gjester</span>` : '<span>ingen gjestetall</span>')}
   </div>`;
-  const nav = `<div class="row" style="gap:4px"><button class="btn sm" data-revwk="-1" aria-label="Forrige uke">‹</button><button class="btn sm" data-revwk="1" aria-label="Neste uke" ${cur ? 'disabled' : ''}>›</button></div>`;
-  const lyKatria = rows.some(r => r.l && r.l.src.startsWith('Katria'));
-  return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="omsuke"><div class="row between"><div class="row" style="gap:10px;align-items:baseline"><h3>${cur ? 'Omsetning denne uka' : 'Omsetning per uke'}</h3><span class="small muted card-per"><span>Uke ${isoWeek(pd(mon))}</span> <span class="notranslate">· ${fmtD(mon)}–${fmtD(addDays(mon, 6))}${pd(mon).getFullYear()}</span></span></div>${nav}</div>
-    ${tiles}
-    <div class="rw-legend small"><span><i class="rw-k rw-cw"></i><span>Denne uka</span></span><span><i class="rw-k rw-pw"></i><span>Forrige uke</span></span><span><i class="rw-k rw-ly"></i><span>Samme uke i fjor</span></span>${WX && WX.observed && Object.keys(WX.observed).length ? '<span class="muted">· <span>Været i fjor står under datoen</span></span>' : ''}</div>
-    ${svg}
-    <div class="small muted"><span>Netto salg (eks. mva) per dag fra kassen (Katria), ellers fra Planday. Fjoråret er samme ukedag 52 uker tilbake.</span>${lyKatria ? ' <span>Der Restoq ikke har fjorårstallet selv, brukes Katrias sammenligning med i fjor.</span>' : ''} <span>Prosentene sammenligner bare hele dager som finnes i begge periodene. Været over søylene er målt for dager som er over og varsel for resten.</span></div></div>`;
+  if (!has) return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="omsuke">${perBarHtml()}<h3>Omsetning</h3><div class="muted small">Ingen omsetningstall for perioden. Omsetningen per dag kommer fra kassen (Katria) og Planday.</div></div>`;
+  const lyName = UI.per.cmp === 'yoy' ? 'Samme periode i fjor' : cap(cmpName());
+  const cols = rows.map(x => {
+    const d = x.b.from, w = g === 'dag' ? wxDay(d) : null;
+    const note = g === 'dag' ? noteOf(d) : null;
+    const top = `<span class="rw-wx">${note ? `<span class="rw-note" title="${esc((note.tags.length ? note.tags.join(', ') + ': ' : '') + note.text)}">📝</span>` : ''}${w ? `<span class="rw-sym" title="${esc(wxTip(w))}" aria-hidden="true">${w.sym ? w.sym.e : ''}</span><span>${wxT(w.tmax)}</span>${w.rain >= 0.5 ? `<span class="rw-mm">${nf1.format(w.rain)} mm</span>` : ''}` : ''}</span>`;
+    const wl = g === 'dag' && UI.per.cmp === 'yoy' && x.cb ? wxDay(x.cb.from) : null;
+    const under = bucketMd(x.b) + (wl ? `<span class="rw-lywx" title="${esc('Samme dag i fjor: ' + wxTip(wl))}"><span aria-hidden="true">${wl.sym ? wl.sym.e : ''}</span> ${wxT(wl.tmax)}</span>` : '');
+    const tipA = x.a.rev != null ? `${x.part ? 'Så langt' : 'Omsetning'}: ${kr(x.a.rev)}${x.a.nRev < daysBetween(x.b.from, x.b.to < today ? x.b.to : today) + 1 ? ` (${x.a.nRev} dager med tall)` : ''}` : 'Mangler tall';
+    const dense = bs.length > 16;
+    return {label: dense && g === 'dag' ? String(pd(d).getDate()) : bLabel(x.b, g), sub: dense && g === 'dag' ? cap(WD[pd(d).getDay()]).slice(0, 2) : bSub(x.b, g), top, under, cls: `${x.part ? 'today' : ''} ${g === 'dag' && UI.noteDay === d ? 'sel' : ''} ${g === 'dag' ? 'clk' : ''}`, attr: g === 'dag' ? `data-noteday="${d}" title="Trykk for dagsnotat"` : '',
+      bars: [{v: x.p ? x.p.rev : null, cls: 'rw-ly', tip: `${lyName}: ${x.p && x.p.rev != null ? kr(x.p.rev) : 'mangler tall'}${x.cb ? ` (${fmtD(x.cb.from)}${x.cb.to !== x.cb.from ? '–' + fmtD(x.cb.to) : ''}${pd(x.cb.from).getFullYear()})` : ''}`}, {v: x.a.rev, cls: x.part ? 'rw-cw part' : 'rw-cw', tip: tipA}]};
+  });
+  const legend = `<div class="rw-legend small"><span><i class="rw-k rw-cw"></i><span>${esc(r.label)}</span></span><span><i class="rw-k rw-ly"></i><span>${esc(lyName)}</span></span>${g === 'dag' ? '<span class="muted">· <span>Trykk på en dag for å skrive et dagsnotat</span></span>' : ''}</div>`;
+  return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="omsuke">${perBarHtml()}${perStripHtml(H)}
+    <div class="row between"><h3>Omsetning</h3><span class="small muted">${g === 'dag' ? 'per dag' : g === 'uke' ? 'per uke' : 'per måned'}</span></div>
+    ${tiles}${legend}${barChartHtml(cols, {aria: 'Omsetning per ' + g})}
+    ${g === 'dag' ? noteEditorHtml(r) : notesListHtml(r)}
+    <div class="small muted"><span>Netto salg (eks. mva) per dag fra kassen (Katria), ellers fra Planday.</span> ${UI.per.cmp === 'yoy' ? (r.mode === 'uke' || r.mode === 'egen' ? '<span>I fjor = samme ukedag 52 uker tilbake.</span>' : '<span>I fjor = samme kalenderperiode i fjor.</span>') : ''} <span>Prosenten sammenligner bare hele dager som finnes i begge periodene.</span></div></div>`;
+}
+/** Dagsnotat for valgt dag, og notatene i perioden */
+function noteEditorHtml(r){
+  let h = '';
+  const d = UI.noteDay && UI.noteDay >= r.from && UI.noteDay <= r.to ? UI.noteDay : null;
+  if (d){
+    const n = noteOf(d), tags = UI.noteTags || [];
+    h += `<div class="note-ed" data-pltour="notat"><div class="row between"><b>${cap(WDL[pd(d).getDay()])} ${fmtD(d)}${pd(d).getFullYear()} ${mdHtml(d)}</b><button class="btn sm" data-noteclose aria-label="Lukk">✕</button></div>
+      <div class="chips">${NOTE_TAGS.map(t => `<button class="chip ${tags.includes(t) ? 'on' : ''}" data-notetag="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>
+      <textarea id="noteText" rows="2" maxlength="500" placeholder="Hva skjedde? F.eks. «regn hele kvelden», «selskap på 40», «kassen nede 18–19».">${esc(n ? n.text : '')}</textarea>
+      <div class="row between" style="gap:8px;flex-wrap:wrap"><span class="small muted">Skriv ikke navn eller helseopplysninger om ansatte eller gjester.${n ? ` <span>Sist endret av</span> <span class="notranslate">${esc(n.by)}</span> ${new Date(n.at).toLocaleDateString('nb-NO')}.` : ''}</span><span class="row" style="gap:6px">${n ? `<button class="btn sm" data-notedel="${d}">Slett</button>` : ''}<button class="btn sm dark" data-notesave="${d}">Lagre notat</button></span></div></div>`;
+  }
+  return h + notesListHtml(r);
+}
+function notesListHtml(r){
+  const list = Object.entries((NOTES && NOTES.days) || {}).filter(([d]) => d >= r.from && d <= r.to).sort(([a], [b]) => a.localeCompare(b));
+  if (!list.length) return '';
+  return `<div class="notes-list"><div class="small"><b>Dagsnotater</b> <span class="muted">(${list.length})</span></div>${list.slice(0, 30).map(([d, n]) => `<button class="note-row" data-noteday="${d}"${granOf(r.from, r.to) !== 'dag' ? ' disabled' : ''}><span class="nr-d">${cap(WD[pd(d).getDay()])} ${fmtD(d)}</span>${n.tags.map(t => `<span class="pill nr-t">${esc(t)}</span>`).join('')}<span class="nr-x">${esc(n.text)}</span></button>`).join('')}${list.length > 30 ? `<div class="small muted">+ ${list.length - 30} <span>til</span></div>` : ''}</div>`;
+}
+/** Timer og kroner per time (Oversikt) */
+function hoursCardHtml(){
+  const r = perRange(), c = cmpRange(r), g = granOf(r.from, r.to), today = C.today, H = hrsFor(r, c);
+  if (H.off) return '';
+  const head = `<div class="row between"><div><h3>Timer og kr per time</h3><div class="small muted"><span class="notranslate">${esc(r.label)} ${esc(r.sub)}</span> · <span>planlagte vakter fra Planday</span></div></div></div>`;
+  if (H.loading) return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="timer">${head}<div class="muted small">Henter timene fra Planday … (første gang for en lang periode kan ta litt tid)</div></div>`;
+  if (H.err) return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="timer">${head}<div class="note warn small"><div>${esc(H.err)}</div></div></div>`;
+  const bs = bucketsOf(r.from, r.to, g), cbs = bucketsOf(c.from, c.to, g);
+  const rows = bs.map((b, i) => ({b, a: bucketVals(b, H.days), p: cbs[i] ? bucketVals(cbs[i], H.days, b.from <= today && b.to >= today && g !== 'dag' ? daysBetween(b.from, today) + 1 : null) : null, part: b.from <= today && b.to >= today, fut: b.from > today}));
+  if (!rows.some(x => x.a.min || (x.p && x.p.min))) return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="timer">${head}<div class="muted small">Ingen vakter i Planday for perioden.</div></div>`;
+  // Kr per time bare for dager med både omsetning og timer (og ikke i dag, som ikke er ferdig)
+  const eff = (from, to) => { let rev = 0, min = 0; for (let d = from; d <= to && d < today; d = addDays(d, 1)){ const x = dayRev(d), m = H.days[d]; if (x && m){ rev += x.v; min += m; } } return min ? {v: rev / (min / 60), rev, min} : null; };
+  const lyName = UI.per.cmp === 'yoy' ? 'Samme periode i fjor' : cap(cmpName());
+  const cols = rows.map((x, i) => {
+    const e = eff(x.b.from, x.b.to);
+    const dense = bs.length > 16;
+    return {label: dense && g === 'dag' ? String(pd(x.b.from).getDate()) : bLabel(x.b, g), sub: dense && g === 'dag' ? cap(WD[pd(x.b.from).getDay()]).slice(0, 2) : bSub(x.b, g), under: bucketMd(x.b), cls: x.part ? 'today' : '',
+      line: e ? Math.round(e.v) : null, lineTip: e ? `${nf0.format(Math.round(e.v))} kr per time (${kr(e.rev)} / ${hrs(e.min)} t)` : '',
+      bars: [{v: x.p && x.p.min != null ? x.p.min / 60 : null, cls: 'rw-pw', tip: `${lyName}: ${x.p && x.p.min != null ? hrs(x.p.min) + ' t' : 'mangler'}`}, {v: x.a.min != null ? x.a.min / 60 : null, cls: x.fut ? 'rw-hr plan' : x.part ? 'rw-hr part' : 'rw-hr', tip: `${x.fut ? 'Planlagt' : 'Timer'}: ${x.a.min != null ? hrs(x.a.min) + ' t' : '–'}${e ? ' · ' + nf0.format(Math.round(e.v)) + ' kr per time' : ''}`}]};
+  });
+  // Bare fremtidige dager har ingen omsetning, men timene er planlagt: vis dem også
+  rows.forEach((x, i) => { if (x.fut && H.days){ let m = 0, n = 0; for (let d = x.b.from; d <= x.b.to; d = addDays(d, 1)) if (H.days[d] != null){ m += H.days[d]; n++; } if (n) cols[i].bars[1].v = m / 60; } });
+  const tot = eff(r.from, r.to), totC = eff(c.from, c.to);
+  let hA = 0, hP = 0; rows.forEach(x => { if (x.fut) return; if (x.a.min) hA += x.a.min; if (x.p && x.p.min) hP += x.p.min; }); // bare dager som er over eller i dag
+  const per100k = tot && tot.rev ? tot.min / 60 / (tot.rev / 1e5) : null;
+  const tile = (lbl, big, sub) => `<div class="tile"><span class="lbl">${lbl}</span><span class="big">${big}</span><span class="small muted">${sub}</span></div>`;
+  const tiles = `<div class="grid g3 home-tiles rw-tiles">${tile('Timer', hA ? hrs(hA) + ' t' : '–', hP ? `${pctHtml(pctTxt(hA, hP), hA <= hP)} <span>mot</span> ${esc(cmpName())}` : '')}${tile('Kr per time', tot ? nf0.format(Math.round(tot.v)) + ' kr' : '–', totC ? `${pctHtml(pctTxt(tot && tot.v, totC.v))} <span>mot</span> ${esc(cmpName())}` : '<span>omsetning delt på timer</span>')}${tile('Timer per 100 000 kr', per100k != null ? nf1.format(per100k) + ' t' : '–', '<span>lavere er mer effektivt</span>')}</div>`;
+  const legend = `<div class="rw-legend small"><span><i class="rw-k rw-hr"></i><span>Timer</span></span><span><i class="rw-k rw-pw"></i><span>${esc(lyName)}</span></span><span><i class="rw-k rw-ln"></i><span>Kr per time (høyre akse)</span></span></div>`;
+  return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="timer">${head}${tiles}${legend}${barChartHtml(cols, {line: true, aria: 'Timer og kroner per time'})}
+    <div class="small muted"><span>Timer er planlagte vakter med ansatt i Planday (ledige vakter telles ikke, pauser er ikke trukket fra).</span> <span>Kr per time = netto omsetning delt på timene, bare for dager med begge deler.</span>${H.missing ? ' <span>Noen dager er ikke hentet ennå – last siden på nytt om litt.</span>' : ''}</div></div>`;
+}
+/* ----- benchmark ----- */
+let BENCH = null;
+async function loadBench(force){
+  BENCH = {loading: true};
+  try { const r = await api('GET', '/api/benchmark' + (force ? '?ny=1' : '')); BENCH = r; if (!r.bench && r.building) setTimeout(() => { if (BENCH && !BENCH.bench) loadBench(); }, 15000); }
+  catch(e){ BENCH = {err: e.message}; }
+  if (view === 'oversikt' || view === 'pl') render();
+}
+function benchCardHtml(){
+  if (!BENCH) loadBench();
+  const head = `<div class="row between" style="gap:8px;flex-wrap:wrap"><div><h3>Benchmark</h3><div class="small muted">Mot andre restauranter i samme kommune (offentlige årsregnskap)</div></div>${PERMS.admin && BENCH && BENCH.bench ? '<button class="btn sm" data-benchny>Regn ut på nytt</button>' : ''}</div>`;
+  const wrap = body => `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="benchmark">${head}${body}</div>`;
+  if (!BENCH || BENCH.loading) return wrap('<div class="muted small">Henter …</div>');
+  if (BENCH.err) return wrap(`<div class="muted small">${esc(BENCH.err)}</div>`);
+  const b = BENCH.bench;
+  if (!b) return wrap(`<div class="muted small">${BENCH.building ? 'Henter årsregnskapene fra Regnskapsregisteret. Det tar gjerne et halvt til ett minutt første gang.' : 'Ingen benchmark ennå.'}</div>`);
+  if (b.status === 'error' || !b.metrics.length) return wrap(`<div class="note warn small"><div>${esc(b.error || 'Fant ikke nok tall.')}</div></div>`);
+  const fmt = (m, v) => v == null ? '–' : m.unit === 'kr' ? (Math.abs(v) >= 1e6 ? nf1.format(v / 1e6) + ' mill. kr' : kr(v)) : `${v < 0 ? '−' : ''}${nf1.format(Math.abs(v))} %`;
+  const dTxt = m => m.diff == null ? '' : m.unit === 'kr' ? `${m.diff > 0 ? '+' : ''}${nf0.format(m.diff)} % <span>mot medianen</span>` : `${m.diff > 0 ? '+' : m.diff < 0 ? '−' : ''}${nf1.format(Math.abs(m.diff))} <span>prosentpoeng mot medianen</span>`;
+  const tone = m => m.diff == null ? '' : (m.higherIsBetter ? m.diff >= 0 : m.diff <= 0) ? 'pos' : 'bm-warn';
+  // Plassering på en skala fra laveste kvartil til høyeste: strek for medianen, prikk for oss
+  const scale = m => { if (m.p25 == null || m.p75 == null || m.mine == null) return ''; const lo = Math.min(m.p25, m.mine), hi = Math.max(m.p75, m.mine), span = hi - lo || 1, x = v => ((v - lo) / span * 100).toFixed(1) + '%';
+    return `<div class="bm-scale"><span class="bm-iqr" style="left:${x(m.p25)};right:calc(100% - ${x(m.p75)})"></span><span class="bm-med" style="left:${x(m.p50)}"></span><span class="bm-me ${tone(m)}" style="left:${x(m.mine)}"></span></div>`; };
+  const cards = b.metrics.map(m => `<div class="bm-card"><div class="small muted">${esc(m.label)}</div><div class="row between" style="align-items:baseline"><span class="big">${fmt(m, m.mine)}</span><span class="small ${tone(m)}">${dTxt(m)}</span></div>${scale(m)}<div class="row between small muted"><span><span>Typisk</span> ${fmt(m, m.p50)}</span><span><span>Midtre halvdel</span> ${fmt(m, m.p25)}–${fmt(m, m.p75)}</span></div></div>`).join('');
+  const band = b.band ? ` · <span>omsetning</span> ${nf1.format(b.band.min / 1e6)}–${nf1.format(b.band.max / 1e6)} <span>mill. kr</span>` : '';
+  return wrap(`<div class="small"><b>${nf0.format(b.peers)}</b> <span>restauranter i</span> <span class="notranslate">${esc(cap(String(b.kommune || '').toLowerCase()))}</span> · <span class="notranslate">${esc(b.naering ? b.naering.kode + ' ' + b.naering.beskrivelse : '')}</span>${band} · <span>regnskapsår</span> ${b.year || '–'}${b.status === 'few' ? ' · <span style="color:var(--amber)">få å sammenligne med</span>' : ''}</div>
+    <div class="bm-grid">${cards}</div>
+    <div class="small muted"><span>Våre tall:</span> <span class="notranslate">${esc(b.mine ? b.mine.label : '–')}</span>${b.mine && b.mine.months < 12 ? ' <span>(omsetningen er regnet om til et helt år)</span>' : ''}. <span>De andre: siste årsregnskap i Regnskapsregisteret (Brønnøysundregistrene), bare hele regnskapsår. Varekost og EBITDA finnes ikke i de offentlige tallene og sammenlignes derfor ikke. Marginer sammenlignes i prosentpoeng.</span> <span>Oppdatert</span> ${new Date(b.at).toLocaleDateString('nb-NO')}.</div>`);
 }
 /* ================= OVERSIKT (hovedsiden) =================
  * Samler det viktigste fra modulene brukeren har tilgang til: Dispo (lager og innkjøp), Staff, Booking og P/L.
@@ -1407,12 +1703,14 @@ function vHome(){
   h += insH;
   // Kassetall fra Katria (administrator og P/L-tilgang)
   if (MODE_API && (PERMS.admin || plOn)) h += katriaCardHtml();
-  // Omsetning per dag denne uka mot forrige uke og samme uke i fjor, med været over søylene (samme tilgang som kassetallene)
-  if (MODE_API && (PERMS.admin || plOn)) h += revWeekCardHtml();
+  // Omsetning for valgt periode (uke, måned, kvartal, år eller egen) mot i fjor eller forrige periode, med vær, merkedager
+  // og dagsnotater; timer og kr per time fra Planday; benchmark mot andre restauranter (samme tilgang som kassetallene)
+  if (MODE_API && (PERMS.admin || plOn)) h += revPeriodCardHtml() + hoursCardHtml();
   // Været: varsel for i dag og de neste dagene (MET) og målt vær i går
   if (MODE_API) h += weatherCardHtml();
   // Kalenderen øverst: bestillingsfrister, leveranser, omsetning og (med Staff-tilgang) timer og effektivitet
   if (dispoOn) h += calHtml();
+  if (MODE_API && (PERMS.admin || plOn)) h += benchCardHtml();
   if (!cards.length) h += '<div class="card"><div class="empty">Du har ikke tilgang til noen moduler ennå. Ta kontakt med administratoren.</div></div>';
   h += `<div class="grid home-grid">${cards.join('')}</div>`;
   $('#view').innerHTML = h;
@@ -3328,7 +3626,7 @@ const etMin = t => { const m = /^(\d{2}):(\d{2})/.exec(t || ''); return m ? +m[1
 function etListHtml(list, multi, empty){
   if (!list.length) return `<div class="empty">${empty || 'Ingen bookinger denne dagen.'}</div>`;
   let lastD = '';
-  const head = d => { const x = list.filter(b => b.date === d && !b.cancelled); return `<tr class="bk-day"><td colspan="6"><b>${cap(WDL[pd(d).getDay()])} ${fmtD(d)}</b> <span class="muted small">${nf0.format(x.length)} bookinger, ${nf0.format(x.reduce((t, b) => t + b.persons, 0))} gjester</span></td></tr>`; };
+  const head = d => { const x = list.filter(b => b.date === d && !b.cancelled); return `<tr class="bk-day"><td colspan="6"><b>${cap(WDL[pd(d).getDay()])} ${fmtD(d)}</b> ${mdHtml(d)} <span class="muted small">${nf0.format(x.length)} bookinger, ${nf0.format(x.reduce((t, b) => t + b.persons, 0))} gjester</span></td></tr>`; };
   return `<table class="bk-list"><thead><tr><th>Tid</th><th>Gjest</th><th class="n">Pers.</th><th>Bord</th><th>Status</th><th>Notat</th></tr></thead><tbody>${list.map(b => `${multi && b.date !== lastD ? head(lastD = b.date) : ''}<tr class="${b.cancelled ? 'bk-cancel' : ''}${b.arrived ? ' bk-arrived' : ''}">
     <td class="nowrap"><b>${esc(b.time || '–')}</b><div class="small muted">–${esc(b.end || '')}</div></td>
     <td><b class="notranslate">${esc(b.walkin && !b.name ? 'Walk-in' : (b.name || '–'))}</b>${b.company ? `<div class="small muted notranslate">${esc(b.company)}</div>` : ''}<div class="bk-tags notranslate">${b.walkin && b.name ? '<span class="pill">Walk-in</span>' : ''}${b.web ? '<span class="pill">Nett</span>' : ''}${b.event ? `<span class="pill">${esc(b.event)}</span>` : ''}${(b.tags || []).map(t => `<span class="pill">${esc(t)}</span>`).join('')}</div></td>
@@ -3395,7 +3693,7 @@ function vBooking(){
   const live = all.filter(b => !b.cancelled); const shown = UI.bkCancel ? all : live;
   const wkNo = d => { const x = pd(d); x.setDate(x.getDate() + 3 - (x.getDay() + 6) % 7); const y1 = new Date(x.getFullYear(), 0, 4); return 1 + Math.round(((x - y1) / 864e5 - 3 + (y1.getDay() + 6) % 7) / 7); };
   const monthName = d => new Intl.DateTimeFormat(CLOCK_LOC[UI_LANG()] || 'nb-NO', {month: 'long', year: 'numeric'}).format(pd(d));
-  const label = per === 'uke' ? `<span>Uke ${wkNo(from)}</span> <span class="muted small">${fmtD(from)}–${fmtD(to)}</span>` : per === 'mnd' ? `<span class="notranslate">${esc(cap(monthName(day)))}</span>` : `${cap(WDL[pd(day).getDay()])} ${fmtD(day)}`;
+  const label = per === 'uke' ? `<span>Uke ${wkNo(from)}</span> <span class="muted small">${fmtD(from)}–${fmtD(to)}</span>` : per === 'mnd' ? `<span class="notranslate">${esc(cap(monthName(day)))}</span>` : `${cap(WDL[pd(day).getDay()])} ${fmtD(day)} ${mdHtml(day)}`;
   const stepTxt = {dag: ['Forrige dag', 'Neste dag'], uke: ['Forrige uke', 'Neste uke'], mnd: ['Forrige måned', 'Neste måned']}[per];
   const noTable = per === 'dag' && !q ? live.filter(b => b.walkin && !(b.tables || []).length) : [];
   h += `<div class="card grid" style="gap:12px">
@@ -3487,7 +3785,7 @@ function staffWeekHtml(shifts, days, rev){
   const today = C.today;
   const dayTot = d => shifts.filter(x => x.date === d && x.employeeId).reduce((t, x) => t + x.minutes, 0);
   const cell = x => `<div class="st-shift${x.employeeId ? '' : ' st-open'}${/draft/i.test(x.status) ? ' st-draft' : ''}" style="--c:${esc(stColor(x))}" title="${esc(`${x.start}–${x.end}${x.position ? ' · ' + x.position : ''}${x.type ? ' · ' + x.type : ''}${x.comment ? ' · ' + x.comment : ''}`)}"><b>${esc(x.start)}–${esc(x.end)}</b>${x.position || x.type ? `<span class="notranslate">${esc(x.position || x.type)}</span>` : ''}</div>`;
-  return `<table class="st-grid"><thead><tr><th class="st-emp"></th>${days.map(d => `<th class="${d === today ? 'st-today' : ''}"><div>${cap(WD[pd(d).getDay()])} ${fmtD(d)}</div><div class="small muted">${hrs(dayTot(d))} t</div></th>`).join('')}<th class="n">Timer</th></tr></thead><tbody>
+  return `<table class="st-grid"><thead><tr><th class="st-emp"></th>${days.map(d => `<th class="${d === today ? 'st-today' : ''}"><div>${cap(WD[pd(d).getDay()])} ${fmtD(d)}</div>${mdHtml(d)}<div class="small muted">${hrs(dayTot(d))} t</div></th>`).join('')}<th class="n">Timer</th></tr></thead><tbody>
     ${staffRows(shifts).map(([g, rows]) => `<tr class="st-grp"><td colspan="${days.length + 2}"><b class="notranslate">${esc(g)}</b> <span class="small muted">${nf0.format(rows.length)}</span></td></tr>` + rows.map(r => `<tr><td class="st-emp notranslate">${esc(r.name)}</td>${days.map(d => `<td class="${d === today ? 'st-today' : ''}">${r.list.filter(x => x.date === d).map(cell).join('')}</td>`).join('')}<td class="n"><b>${hrs(r.list.reduce((t, x) => t + x.minutes, 0))}</b></td></tr>`).join('')).join('')}
   </tbody><tfoot>${staffSumRows(staffSums(shifts, days, rev), true, true)}</tfoot></table>`;
 }
@@ -3520,7 +3818,7 @@ function vStaff(){
   const days = []; for (let x = from; x <= to; x = addDays(x, 1)) days.push(x);
   const wkNo = dd => isoWeek(pd(dd));
   const monthName = dd => new Intl.DateTimeFormat(CLOCK_LOC[UI_LANG()] || 'nb-NO', {month: 'long', year: 'numeric'}).format(pd(dd));
-  const label = per === 'uke' ? `<span>Uke ${wkNo(from)}</span> <span class="muted small">${fmtD(from)}–${fmtD(to)}</span>` : per === 'mnd' ? `<span class="notranslate">${esc(cap(monthName(day)))}</span>` : `${cap(WDL[pd(day).getDay()])} ${fmtD(day)}`;
+  const label = per === 'uke' ? `<span>Uke ${wkNo(from)}</span> <span class="muted small">${fmtD(from)}–${fmtD(to)}</span>` : per === 'mnd' ? `<span class="notranslate">${esc(cap(monthName(day)))}</span>` : `${cap(WDL[pd(day).getDay()])} ${fmtD(day)} ${mdHtml(day)}`;
   const stepTxt = {dag: ['Forrige dag', 'Neste dag'], uke: ['Forrige uke', 'Neste uke'], mnd: ['Forrige måned', 'Neste måned']}[per];
   // Bookede gjester samme periode (fra Easytable) til sammenligning, hvis tilgjengelig
   const etDays = ((S.integrations || {}).easytable || {}).days || [];

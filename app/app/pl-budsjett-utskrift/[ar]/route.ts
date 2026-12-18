@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/lib/session";
 import { getBrand } from "@/lib/brand";
+import { plSafe, PL_NEUTRAL_HEAD, PL_NEUTRAL_ACCENT } from "@/lib/pl/colors";
 import { canUsePl } from "@/lib/pl/store";
 import { MONTHS_SHORT, budgetRows, getBudget, monthlyActuals, type BudgetRow } from "@/lib/pl/budget";
 
@@ -22,7 +23,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ ar: string }> }
   const opt = { forutsetninger: sp.get("forutsetninger") !== "0" && !!(b.assumptions?.length || b.comment), skriv: sp.get("skriv") === "1" };
   const { rows, lastYearMonths, changeMonths, cmpYear, vsActual } = budgetRows(b.lines, await monthlyActuals(u.org_id!), year);
   const brand = await getBrand(u.org_id!);
-  const HEAD = hex(brand.head, "#141A18"), ACC = hex(brand.accent, "#D2372B");
+  // Ikke rødt i regnskapet: rødlige kundefarger byttes mot nøytrale (lib/pl/colors.ts)
+  const HEAD = plSafe(hex(brand.head, "#141A18"), PL_NEUTRAL_HEAD), ACC = plSafe(hex(brand.accent, PL_NEUTRAL_ACCENT), PL_NEUTRAL_ACCENT);
   const logo = typeof brand.logo === "string" && (brand.logo.startsWith("/") || brand.logo.startsWith("data:image/")) ? brand.logo : null;
   const company = u.org_name || "";
   const fa = (v: number | null) => { if (v == null) return ""; const x = Math.round(v / k); return x === 0 ? "–" : x < 0 ? `(${nf0.format(-x)})` : nf0.format(x); };

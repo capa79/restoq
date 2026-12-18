@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { json } from "@/lib/api-auth";
 import { getBrand } from "@/lib/brand";
+import { plSafe, PL_NEUTRAL_HEAD, PL_NEUTRAL_ACCENT } from "@/lib/pl/colors";
 import { plUser } from "@/lib/pl/store";
 import { MONTHS_SHORT, budgetRows, getBudget, monthlyActuals } from "@/lib/pl/budget";
 
@@ -20,7 +21,8 @@ export async function GET(req: Request) {
   const k = sp.get("k") === "1000" ? 1000 : 1;
   const { rows, lastYearMonths, changeMonths, cmpYear, vsActual } = budgetRows(b.lines, await monthlyActuals(u.org_id!), year);
   const brand = await getBrand(u.org_id!);
-  const HEAD = hex(brand.head, "141A18"), ACC = hex(brand.accent, "D2372B"), HI = ink(HEAD), AI = ink(ACC);
+  // Ikke rødt i regnskapet (lib/pl/colors.ts)
+  const HEAD = plSafe("#" + hex(brand.head, "141A18"), PL_NEUTRAL_HEAD).slice(1), ACC = plSafe("#" + hex(brand.accent, "3D5A73"), PL_NEUTRAL_ACCENT).slice(1), HI = ink(HEAD), AI = ink(ACC);
   const wb = new ExcelJS.Workbook(); wb.creator = "Restoq"; wb.created = new Date();
   const ws = wb.addWorksheet(`Budsjett ${year}`, { views: [{ state: "frozen", xSplit: 1, ySplit: 5, showGridLines: false }] });
   const N = 16;

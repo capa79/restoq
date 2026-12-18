@@ -138,23 +138,28 @@ export async function disconnectPlanday(orgId: number) {
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Henter omsetningsplan (budsjett) og faktisk omsetning per dag og lagrer dem som config/planday. */
+/** Hvor langt bakover omsetningen fra Planday hentes første gang (to år, for sammenligning med i fjor) */
+const PD_HIST_DAYS = 800;
+/** Henter omsetningsplan (budsjett) og faktisk omsetning per dag og lagrer dem som config/planday.
+ *  Vinduet (56 dager bak, 42 fram) hentes hver gang; eldre dager beholdes, og første gang hentes historikken
+ *  PD_HIST_DAYS dager bakover i biter på 120 dager. */
 export async function syncPlanday(orgId: number, by: number | null, from?: string, to?: string) {
   const { refresh, info } = await load(orgId);
   const f = from || iso(new Date(Date.now() - 56 * 864e5));
   const t2 = to || iso(new Date(Date.now() + 42 * 864e5));
   const tok = await accessToken(refresh);
   const deps = new Set(info.departmentIds?.length ? info.departmentIds : info.departments.map((d) => d.id));
-  const days: Record<string, { plan?: number; actual?: number }> = {};
-  const add = (date: string, k: "plan" | "actual", v: unknown) => {
-    const n = Number(v);
-    if (!date || !Number.isFinite(n)) return;
-    const d = date.slice(0, 10);
-    days[d] = days[d] || {};
-    days[d][k] = Math.round(((days[d][k] ?? 0) + n) * 100) / 100;
-  };
-  try {
-    const q = new URLSearchParams({ from: f, to: t2 });
+  type PdDays = Record<string, { plan?: number; actual?: number }>;
+  const fetchRange = async (ff: string, tt: string): Promise<PdDays> => {
+    const days: PdDays = {};
+    const add = (date: string, k: "plan" | "actual", v: unknown) => {
+      const n = Number(v);
+      if (!date || !Number.isFinite(n)) return;
+      const d = date.slice(0, 10);
+      days[d] = days[d] || {};
+      days[d][k] = Math.round(((days[d][k] ?? 0) + n) * 100) / 100;
+    };
+    const q = new URLSearchParams({ from: ff, to: tt });
     [...deps].forEach((id) => q.append("departmentIds", String(id)));
     const b = await call(tok.access, `/revenue/v1.0/budgets?${q}`);
     for (const x of (b?.data ?? []) as { departmentId?: number; startDate: string; revenue?: number | null }[]) {
@@ -162,7 +167,7 @@ export async function syncPlanday(orgId: number, by: number | null, from?: strin
       if (x.revenue != null) add(x.startDate, "plan", x.revenue);
     }
     for (let offset = 0, guard = 0; guard < 200; guard++) {
-      const r = await call(tok.access, `/revenue/v1.0/revenue?${new URLSearchParams({ from: f, to: t2, offset: String(offset), limit: "50" })}`);
+      const r = await call(tok.access, `/revenue/v1.0/revenue?${new URLSearchParams({ from: ff, to: tt, offset: String(offset), limit: "50" })}`);
       const rows = (r?.data ?? []) as { departmentId?: number; date: string; turnover?: number }[];
       for (const x of rows) {
         if (x.departmentId != null && deps.size && !deps.has(Number(x.departmentId))) continue;
@@ -171,13 +176,33 @@ export async function syncPlanday(orgId: number, by: number | null, from?: strin
       offset += rows.length;
       if (!rows.length || offset >= Number(r?.paging?.total ?? 0)) break;
     }
+    return days;
+  };
+  const prev = (await getDoc<{ days?: PdDays; histFrom?: string }>(orgId, "config", "planday")) ?? {};
+  const histTarget = iso(new Date(Date.now() - PD_HIST_DAYS * 864e5));
+  let days: PdDays = {};
+  let histFrom = prev.histFrom;
+  try {
+    const win = await fetchRange(f, t2);
+    // Eldre dager som allerede er lagret beholdes; vinduet erstatter det som var der
+    for (const [d, v] of Object.entries(prev.days ?? {})) if (d < f || d > t2) days[d] = v;
+    if (!histFrom || histFrom > histTarget) {
+      const stop = histFrom && histFrom > histTarget && histFrom < f ? histFrom : f;
+      for (let a = histTarget; a < stop; ) {
+        const e = iso(new Date(Math.min(Date.parse(a) + 119 * 864e5, Date.parse(stop) - 864e5)));
+        Object.assign(days, await fetchRange(a, e));
+        a = iso(new Date(Date.parse(e) + 864e5));
+      }
+      histFrom = histTarget;
+    }
+    days = { ...days, ...win };
   } catch (e) {
     info.lastError = e instanceof Error ? e.message : String(e);
     await saveInfo(orgId, info, tok.refresh);
     throw e;
   }
   const syncedAt = new Date().toISOString();
-  await putDoc(orgId, "config", "planday", { from: f, to: t2, days, syncedAt }, by);
+  await putDoc(orgId, "config", "planday", { from: f, to: t2, days, syncedAt, histFrom }, by);
   info.lastSync = syncedAt;
   delete info.lastError;
   await saveInfo(orgId, info, tok.refresh);
@@ -311,4 +336,40 @@ export async function plandayShifts(orgId: number, from: string, to: string) {
   const revenue: Record<string, { plan?: number; actual?: number }> = {};
   for (const [d, v] of Object.entries(pd?.days ?? {})) if (d >= from && d <= to) revenue[d] = v;
   return { from, to, shifts, revenue, revenueSyncedAt: pd?.syncedAt ?? null, missing: meta.missing, departments: info.departments.filter((d) => deps.includes(d.id)).map((d) => d.name) };
+}
+
+/* ───────────── Timer per dag (til grafen «Timer og kr per time» på Oversikt) ─────────────
+ * Summen av planlagte vakter med ansatt (ledige vakter telles ikke) per dag, lagret som docs/hours.
+ * Dager som er hentet beholdes; de siste 21 dagene og alle dager fram i tid hentes på nytt når de er over 6 timer gamle. */
+type HoursDoc = { days: Record<string, number>; at: Record<string, string> };
+const HOURS_COL = "hours", HOURS_ID = "days";
+export async function plandayHours(orgId: number, from: string, to: string): Promise<{ days: Record<string, number>; missing: boolean }> {
+  const ok = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+  if (!ok(from) || !ok(to) || to < from) throw new PlandayError("Ugyldig periode.");
+  if ((Date.parse(to) - Date.parse(from)) / 864e5 > 800) throw new PlandayError("Velg en periode på høyst 800 dager.");
+  const doc = (await getDoc<HoursDoc>(orgId, HOURS_COL, HOURS_ID)) ?? { days: {}, at: {} };
+  doc.at = doc.at ?? {};
+  const now = Date.now(), fresh = iso(new Date(now - 21 * 864e5));
+  const stale = (d: string) => { const a = doc.at[d]; if (!a) return true; return d >= fresh && now - Date.parse(a) > 6 * 36e5; };
+  // Sammenhengende biter med dager som mangler eller er gamle, høyst 60 dager per henting (Planday-grensen er 62)
+  const need: [string, string][] = [];
+  for (let d = from; d <= to; d = iso(new Date(Date.parse(d) + 864e5))) {
+    if (!stale(d)) continue;
+    const last = need[need.length - 1];
+    if (last && iso(new Date(Date.parse(last[1]) + 864e5)) === d && (Date.parse(d) - Date.parse(last[0])) / 864e5 < 60) last[1] = d;
+    else need.push([d, d]);
+  }
+  let missing = false;
+  for (const [a, b] of need.slice(0, 14)) {
+    const r = await plandayShifts(orgId, a, b);
+    const sum: Record<string, number> = {};
+    for (const x of (r.shifts ?? []) as { date: string; minutes: number; employeeId?: number | null }[]) if (x.employeeId) sum[x.date] = (sum[x.date] ?? 0) + (x.minutes || 0);
+    const stamp = new Date().toISOString();
+    for (let d = a; d <= b; d = iso(new Date(Date.parse(d) + 864e5))) { doc.days[d] = sum[d] ?? 0; doc.at[d] = stamp; }
+  }
+  if (need.length > 14) missing = true;
+  if (need.length) await putDoc(orgId, HOURS_COL, HOURS_ID, doc, null);
+  const days: Record<string, number> = {};
+  for (let d = from; d <= to; d = iso(new Date(Date.parse(d) + 864e5))) if (doc.days[d] != null) days[d] = doc.days[d];
+  return { days, missing };
 }

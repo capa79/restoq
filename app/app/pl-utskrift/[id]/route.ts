@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/lib/session";
 import { getBrand } from "@/lib/brand";
+import { plSafe, PL_NEUTRAL_HEAD, PL_NEUTRAL_ACCENT } from "@/lib/pl/colors";
 import { computeStatement } from "@/lib/pl/compute";
 import { buildReport, periodText, type ReportRow, applyYoY } from "@/lib/pl/report";
 import { canUsePl, getPl, salesAllMonths } from "@/lib/pl/store";
@@ -26,7 +27,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const k = sp.get("k") === "1" ? 1 : sp.get("k") === "1000" ? 1000 : rep.cols.length > 6 ? 1000 : 1;
   const opt = { kontoer: sp.get("kontoer") === "1", nokkeltall: sp.get("nokkeltall") !== "0", kommentarer: sp.get("kommentarer") !== "0", oppfolging: sp.get("oppfolging") !== "0", skriv: sp.get("skriv") === "1" };
   const brand = await getBrand(u.org_id!);
-  const HEAD = hex(brand.head, "#141A18"), ACC = hex(brand.accent, "#D2372B");
+  // Ikke rødt i regnskapet: rødlige kundefarger byttes mot nøytrale (lib/pl/colors.ts)
+  const HEAD = plSafe(hex(brand.head, "#141A18"), PL_NEUTRAL_HEAD), ACC = plSafe(hex(brand.accent, PL_NEUTRAL_ACCENT), PL_NEUTRAL_ACCENT);
   const logo = typeof brand.logo === "string" && (brand.logo.startsWith("/") || brand.logo.startsWith("data:image/")) ? brand.logo : null;
   const company = st.company || u.org_name || "";
   const per = periodText(st);
