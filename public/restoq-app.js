@@ -1167,15 +1167,62 @@ function wxSym(code){
   const m = T.find(([re]) => re.test(c));
   return m ? {e: m[1], t: m[2]} : null;
 }
-const wxT = v => v == null ? '–' : `${nf0.format(Math.round(v))}°`;
+const wxT = v => v == null ? '–' : `${nf0.format(Math.round(v) || 0)}°`;
 const wxMm = v => v == null ? '' : `${nf1.format(v)} mm`;
+/** Været for én dag: målt (Frost) for dager som er over, ellers varselet */
+/** Symbol for et målt døgn: nedbør først (snø når det er kaldt), ellers skydekke (oktas) eller soltimer når stasjonen måler det */
+function wxObsSym(o){
+  if (!o) return null;
+  const cold = (o.tmax ?? o.temp) != null && (o.tmax ?? o.temp) <= 0.5;
+  if (o.rain != null && o.rain >= 10) return cold ? {e: '❄️', t: 'Mye snø'} : {e: '🌧️', t: 'Mye nedbør'};
+  if (o.rain != null && o.rain >= 1) return cold ? {e: '🌨️', t: 'Snø'} : {e: '🌧️', t: 'Regn'};
+  if (o.cloud != null) return o.cloud <= 2 ? {e: '☀️', t: 'Klart'} : o.cloud <= 5 ? {e: '⛅', t: 'Delvis skyet'} : o.cloud < 7.5 ? {e: '☁️', t: 'Skyet'} : {e: '☁️', t: 'Overskyet'};
+  if (o.sun != null) return o.sun >= 4 ? {e: '☀️', t: 'Sol'} : o.sun >= 1 ? {e: '⛅', t: 'Litt sol'} : {e: '☁️', t: 'Ingen sol'};
+  if (o.rain != null && o.rain >= 0.3) return {e: '🌦️', t: 'Litt nedbør'};
+  return null;
+}
 /** Været for én dag: målt (Frost) for dager som er over, ellers varselet */
 function wxDay(d){
   if (!WX || WX.loading || WX.err) return null;
   const f = (WX.forecast || []).find(x => x.date === d), o = (WX.observed || {})[d];
-  if (d < C.today && o) return {obs: true, rain: o.rain, tmax: o.tmax ?? o.temp, tmin: null, sym: o.rain != null && o.rain >= 1 ? {e: '🌧️', t: 'Regn (målt)'} : null};
+  if (d < C.today && o) return {obs: true, rain: o.rain, tmax: o.tmax ?? o.temp, tmin: o.tmin ?? null, sun: o.sun, sym: wxObsSym(o)};
   if (f) return {obs: false, rain: f.rain, tmax: f.tmax, tmin: f.tmin, wind: f.wind, sym: wxSym(f.symbol)};
   return null;
+}
+/** Kort tekst om været en dag (til verktøytips) */
+const wxTip = w => w ? `${w.sym ? w.sym.t + ', ' : ''}${wxT(w.tmax)}${w.rain ? ', ' + wxMm(w.rain) : ''}${w.sun != null ? ', ' + nf1.format(w.sun) + ' t sol' : ''}${w.obs ? ' (målt)' : ' (varsel)'}` : '';
+UI.wxTab = 'varsel'; UI.wxOff = -1;
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-wxtab],[data-wxwk]'); if (!t) return; e.preventDefault();
+  if (t.dataset.wxtab) UI.wxTab = t.dataset.wxtab;
+  else if (t.dataset.wxwk === 'now') UI.wxOff = -1;
+  else UI.wxOff = Math.min(0, UI.wxOff + (+t.dataset.wxwk));
+  render();
+});
+/** Historikk: én uke med målt vær (man–søn), med samme uke i fjor under */
+function wxHistHtml(){
+  const obs = WX.observed || {}, today = C.today;
+  if (!WX.frost) return `<div class="muted small">Målt vær krever en klient-ID fra MET (FROST_CLIENT_ID i Render).</div>`;
+  if (!Object.keys(obs).length) return `<div class="muted small">${WX.frostError ? esc(WX.frostError) : 'Henter målt vær …'}</div>`;
+  const mon = addDays(isoMon(today), 7 * UI.wxOff), days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(mon, i));
+  const cell = (d, ly) => {
+    const o = obs[d], sym = wxObsSym(o);
+    if (!o || d >= today) return `<div class="wx-day ${ly ? 'ly' : ''} empty"><span class="wx-lbl">${cap(WD[pd(d).getDay()])}</span><span class="wx-dt notranslate">${fmtD(d)}</span><span class="wx-sym muted">–</span><span class="small muted">${d >= today ? 'ikke målt ennå' : 'mangler'}</span></div>`;
+    const t = o.tmax ?? o.temp;
+    return `<div class="wx-day ${ly ? 'ly' : ''}" title="${esc(sym ? sym.t : '')}"><span class="wx-lbl">${cap(WD[pd(d).getDay()])}</span><span class="wx-dt notranslate">${fmtD(d)}${ly ? pd(d).getFullYear() : ''}</span><span class="wx-sym" aria-hidden="true">${sym ? sym.e : '·'}</span><span class="wx-t"><b>${wxT(t)}</b>${o.tmin != null ? ` <span class="muted">${wxT(o.tmin)}</span>` : ''}</span><span class="wx-mm ${o.rain >= 5 ? 'wet' : ''}">${o.rain != null ? (o.rain ? wxMm(o.rain) : '<span class="muted">0 mm</span>') : ''}</span>${o.sun != null ? `<span class="small muted">☀ ${nf1.format(o.sun)} t</span>` : ''}${o.snow != null && o.snow > 0 ? `<span class="small muted">snø ${nf0.format(o.snow)} cm</span>` : ''}</div>`;
+  };
+  const sum = list => { const r = list.map(d => obs[d]).filter(o => o && o.rain != null); const t = list.map(d => obs[d]).filter(o => o && (o.tmax ?? o.temp) != null); return {rain: r.reduce((a, o) => a + o.rain, 0), rn: r.length, t: t.length ? t.reduce((a, o) => a + (o.tmax ?? o.temp), 0) / t.length : null}; };
+  const lyDays = days.map(d => addDays(d, -364));
+  const a = sum(days.filter(d => d < today)), b = sum(lyDays);
+  const line = (lbl, x) => x.rn ? `<span><b>${lbl}:</b> ${nf1.format(x.rain)} mm${x.t != null ? `, <span>snitt maks</span> ${nf1.format(x.t)}°` : ''}</span>` : '';
+  const oldest = WX.histFrom || Object.keys(obs).sort()[0];
+  const canBack = oldest && addDays(mon, -7) >= addDays(oldest, -6);
+  return `<div class="row between" style="gap:8px;flex-wrap:wrap"><span class="small"><b><span>Uke</span> ${isoWeek(pd(mon))}</b> <span class="muted notranslate">${fmtD(mon)}–${fmtD(addDays(mon, 6))}${pd(mon).getFullYear()}</span></span>
+    <div class="row" style="gap:4px"><button class="btn sm" data-wxwk="-1" aria-label="Forrige uke" ${canBack ? '' : 'disabled'}>‹</button><button class="btn sm" data-wxwk="1" aria-label="Neste uke" ${UI.wxOff >= 0 ? 'disabled' : ''}>›</button>${UI.wxOff !== -1 ? '<button class="btn sm" data-wxwk="now">Forrige uke</button>' : ''}</div></div>
+    <div class="wx-row">${days.map(d => cell(d, false)).join('')}</div>
+    <div class="small muted"><span>Samme uke i fjor</span> (<span>uke</span> ${isoWeek(pd(lyDays[0]))} ${pd(lyDays[0]).getFullYear()})</div>
+    <div class="wx-row">${lyDays.map(d => cell(d, true)).join('')}</div>
+    <div class="small">${[line('Denne uka', a), line('I fjor', b)].filter(Boolean).join(' · ')}</div>`;
 }
 function weatherCardHtml(){
   if (!WX) loadWx();
@@ -1188,15 +1235,16 @@ function weatherCardHtml(){
   const o = (WX.observed || {})[yd];
   const col = (lbl, sub, w, cls) => `<div class="wx-day ${cls || ''}" title="${esc(w.sym ? w.sym.t : '')}"><span class="wx-lbl">${lbl}</span><span class="wx-dt notranslate">${sub}</span><span class="wx-sym" aria-hidden="true">${w.sym ? w.sym.e : '·'}</span><span class="wx-t"><b>${wxT(w.tmax)}</b>${w.tmin != null ? ` <span class="muted">${wxT(w.tmin)}</span>` : ''}</span><span class="wx-mm ${w.rain >= 5 ? 'wet' : ''}">${w.rain ? wxMm(w.rain) : '<span class="muted">0 mm</span>'}</span></div>`;
   let cols = '';
-  if (o) cols += col('I går', fmtD(yd), {rain: o.rain, tmax: o.tmax ?? o.temp, tmin: null, sym: o.rain != null && o.rain >= 1 ? {e: '🌧️', t: 'Regn (målt)'} : {e: '🌡️', t: 'Målt'}}, 'past');
+  if (o) cols += col('I går', fmtD(yd), {rain: o.rain, tmax: o.tmax ?? o.temp, tmin: o.tmin ?? null, sym: wxObsSym(o) || {e: '🌡️', t: 'Målt'}}, 'past');
   fc.forEach(f => cols += col(f.date === today ? 'I dag' : cap(WD[pd(f.date).getDay()]), fmtD(f.date), {rain: f.rain, tmax: f.tmax, tmin: f.tmin, sym: wxSym(f.symbol)}, f.date === today ? 'today' : ''));
   // Kort varsel om det som kan påvirke omsetningen: mye nedbør eller kulde i helga og de neste dagene
   const flags = [];
   fc.slice(0, 4).forEach(f => { const n = f.date === today ? 'i dag' : WDL[pd(f.date).getDay()]; if (f.rain >= 5) flags.push(`<span>${nf1.format(f.rain)} mm nedbør ${n}</span>`); else if (f.tmax != null && f.tmax <= -8) flags.push(`<span>Kaldt ${n} (${wxT(f.tmax)})</span>`); if (f.wind != null && f.wind >= 14) flags.push(`<span>Sterk vind ${n} (${nf0.format(f.wind)} m/s)</span>`); });
-  const src = `<span>Varsel fra Meteorologisk institutt (MET Norge, CC BY 4.0)</span>${WX.place ? ` <span>for</span> <span class="notranslate">${esc(WX.place)}</span>` : ''}.${o && WX.station ? ` <span>I går: målt på</span> <span class="notranslate">${esc(WX.station.name)}</span>.` : ''}${!WX.frost && PERMS.admin ? ' <span>Målt vær bakover logges når FROST_CLIENT_ID er lagt inn i Render.</span>' : ''}`;
-  return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="vaer"><div class="row between"><h3>Vær</h3>${WX.forecastUpdated ? `<span class="small muted">oppdatert ${new Date(WX.forecastUpdated).toLocaleString('nb-NO', {timeStyle: 'short', dateStyle: 'short', timeZone: 'Europe/Oslo'})}</span>` : ''}</div>
-    <div class="wx-row">${cols}</div>
-    ${flags.length ? `<div class="small" style="color:var(--amber)">${flags.join(' · ')}</div>` : ''}
+  const src = `<span>Data fra Meteorologisk institutt (MET Norge, CC BY 4.0) – samme kilde som yr.no.</span> <span>Varsel for</span> <span class="notranslate">${esc(WX.place || '')}</span>.${WX.station ? ` <span>Målt vær fra målestasjonen</span> <span class="notranslate">${esc(WX.station.name)}${WX.station.distanceKm != null ? ` (${nf1.format(WX.station.distanceKm)} km)` : ''}</span>.` : ''}${!WX.frost && PERMS.admin ? ' <span>Målt vær bakover logges når FROST_CLIENT_ID er lagt inn i Render.</span>' : ''}`;
+  const tabs = `<div class="segsm">${[['varsel', 'Varsel'], ['historikk', 'Historikk']].map(([k, l]) => `<button class="btn sm ${UI.wxTab === k ? 'on' : ''}" data-wxtab="${k}">${l}</button>`).join('')}</div>`;
+  const body = UI.wxTab === 'historikk' ? wxHistHtml() : `<div class="wx-row">${cols}</div>${flags.length ? `<div class="small" style="color:var(--amber)">${flags.join(' · ')}</div>` : ''}`;
+  return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="vaer"><div class="row between" style="flex-wrap:wrap;gap:8px"><div class="row" style="gap:12px"><h3>Vær</h3>${tabs}</div>${UI.wxTab === 'varsel' && WX.forecastUpdated ? `<span class="small muted">oppdatert ${new Date(WX.forecastUpdated).toLocaleString('nb-NO', {timeStyle: 'short', dateStyle: 'short', timeZone: 'Europe/Oslo'})}</span>` : ''}</div>
+    ${body}
     <div class="small muted">${src}</div></div>`;
 }
 /** Netto omsetning for én dag: kassen (Katria), ellers faktisk omsetning i Planday */
@@ -1228,11 +1276,13 @@ function revWeekCardHtml(opt){
   const step = [1e3, 2e3, 5e3, 1e4, 2e4, 25e3, 5e4, 1e5, 2e5, 5e5].find(s => mx / s <= 4) || 1e6, ymax = Math.ceil(mx / step) * step;
   const hp = v => (v / ymax * 100).toFixed(2) + '%';
   let grid = ''; for (let v = step; v <= ymax; v += step) grid += `<span class="rw-gl" style="bottom:${hp(v)}"><i>${v >= 1000 ? nf0.format(v / 1000) + 'k' : v}</i></span>`;
-  const bar = (r, cls, lbl) => `<span class="rw-b ${cls}" style="height:${r ? hp(r.v) : '0'}" title="${r ? `${lbl}: ${kr(r.v)} (${r.src})` : `${lbl}: mangler tall`}"></span>`;
+  const bar = (r, cls, lbl, w) => `<span class="rw-b ${cls}" style="height:${r ? hp(r.v) : '0'}" title="${esc((r ? `${lbl}: ${kr(r.v)} (${r.src})` : `${lbl}: mangler tall`) + (w ? '\n' + wxTip(w) : ''))}"></span>`;
   const cols = rows.map(r => {
     const w = wxDay(r.d);
-    const wx = w ? `<span class="rw-wx" title="${esc((w.sym ? w.sym.t + ' ' : '') + wxT(w.tmax) + (w.rain ? ', ' + wxMm(w.rain) : '') + (w.obs ? ' (målt)' : ' (varsel)'))}"><span class="rw-sym" aria-hidden="true">${w.sym ? w.sym.e : ''}</span><span>${wxT(w.tmax)}</span>${w.rain >= 0.5 ? `<span class="rw-mm">${nf1.format(w.rain)} mm</span>` : ''}</span>` : '<span class="rw-wx"></span>';
-    return `<div class="rw-col ${r.d === today ? 'today' : ''}">${wx}<div class="rw-bars">${bar(r.l, 'rw-ly', 'Samme uke i fjor')}${bar(r.p, 'rw-pw', 'Forrige uke')}${bar(r.a, r.part ? 'rw-cw part' : 'rw-cw', r.part ? 'I dag så langt' : 'Denne uka')}</div><span class="rw-day">${cap(WD[pd(r.d).getDay()])}</span><span class="rw-dt notranslate">${fmtD(r.d)}</span></div>`;
+    const wx = w ? `<span class="rw-wx" title="${esc(wxTip(w))}"><span class="rw-sym" aria-hidden="true">${w.sym ? w.sym.e : ''}</span><span>${wxT(w.tmax)}</span>${w.rain >= 0.5 ? `<span class="rw-mm">${nf1.format(w.rain)} mm</span>` : ''}</span>` : '<span class="rw-wx"></span>';
+    const wl = wxDay(addDays(r.d, -364)), wp = wxDay(addDays(r.d, -7));
+    const ly = wl ? `<span class="rw-lywx" title="${esc('Samme dag i fjor: ' + wxTip(wl))}"><span aria-hidden="true">${wl.sym ? wl.sym.e : ''}</span> ${wxT(wl.tmax)}${wl.rain >= 0.5 ? ` <span class="rw-mm">${nf1.format(wl.rain)}</span>` : ''}</span>` : '<span class="rw-lywx"></span>';
+    return `<div class="rw-col ${r.d === today ? 'today' : ''}">${wx}<div class="rw-bars">${bar(r.l, 'rw-ly', 'Samme uke i fjor', wl)}${bar(r.p, 'rw-pw', 'Forrige uke', wp)}${bar(r.a, r.part ? 'rw-cw part' : 'rw-cw', r.part ? 'I dag så langt' : 'Denne uka', w)}</div><span class="rw-day">${cap(WD[pd(r.d).getDay()])}</span><span class="rw-dt notranslate">${fmtD(r.d)}</span>${ly}</div>`;
   }).join('');
   const svg = `<div class="rw-chart" role="img" aria-label="Omsetning per dag: denne uka, forrige uke og samme uke i fjor"><div class="rw-plot">${grid}</div><div class="rw-cols">${cols}</div></div>`;
   // Summer: bare hele dager som finnes i alle seriene som sammenlignes (dagens tall er ikke ferdig)
@@ -1253,7 +1303,7 @@ function revWeekCardHtml(opt){
   const lyKatria = rows.some(r => r.l && r.l.src.startsWith('Katria'));
   return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="omsuke"><div class="row between"><div class="row" style="gap:10px;align-items:baseline"><h3>${cur ? 'Omsetning denne uka' : 'Omsetning per uke'}</h3><span class="small muted card-per"><span>Uke ${isoWeek(pd(mon))}</span> <span class="notranslate">· ${fmtD(mon)}–${fmtD(addDays(mon, 6))}${pd(mon).getFullYear()}</span></span></div>${nav}</div>
     ${tiles}
-    <div class="rw-legend small"><span><i class="rw-k rw-cw"></i><span>Denne uka</span></span><span><i class="rw-k rw-pw"></i><span>Forrige uke</span></span><span><i class="rw-k rw-ly"></i><span>Samme uke i fjor</span></span></div>
+    <div class="rw-legend small"><span><i class="rw-k rw-cw"></i><span>Denne uka</span></span><span><i class="rw-k rw-pw"></i><span>Forrige uke</span></span><span><i class="rw-k rw-ly"></i><span>Samme uke i fjor</span></span>${WX && WX.observed && Object.keys(WX.observed).length ? '<span class="muted">· <span>Været i fjor står under datoen</span></span>' : ''}</div>
     ${svg}
     <div class="small muted"><span>Netto salg (eks. mva) per dag fra kassen (Katria), ellers fra Planday. Fjoråret er samme ukedag 52 uker tilbake.</span>${lyKatria ? ' <span>Der Restoq ikke har fjorårstallet selv, brukes Katrias sammenligning med i fjor.</span>' : ''} <span>Prosentene sammenligner bare hele dager som finnes i begge periodene. Været over søylene er målt for dager som er over og varsel for resten.</span></div></div>`;
 }
