@@ -768,3 +768,13 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 .qh-pop .muted{color:inherit!important;opacity:.8}
 @media (max-width:560px){.qh{top:6px;right:6px;width:18px;height:18px;line-height:15px;font-size:11px}}
 .wrap.greet{margin:0 auto 16px}
+
+/* Leverandører: «Legg til leverandører» – ett kort per måte, knappen nederst */
+.supadd summary{cursor:pointer;list-style:revert}
+.supadd[open] summary{margin-bottom:12px}
+.supadd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px}
+.supadd-opt{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:var(--r);padding:14px;background:var(--surface2)}
+.supadd-h{display:flex;gap:8px;align-items:center}
+.supadd-ic{font-size:20px;line-height:1}
+.supadd-btn{margin-top:auto;padding-top:4px}
+.supadd-btn .btn{width:100%;justify-content:center}
