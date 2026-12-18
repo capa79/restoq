@@ -1240,7 +1240,7 @@ function wxObsSym(o){
 function wxDay(d){
   if (!WX || WX.loading || WX.err) return null;
   const f = (WX.forecast || []).find(x => x.date === d), o = (WX.observed || {})[d];
-  if (d < C.today && o) return {obs: true, rain: o.rain, tmax: o.tmax ?? o.temp, tmin: o.tmin ?? null, sun: o.sun, sym: wxObsSym(o)};
+  if (d < C.today && o) return {obs: true, rain: o.rain, tmax: o.tmax ?? o.temp, tmin: o.tmin ?? null, sun: o.sun, cloud: o.cloud, snow: o.snow, wind: o.wind, sym: wxObsSym(o)};
   if (f) return {obs: false, rain: f.rain, tmax: f.tmax, tmin: f.tmin, wind: f.wind, sym: wxSym(f.symbol)};
   return null;
 }
@@ -1280,13 +1280,41 @@ function wxHistHtml(){
     <div class="small">${[line('Denne uka', a), line('I fjor', b)].filter(Boolean).join(' · ')}</div>`;
 }
 /** Kort værstripe ved klokka øverst på Oversikt: symbol og makstemperatur for i dag og de neste seks dagene (som yr) */
+/** Værdetaljer i en egen boks når pekeren er over et værikon (data-wxd="YYYY-MM-DD") på Oversikt */
+function wxPopHtml(d){
+  const w = wxDay(d); if (!w) return '';
+  const md = merkedag(d), row = (l, v) => v == null || v === '' ? '' : `<div class="wxp-r"><span>${l}</span><b>${v}</b></div>`;
+  const cl = w.cloud != null ? (w.cloud <= 2 ? 'Klart' : w.cloud <= 5 ? 'Delvis skyet' : 'Skyet') + ` (${nf0.format(w.cloud)}/8)` : null;
+  const src = w.obs ? `<span>Målt ved</span> <span class="notranslate">${esc((WX && WX.station && WX.station.name) || 'nærmeste målestasjon')}</span>` : '<span>Varsel fra MET (yr)</span>';
+  return `<div class="wxp-h"><span class="wxp-e" aria-hidden="true">${w.sym ? w.sym.e : ''}</span><div><b>${cap(WDL[pd(d).getDay()])} ${fmtD(d)}${pd(d).getFullYear()}</b><div class="small muted">${w.sym ? esc(w.sym.t) : ''}</div></div></div>
+    ${row('Temperatur', w.tmin != null ? `${wxT(w.tmin)} til ${wxT(w.tmax)}` : wxT(w.tmax))}${row('Nedbør', w.rain != null ? wxMm(w.rain) : null)}${row('Snø', w.snow ? nf0.format(w.snow) + ' cm' : null)}${row('Vind', w.wind != null ? nf1.format(w.wind) + ' m/s' : null)}${row('Sol', w.sun != null ? nf1.format(w.sun) + ' t' : null)}${row('Skydekke', cl)}
+    ${md.length ? `<div class="wxp-md">${md.map(m => esc(m.name)).join(', ')}</div>` : ''}<div class="small muted">${src}</div>`;
+}
+(() => {
+  let pop = null, cur = null;
+  const hide = () => { if (pop) pop.hidden = true; cur = null; };
+  const show = el => {
+    const h = wxPopHtml(el.dataset.wxd); if (!h) return hide();
+    if (!pop){ pop = document.createElement('div'); pop.className = 'wx-pop'; pop.setAttribute('role', 'tooltip'); document.body.appendChild(pop); }
+    cur = el; pop.innerHTML = h; pop.hidden = false;
+    const r = el.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+    let x = r.left + r.width / 2 - pw / 2, y = r.bottom + 8;
+    x = Math.max(8, Math.min(x, window.innerWidth - pw - 8));
+    if (y + ph > window.innerHeight - 8) y = Math.max(8, r.top - ph - 8);
+    pop.style.left = x + 'px'; pop.style.top = y + 'px';
+  };
+  document.addEventListener('mouseover', e => { const el = e.target.closest && e.target.closest('[data-wxd]'); if (el && el !== cur) show(el); else if (!el && cur) hide(); });
+  document.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('[data-wxd]'); if (el) show(el); });
+  document.addEventListener('focusout', hide);
+  window.addEventListener('scroll', hide, {passive: true});
+})();
 function wxStripHtml(){
   if (!WX) loadWx();
   if (!WX || WX.loading || WX.err) return '';
   const fc = (WX.forecast || []).filter(x => x.date >= C.today).slice(0, 7);
   if (!fc.length) return '';
-  return `<a class="wx-strip" href="#vaer-kort" data-wxjump title="Værvarsel fra MET (yr) – trykk for detaljer">${fc.map(f => { const s = wxSym(f.symbol), wet = f.rain >= 0.5;
-    return `<span class="wxs-d ${f.date === C.today ? 'today' : ''}" title="${esc(`${cap(WDL[pd(f.date).getDay()])} ${fmtD(f.date)}: ${s ? s.t + ', ' : ''}${wxT(f.tmax)}${f.rain ? ', ' + wxMm(f.rain) : ''}${merkedag(f.date).length ? ' · ' + merkedag(f.date).map(m => m.name).join(', ') : ''}`)}"><span class="wxs-t ${wet ? 'wet' : ''}"><span aria-hidden="true">${s ? s.e : ''}</span>${wxT(f.tmax)}</span><span class="wxs-w">${WD[pd(f.date).getDay()].toUpperCase()}</span></span>`; }).join('')}</a>`;
+  return `<div class="wx-strip" aria-label="Værvarsel fra MET (yr)">${fc.map(f => { const s = wxSym(f.symbol), wet = f.rain >= 0.5;
+    return `<span class="wxs-d ${f.date === C.today ? 'today' : ''}" data-wxd="${f.date}" tabindex="0" aria-label="${esc(`${cap(WDL[pd(f.date).getDay()])} ${fmtD(f.date)}: ${s ? s.t + ', ' : ''}${wxT(f.tmax)}${f.rain ? ', ' + wxMm(f.rain) : ''}`)}"><span class="wxs-t ${wet ? 'wet' : ''}"><span aria-hidden="true">${s ? s.e : ''}</span>${wxT(f.tmax)}</span><span class="wxs-w">${WD[pd(f.date).getDay()].toUpperCase()}</span></span>`; }).join('')}</div>`;
 }
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-wxjump]'); if (!a) return; e.preventDefault(); UI.wxTab = 'varsel'; const c = document.querySelector('[data-pltour="vaer"]'); if (c) c.scrollIntoView({behavior: 'smooth', block: 'center'}); });
 function weatherCardHtml(){
@@ -1696,7 +1724,7 @@ function revPeriodCardHtml(){
   const effPts = [];
   const cols = rows.map((x, i) => {
     const d = x.b.from, w = g === 'dag' ? wxDay(d) : null, note = g === 'dag' ? noteOf(d) : null;
-    const top = `<span class="rw-wx">${w ? `<span class="rw-sym" title="${esc(wxTip(w))}" aria-hidden="true">${w.sym ? w.sym.e : ''}</span><span>${wxT(w.tmax)}</span>${w.rain >= 0.5 ? `<span class="rw-mm">${nf1.format(w.rain)} mm</span>` : ''}` : ''}</span>`;
+    const top = `<span class="rw-wx">${w ? `<span class="rw-sym" data-wxd="${d}" aria-label="${esc(wxTip(w))}">${w.sym ? w.sym.e : ''}</span><span>${wxT(w.tmax)}</span>${w.rain >= 0.5 ? `<span class="rw-mm">${nf1.format(w.rain)} mm</span>` : ''}` : ''}</span>`;
     const wl = g === 'dag' && UI.per.cmp === 'yoy' && x.cb ? wxDay(x.cb.from) : null;
     const cbTxt = x.cb ? ` (${fmtD(x.cb.from)}${x.cb.to !== x.cb.from ? '–' + fmtD(x.cb.to) : ''}${pd(x.cb.from).getFullYear()})` : '';
     const rb = `<span class="rw-b rw-ly" style="height:${x.p && x.p.rev != null ? pc(x.p.rev, RS) : 0}" title="${esc(`${lyName}: ${x.p && x.p.rev != null ? kr(x.p.rev) : 'mangler tall'}${cbTxt}`)}"></span><span class="rw-b ${x.part ? 'rw-cw part' : 'rw-cw'}" style="height:${x.a.rev != null ? pc(x.a.rev, RS) : 0}" title="${esc(x.a.rev != null ? `${x.part ? 'Så langt' : 'Omsetning'}: ${kr(x.a.rev)}` : 'Mangler tall')}"></span>`;
@@ -1707,7 +1735,7 @@ function revPeriodCardHtml(){
     const hb = hrsOn ? `<span class="rw-b rw-pw" style="height:${x.p && x.p.min != null ? pc(x.p.min / 60, HS) : 0}" title="${esc(`${lyName}: ${x.p && x.p.min != null ? hrs(x.p.min) + ' t' : 'mangler'}`)}"></span><span class="rw-b ${x.fut ? 'rw-hr plan' : x.part ? 'rw-hr part' : 'rw-hr'}" style="height:${hm != null ? pc(hm / 60, HS) : 0}" title="${esc(`${x.fut ? 'Planlagt' : 'Timer'}: ${hm != null ? hrs(hm) + ' t' : '–'}${e ? ' · effektivitet ' + nf0.format(Math.round(e.v)) + ' kr/t' : ''}`)}"></span>` : '';
     const label = dense && g === 'dag' ? String(pd(d).getDate()) : bLabel(x.b, g), sub = dense && g === 'dag' ? cap(WD[pd(d).getDay()]).slice(0, 2) : bSub(x.b, g);
     const attr = g === 'dag' ? ` data-noteday="${d}" title="Trykk for dagsnotat"` : '';
-    return `<button type="button" class="cc-col ${x.part ? 'today' : ''} ${g === 'dag' && UI.noteDay === d ? 'sel' : ''} ${g === 'dag' ? 'clk' : ''}"${attr}${g !== 'dag' ? ' tabindex="-1"' : ''}>${note ? '<span class="cc-note" aria-label="Dagsnotat"></span>' : ''}${top}<span class="cc-rev">${rb}${budTick}</span>${hrsOn ? `<span class="cc-hrs">${hb}</span>` : ''}<span class="rw-day">${label}</span><span class="rw-dt notranslate">${sub}</span>${bucketMd(x.b)}${wl ? `<span class="rw-lywx" title="${esc('Samme dag i fjor: ' + wxTip(wl))}"><span aria-hidden="true">${wl.sym ? wl.sym.e : ''}</span> ${wxT(wl.tmax)}</span>` : ''}${hrsOn ? `<span class="cc-eff">${e ? nf0.format(Math.round(e.v)) : '–'}</span>` : ''}</button>`;
+    return `<button type="button" class="cc-col ${x.part ? 'today' : ''} ${g === 'dag' && UI.noteDay === d ? 'sel' : ''} ${g === 'dag' ? 'clk' : ''}"${attr}${g !== 'dag' ? ' tabindex="-1"' : ''}>${note ? '<span class="cc-note" aria-label="Dagsnotat"></span>' : ''}${top}<span class="cc-rev">${rb}${budTick}</span>${hrsOn ? `<span class="cc-hrs">${hb}</span>` : ''}<span class="rw-day">${label}</span><span class="rw-dt notranslate">${sub}</span>${bucketMd(x.b)}${wl ? `<span class="rw-lywx" data-wxd="${x.cb.from}" aria-label="${esc('Samme dag i fjor: ' + wxTip(wl))}"><span aria-hidden="true">${wl.sym ? wl.sym.e : ''}</span> ${wxT(wl.tmax)}</span>` : ''}${hrsOn ? `<span class="cc-eff">${e ? nf0.format(Math.round(e.v)) : '–'}</span>` : ''}</button>`;
   });
   // Linje for effektiviteten over timesøylene (egen skala, verdiene står under datoene)
   let line = '';
@@ -1904,8 +1932,6 @@ function vHome(){
   }
 
 
-  // Personal: vaktplanen fra Planday (denne uka) – samme kort vises på Økonomi
-  if (staffOn) cards.push(staffCardHtml());
 
   // Booking: bookinger fra Easytable
   if (bookOn){
@@ -1922,39 +1948,24 @@ function vHome(){
         <div class="tile ${big ? 'amber' : ''}"><span class="lbl">Store selskaper</span><span class="big">${big}</span><span class="small muted">neste 7 dager</span></div>
       </div>${et.error ? `<div class="small" style="color:var(--amber)">${esc(et.error)}</div>` : ''}`;
     }
-    cards.push(`<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Booking</h3><button class="btn sm" data-go="booking">Åpne Booking</button></div>${body}</div>`);
+    cards.unshift(`<div class="card grid home-card home-wide" style="gap:12px" data-pltour="booking"><div class="row between"><h3>Booking</h3><button class="btn sm" data-go="booking">Åpne Booking</button></div>${body}</div>`);
   }
 
-  // P/L: siste måned mot samme måned i fjor, og hittil i år mot samme periode i fjor
-  if (plOn){
-    if (!PL_HOME) loadPlHome();
-    let body;
-    if (PL_HOME && PL_HOME.err) body = `<div class="muted small">${esc(PL_HOME.err)}</div>`;
-    else if (!PL_HOME || PL_HOME.loading) body = '<div class="muted small">Henter …</div>';
-    else body = plHomeHtml(PL_HOME.items || [], today);
-    cards.push(`<div class="card grid home-card home-wide" style="gap:12px"><div class="row between"><h3>Økonomi</h3><button class="btn sm" data-go="pl">Åpne Økonomi</button></div>${body}</div>`);
-  }
-
-  // Rekkefølgen er laget for ledelsen: nøkkeltallene først, så modulene og de neste 14 dagene. Kalender, full
-  // værvisning og Restoq-innsikt ligger nederst.
+  // Rekkefølgen er laget for ledelsen: nøkkeltallene først (omsetning, omsetning og timer), så Booking, Dispo og lager og Benchmark.
   // Omsetning i dag og i går fra kassen (administrator og P/L-tilgang)
   if (MODE_API && (PERMS.admin || plOn)) h += katriaCardHtml();
   // Omsetningsutvikling for valgt periode (uke, måned, kvartal, år eller egen) mot i fjor eller forrige periode, med vær,
   // merkedager og dagsnotater; timer og kr per time fra Planday
   if (MODE_API && (PERMS.admin || plOn)) h += revPeriodCardHtml();
   if (!cards.length) h += '<div class="card"><div class="empty">Du har ikke tilgang til noen moduler ennå. Ta kontakt med administratoren.</div></div>';
+  // Booking først, så Dispo og lager
   h += `<div class="grid home-grid">${cards.join('')}</div>`;
-  // Neste 14 dager: merkedager, vær, store selskaper, bemanning mot budsjett og alvorlige avvik
-  h += aheadCardHtml({plOn, bookOn, dispoOn});
   // Benchmark mot andre restauranter (samme tilgang som omsetningstallene)
   if (MODE_API && (PERMS.admin || plOn)) h += benchCardHtml();
-  // Kalender: bestillingsfrister, leveranser, omsetning og (med Staff-tilgang) timer og effektivitet
-  if (dispoOn) h += calHtml();
-  // Været i detalj (varselet står også i stripa ved klokka)
-  if (MODE_API) h += weatherCardHtml();
+  // Personal, Økonomi, Neste 14 dager, Kalender og Vær vises ikke lenger på Oversikt (desember 2026); været står i stripa ved
+  // klokka og over dagene i grafen, med detaljer når pekeren er over ikonet.
   // Restoq-innsikt vises ikke på Oversikt (den ligger på Økonomi); insH regnes likevel ut for stjernene på nøkkeltallene
   $('#view').innerHTML = h;
-  if (dispoOn) bindCal();
   bindKf($('#view'));
 }
 /* Leverandør-topplister på Oversikt: hvem som betyr mest, og hvem som koster mest i gebyrer, frister og feil. */

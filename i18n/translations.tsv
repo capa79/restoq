@@ -3601,3 +3601,14 @@ Restoq har ikke tilgang til stempelklokka (faktisk jobbede timer).	Restoq has no
 Restoq-appen i Planday må ha tilgangen	The Restoq app in Planday needs the permission	Die Restoq-App in Planday braucht die Berechtigung	Aplikacja Restoq w Planday potrzebuje uprawnienia	La app Restoq en Planday necesita el permiso
 . Legg den til under Innstillinger → API-tilgang i Planday, godkjenn appen på nytt og lim inn det nye tokenet under.	. Add it under Settings → API access in Planday, approve the app again and paste the new token below.	. Fügen Sie sie unter Einstellungen → API-Zugang in Planday hinzu, genehmigen Sie die App erneut und fügen Sie das neue Token unten ein.	. Dodaj je w Ustawienia → Dostęp do API w Planday, zatwierdź aplikację ponownie i wklej nowy token poniżej.	. Añádelo en Ajustes → Acceso a la API de Planday, vuelve a aprobar la app y pega el nuevo token abajo.
 Stempelklokka kunne ikke sjekkes nå.	The punch clock could not be checked right now.	Die Stempeluhr konnte gerade nicht geprüft werden.	Nie udało się teraz sprawdzić rejestratora czasu.	Ahora no se pudo comprobar el reloj de fichaje.
+Temperatur	Temperature	Temperatur	Temperatura	Temperatura
+Nedbør	Precipitation	Niederschlag	Opady	Precipitación
+Snø	Snow	Schnee	Śnieg	Nieve
+Vind	Wind	Wind	Wiatr	Viento
+Sol	Sun	Sonne	Słońce	Sol
+Skydekke	Cloud cover	Bewölkung	Zachmurzenie	Nubosidad
+Klart	Clear	Klar	Bezchmurnie	Despejado
+Delvis skyet	Partly cloudy	Teilweise bewölkt	Częściowe zachmurzenie	Parcialmente nublado
+Skyet	Cloudy	Bewölkt	Pochmurno	Nublado
+Målt ved	Measured at	Gemessen an	Zmierzone na	Medido en
+Varsel fra MET (yr)	Forecast from MET (yr)	Vorhersage von MET (yr)	Prognoza z MET (yr)	Previsión de MET (yr)
