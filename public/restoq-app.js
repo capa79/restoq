@@ -613,12 +613,13 @@ const D_TOUR = [
   {sel: '[data-dtour="waste"]', t: 'Bruk først', x: 'Varer som går ut på dato før de er brukt opp. Bruk dem først, eller bestill mindre neste gang.'},
   {sel: '[data-dtour="rank"]', t: 'Leverandørene', x: 'Volum, sortiment, gebyrer, betalingsfrister og feilleveranser de siste 90 dagene. «?» forklarer hver liste.'},
   {sel: '[data-dtour="audit"]', t: 'Revisjon av leverandører og priser', x: 'Claude går gjennom innkjøpstallene og foreslår hvor dere kan spare.'},
-  {sel: '.supadd', t: 'Legg til leverandører', x: 'Alle måtene samlet: skriv inn selv (navn og adresse hentes fra Enhetsregisteret), les fra faktura, hent fra Tripletex eller importer en vareliste med leverandørkolonne.'},
+  {sel: '.supadd:not([data-dtour])', t: 'Legg til leverandører', x: 'Alle måtene samlet: skriv inn selv (navn og adresse hentes fra Enhetsregisteret), les fra faktura, hent fra Tripletex eller importer en vareliste med leverandørkolonne.'},
   {sel: '[data-dtour="supsearch"]', t: 'Leverandørkartoteket', x: 'Søk på leverandør, vare, varenummer, kategori, org.nr., sted eller kontaktperson. Søker du på en vare, vises leverandørene som har den. Filtrer på faktura- eller kontantleverandører (kort, utlegg, kontant). På mobil kan du sveipe en leverandør til venstre for å slette den, eller bruke «Slett leverandør» under Rediger. Velg liste eller kort, og huk av «Mangler info» for å finne leverandører uten org.nr. eller kontonummer.'},
   {sel: '#supNew', t: 'Ny leverandør', x: 'Snarvei til å legge inn en leverandør for hånd. «Rediger» på hver leverandør endrer kontaktinfo, kontonummer, leveringsdager, ledetid og gebyrer.'},
   {sel: '.vt-nav', t: 'Varer og varetelling', x: '«Varer og beholdning» er sortimentet med beregnet beholdning. «Varetelling» er der dere teller lageret, helst siste dag i måneden.'},
   {sel: '#vNew1', t: 'Ny vare', x: 'Legg inn en vare for hånd. «Importer varer» henter fra Excel/CSV eller faktura. En vare slettes fra varedetaljene.'},
-  {sel: '[data-dtour="vlist"]', t: 'Finn varer', x: 'Søk og filtrer på status, leverandør og lagertype. Trykk på en vare for detaljer, forbruk og innstillinger.'},
+  {sel: '[data-dtour="itemadd"]', t: 'Legg til varer', x: 'Alle måtene å legge inn varer på: skriv inn selv, les fra faktura, hent fra Tripletex eller importer en vareliste.'},
+  {sel: '[data-dtour="vlist"]', t: 'Varekartoteket', x: 'Søk på vare, varenummer, leverandør, kategori eller lagertype, og filtrer på status. «Finnes hos flere leverandører» og «Billigere hos annen leverandør» viser varer dere kan kjøpe billigere et annet sted. Velg liste eller kort, og trykk på en vare for detaljer.'},
   {sel: '[data-dtour="osup"]', t: 'Velg leverandør', x: 'Én bestilling per leverandør. Tallet viser hvor mange varer som har forslag.'},
   {sel: '[data-dtour="ofilter"]', t: 'Hva vil du bestille?', x: 'Velg lagertype (kjøl, frys, tørr) og kategori. Bestillingen tar bare med varene du ser.'},
   {sel: '[data-dtour="ofoot"]', t: 'Fullfør bestillingen', x: 'Kopier eller last ned lista til leverandøren, og lagre som bestilt. Da regnes den med i beholdningen og i varemottaket.'},
@@ -2956,8 +2957,11 @@ function vVarerSide(){
 function vVarer(){
   const nOut = C.items.filter(r => r.discontinued).length;
   let rows = UI.vStatus === 'utgatt' ? C.items.filter(r => r.discontinued) : C.items.filter(r => !r.discontinued);
-  const sq = UI.vSearch.trim().toLowerCase();
-  if (sq) rows = rows.filter(r => (r.name+' '+r.no+' '+r.cat).toLowerCase().includes(sq));
+  // Søk: hvert ord må finnes i vare, varenr., leverandør, kategori, lagertype eller enhet
+  const setV = SET(); const toksV = SUP_SEARCH_NORM(UI.vSearch).split(/\s+/).filter(Boolean);
+  if (toksV.length) rows = rows.filter(r => { const hay = SUP_SEARCH_NORM([r.name, r.no, r.sup, setV.suppliers[r.sup]?.name, catLabel(catOf(r).group, catOf(r).cat), r.stor, r.unit, r.area].join(' ')); return toksV.every(t => hay.includes(t)); });
+  if (UI.vAlt === 'flere') rows = rows.filter(r => altsFor(r).length);
+  else if (UI.vAlt === 'billigere') rows = rows.filter(r => cheaperAlt(r));
   if (UI.vSup) rows = rows.filter(r => r.sup === UI.vSup);
   if (UI.vStore) rows = rows.filter(r => r.stor === UI.vStore);
   if (UI.vGroup) rows = rows.filter(r => catOf(r).group === UI.vGroup);
@@ -2967,29 +2971,77 @@ function vVarer(){
   const get = r => key==='cover' ? (r.cover ?? 1e9) : key==='name' ? r.name : r[key];
   rows = [...rows].sort((a,b) => { const x = get(a), y = get(b); return (typeof x === 'string' ? x.localeCompare(y,'nb') : x - y) * dir; });
   const th = (k,l,n) => `<th class="sort ${n?'n':''}" data-sort="${k}">${l}${UI.vSort===k?(UI.vDir>0?' ▲':' ▼'):''}</th>`;
-  let h = `<div class="row between"><div><h2>Varer og beholdning</h2><div class="muted">${rows.length} av ${C.items.length} varer · trykk på en vare for detaljer og innstillinger</div></div><div class="row"><a class="btn" href="/restoq-varemal.xlsx" download>Last ned Excel-mal</a><button class="btn" id="vNew" ${roM()}>Importer varer</button><button class="btn primary" id="vNew1" ${roM()}>+ Ny vare</button></div></div>`;
+  const vView = (UI.vView || (innerWidth < 700 ? 'kort' : 'liste')) === 'kort' ? 'kort' : 'liste';
+  let h = `<div class="row between"><div><h2>Varer og beholdning</h2><div class="muted">${rows.length} av ${C.items.length} varer · trykk på en vare for detaljer og innstillinger</div></div><div class="row"><button class="btn" id="vNew" ${roM()}>Importer varer</button><button class="btn primary" id="vNew1" ${roM()}>+ Ny vare</button></div></div>`;
+  h += itemAddOptionsHtml(C.items.length);
   const nNoSupV = C.items.filter(r => isNoSup(r.sup)).length;
   if (nNoSupV) h += `<div class="note warn"><div><b>${nNoSupV} <span>varer uten leverandør.</span></b> <span>Koble dem til riktig leverandør, så kommer de med i bestillingsforslag og fakturakontroll. Restoq foreslår leverandør ut fra fakturaene dere har registrert.</span></div>${S.canManage || !MODE_API ? '<button class="btn primary" data-supmatch>Koble til leverandør</button>' : ''}</div>`;
-  h += `<div class="card grid" style="gap:10px" data-dtour="vlist"><input type="search" id="vSearch" placeholder="Søk navn, varenummer eller kategori" value="${esc(UI.vSearch)}">
+  h += `<div class="card grid" style="gap:10px" data-dtour="vlist"><input type="search" id="vSearch" placeholder="Søk på vare, varenr., leverandør, kategori eller lagertype" value="${esc(UI.vSearch)}" aria-label="Søk i varekartoteket">
     <div class="row"><div class="chips"><button class="chip ${!UI.vStatus?'on':''}" data-vs="">Alle</button>${['bestill','snart','ok','tell','behov'].map(s=>`<button class="chip ${UI.vStatus===s?'on':''}" data-vs="${s}">${STATUS[s][0]}</button>`).join('')}<button class="chip ${UI.vStatus==='svinn'?'on':''}" data-vs="svinn">Svinnrisiko</button>${nOut ? `<button class="chip ${UI.vStatus==='utgatt'?'on':''}" data-vs="utgatt">Ute av sortiment (${nOut})</button>` : ''}${C.items.some(noCat) ? `<button class="chip need ${UI.vStatus==='nocat'?'on':''}" data-vs="nocat">Mangler kategori/lager (${C.items.filter(noCat).length})</button>` : ''}</div>
-    <select id="vSup" style="width:auto"><option value="">Alle leverandører</option>${Object.keys(SET().suppliers).map(c=>`<option value="${esc(c)}" translate="no" ${UI.vSup===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
+    <select id="vSup" style="width:auto"><option value="">Alle leverandører</option>${Object.keys(SET().suppliers).sort((a,b)=>(SET().suppliers[a].name||a).localeCompare(SET().suppliers[b].name||b,'nb')).map(c=>`<option value="${esc(c)}" translate="no" ${UI.vSup===c?'selected':''}>${esc(SET().suppliers[c].name || c)}</option>`).join('')}</select>
     <select id="vGroup" style="width:auto"><option value="">Alle kategorier</option>${CATS().map(g => `<option value="${esc(g.name)}" ${UI.vGroup===g.name?'selected':''}>${esc(g.name)}</option>`).join('')}</select>${S.canManage || !MODE_API ? '<button class="btn sm" id="vCats" title="Hovedkategorier og underkategorier for innkjøp">Kategorier</button>' : ''}
-    <select id="vStore" style="width:auto"><option value="">Alle lager</option>${STORES.map(s=>`<option value="${s}" ${UI.vStore===s?'selected':''}>${s}</option>`).join('')}</select></div></div>`;
-  h += `<div class="card flush"><div class="tblwrap" style="max-height:calc(100vh - 330px)"><table><thead><tr>${th('name','Vare')}<th>Status</th>${th('stockNow','Har nå',1)}${th('open','Åpne ordre',1)}${th('usageWeek','Bruk/uke',1)}${th('cover','Holder')}<th>Tom ca.</th>${th('sugg','Forslag',1)}${th('value','Verdi',1)}</tr></thead><tbody>
-    ${rows.map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub">${esc(r.sup)} ${esc(r.no)} · ${catOf(r).cat ? esc(catLabel(catOf(r).group, catOf(r).cat)) : '<span class="need">velg kategori</span>'} · ${STORES.includes(r.stor) ? esc(r.stor) : '<span class="need">velg lager</span>'} · ${esc(r.unit)}${r.wasteRisk?' · <span style="color:var(--amber);font-weight:600">bruk først</span>':''}${r.discontinued?' · <span class="pill p-behov">Ute av sortiment</span>':''}${altsFor(r).length?` · <span class="altbadge" title="Kjøpes også hos andre leverandører">${altsFor(r).length+1} leverandører</span>`:''}</div></td><td>${pill(r.status)}</td><td class="n">${r.countDate?q(r.stockNow):'–'}</td><td class="n">${r.open?q(r.open):''}</td><td class="n">${q(r.usageWeek)}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap">${r.countDate?coverBar(r):''}<span class="tab">${r.countDate?coverTxt(r):''}</span></div></td><td>${r.countDate&&r.runsOut?fmtD(r.runsOut):''}</td><td class="n">${r.sugg?'<b>'+q(r.sugg)+'</b>':''}</td><td class="n">${r.countDate?kr(r.value):''}</td></tr>`).join('') || '<tr><td colspan="9"><div class="empty">Ingen varer passer filteret.</div></td></tr>'}
+    <select id="vStore" style="width:auto"><option value="">Alle lager</option>${STORES.map(s=>`<option value="${s}" ${UI.vStore===s?'selected':''}>${s}</option>`).join('')}</select>
+    <select id="vAlt" style="width:auto" aria-label="Andre leverandører"><option value="">Alle varer</option><option value="flere" ${UI.vAlt==='flere'?'selected':''}>Finnes hos flere leverandører (${C.items.filter(r => !r.discontinued && altsFor(r).length).length})</option><option value="billigere" ${UI.vAlt==='billigere'?'selected':''}>Billigere hos annen leverandør (${C.items.filter(r => !r.discontinued && cheaperAlt(r)).length})</option></select>
+    <div class="chips" role="group" aria-label="Visning"><button class="chip ${vView==='liste'?'on':''}" data-vview="liste">Liste</button><button class="chip ${vView==='kort'?'on':''}" data-vview="kort">Kort</button></div></div>
+    <div class="small muted"><b>${rows.length}</b> <span>av</span> ${C.items.length} <span>varer</span>${UI.vSearch || UI.vSup || UI.vStore || UI.vGroup || UI.vStatus || UI.vAlt ? ` · <a href="#" id="vClear">Nullstill</a>` : ''}</div></div>`;
+  if (vView === 'kort') h += rows.length ? `<div class="grid g3 vcards">${rows.map(itemCardHtml).join('')}</div>` : '<div class="card"><div class="empty">Ingen varer passer filteret.</div></div>';
+  else h += `<div class="card flush"><div class="tblwrap" style="max-height:calc(100vh - 330px)"><table><thead><tr>${th('name','Vare')}<th>Status</th>${th('stockNow','Har nå',1)}${th('open','Åpne ordre',1)}${th('usageWeek','Bruk/uke',1)}${th('cover','Holder')}<th>Tom ca.</th>${th('sugg','Forslag',1)}${th('value','Verdi',1)}</tr></thead><tbody>
+    ${rows.map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub">${esc(r.sup)} ${esc(r.no)} · ${catOf(r).cat ? esc(catLabel(catOf(r).group, catOf(r).cat)) : '<span class="need">velg kategori</span>'} · ${STORES.includes(r.stor) ? esc(r.stor) : '<span class="need">velg lager</span>'} · ${esc(r.unit)}${r.wasteRisk?' · <span style="color:var(--amber);font-weight:600">bruk først</span>':''}${r.discontinued?' · <span class="pill p-behov">Ute av sortiment</span>':''}${altHtml(r)}</div></td><td>${pill(r.status)}</td><td class="n">${r.countDate?q(r.stockNow):'–'}</td><td class="n">${r.open?q(r.open):''}</td><td class="n">${q(r.usageWeek)}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap">${r.countDate?coverBar(r):''}<span class="tab">${r.countDate?coverTxt(r):''}</span></div></td><td>${r.countDate&&r.runsOut?fmtD(r.runsOut):''}</td><td class="n">${r.sugg?'<b>'+q(r.sugg)+'</b>':''}</td><td class="n">${r.countDate?kr(r.value):''}</td></tr>`).join('') || '<tr><td colspan="9"><div class="empty">Ingen varer passer filteret.</div></td></tr>'}
   </tbody></table></div></div>`;
   $('#view').innerHTML = h;
-  $('#vSearch').oninput = e => { UI.vSearch = e.target.value; render(); };
+  $('#vSearch').oninput = e => { UI.vSearch = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#vSearch'); if (n){ n.focus(); n.setSelectionRange(pos, pos); } };
   document.querySelectorAll('[data-supmatch]').forEach(b => b.onclick = () => supMatchModal());
   document.querySelectorAll('[data-vs]').forEach(b => b.onclick = () => { UI.vStatus = b.dataset.vs; render(); });
   $('#vSup').onchange = e => { UI.vSup = e.target.value; render(); };
   $('#vStore').onchange = e => { UI.vStore = e.target.value; render(); };
   $('#vGroup').onchange = e => { UI.vGroup = e.target.value; render(); };
+  $('#vAlt').onchange = e => { UI.vAlt = e.target.value; render(); };
+  document.querySelectorAll('[data-vview]').forEach(b => b.onclick = () => { UI.vView = b.dataset.vview; render(); });
+  const vcl = $('#vClear'); if (vcl) vcl.onclick = e => { e.preventDefault(); UI.vSearch = ''; UI.vSup = ''; UI.vStore = ''; UI.vGroup = ''; UI.vStatus = ''; UI.vAlt = ''; render(); };
+  bindItemAddOptions();
   const vc = $('#vCats'); if (vc) vc.onclick = () => categoriesModal(() => render());
   document.querySelectorAll('[data-sort]').forEach(t => t.onclick = () => { const k = t.dataset.sort; if (UI.vSort === k) UI.vDir *= -1; else { UI.vSort = k; UI.vDir = k==='name'||k==='cover' ? 1 : -1; } render(); });
   $('#vNew').onclick = addItemsModal;
   $('#vNew1').onclick = () => newItemModal();
   bindItemRows();
+}
+/** Billigste annen leverandør for samme vare, hvis den er minst 2 % billigere (sammenlignbar pris). */
+function cheaperAlt(r){
+  if (!r.price) return null; let best = null;
+  altsFor(r).forEach(o => { if (!o.price) return; const c = comparePrice(r, r.price, o); if (c.d != null && c.d < -2 && (!best || c.d < best.d)) best = {o, d: c.d, eq: c.eq}; });
+  return best;
+}
+function altHtml(r){
+  const alts = altsFor(r); if (!alts.length) return '';
+  const ch = cheaperAlt(r); const set = SET();
+  return ` · <span class="altbadge" title="Samme vare finnes hos ${alts.map(o => esc(set.suppliers[o.sup]?.name || o.sup)).join(', ')}">${alts.length + 1} leverandører</span>`
+    + (ch ? ` <span class="pill p-cheap" title="Sammenlignbar pris ${kr(ch.eq)} mot ${kr(r.price)}">Billigere hos <span translate="no">${esc(set.suppliers[ch.o.sup]?.name || ch.o.sup)}</span> ${nf0.format(ch.d)} %</span>` : '');
+}
+function itemCardHtml(r){
+  const c = catOf(r);
+  return `<div class="card grid click vcard" data-item="${esc(r.id)}" style="gap:6px"><div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div><div class="iname" translate="no">${esc(r.name)}</div><div class="isub" translate="no">${esc(SET().suppliers[r.sup]?.name || r.sup)} · ${esc(r.no)}</div></div>${pill(r.status)}</div>
+    <div class="isub">${c.cat ? esc(catLabel(c.group, c.cat)) : '<span class="need">velg kategori</span>'} · ${STORES.includes(r.stor) ? esc(r.stor) : '<span class="need">velg lager</span>'} · ${esc(r.unit)}${r.discontinued ? ' · <span class="pill p-behov">Ute av sortiment</span>' : ''}</div>
+    <dl class="kv"><dt>Har nå</dt><dd>${r.countDate ? q(r.stockNow) + ' ' + esc(r.unit) : '–'}${r.countDate && r.cover != null ? ' · <span class="muted">' + coverTxt(r) + '</span>' : ''}</dd>${r.price ? `<dt>Pris</dt><dd>${kr(r.price)}<span translate="no">/${esc(r.unit)}</span></dd>` : ''}${r.sugg ? `<dt>Forslag</dt><dd><b>${q(r.sugg)}</b></dd>` : ''}${r.countDate && r.value ? `<dt>Verdi</dt><dd>${kr(r.value)}</dd>` : ''}</dl>
+    ${altsFor(r).length ? `<div class="small">${altHtml(r).replace(/^ · /, '')}</div>` : ''}</div>`;
+}
+/** «Legg til varer» – samme oppsett som for leverandører */
+function itemAddOptionsHtml(nItems){
+  if (!S.canManage || PL_ONLY) return '';
+  const ai = !!S.features?.readInvoice; const ac = (S.integrations || {}).accounting || {};
+  const opt = (icon, title, text, btn) => `<div class="supadd-opt"><div class="supadd-h"><span class="supadd-ic" aria-hidden="true">${icon}</span><b>${title}</b></div><div class="small muted">${text}</div><div class="supadd-btn">${btn}</div></div>`;
+  const opts = [
+    opt('✍️', 'Skriv inn selv', 'Én vare om gangen: navn, leverandør, pris, enhet, lagertype og kategori.', `<button class="btn primary" id="iaManual">+ Ny vare</button>`),
+    opt('📄', 'Les fra faktura', ai ? 'Last opp en faktura (PDF, bilde eller EHF). Claude leser varelinjene og prisene, og du godkjenner før de lagres.' : 'Registrer fakturaen og varelinjene manuelt. Automatisk lesing er ikke slått på.', `<button class="btn" id="iaInv">Velg faktura</button>`),
+    ai && ac.available ? opt('🔗', 'Hent fra Tripletex', ac.connected ? 'Henter leverandørfakturaene fra de siste ukene med varelinjer. Du velger hva som skal med.' : 'Koble til Tripletex, så hentes varene fra de bokførte fakturaene.', ac.connected ? `<button class="btn" id="iaTtx">Hent fra Tripletex</button>` : `<button class="btn" data-go="oppsett:integrasjoner">Koble til Tripletex</button>`) : '',
+    opt('📊', 'Fra vareliste (Excel/CSV)', 'Importer en hel vareliste. Last ned malen hvis du vil ha riktige kolonner. Leverandører som mangler, opprettes.', `<button class="btn" id="iaSheet">Importer vareliste</button><div class="small" style="text-align:center;margin-top:6px"><a href="/restoq-varemal.xlsx" download>Last ned Excel-mal</a></div>`),
+  ].filter(Boolean);
+  return `<details class="card supadd" data-dtour="itemadd" ${nItems < 10 ? 'open' : ''}><summary><b>Legg til varer</b> <span class="small muted">· ${opts.length} måter</span></summary><div class="supadd-grid">${opts.join('')}</div><div class="small muted">Varer opprettes også når du registrerer fakturaer under Varemottak og kontroll, og når du teller en vare som ikke finnes fra før.</div></details>`;
+}
+function bindItemAddOptions(){
+  const m = $('#iaManual'); if (m) m.onclick = () => newItemModal();
+  const i = $('#iaInv'); if (i) i.onclick = () => S.features?.readInvoice ? itemsFromInvoiceModal() : invoiceModal();
+  const t = $('#iaTtx'); if (t) t.onclick = () => { wzOpenAt(1); wzTtxModal(); };
+  const sh = $('#iaSheet'); if (sh) sh.onclick = () => importItemsModal();
 }
 function bindItemRows(){ document.querySelectorAll('[data-item]').forEach(el => el.onclick = e => { if (e.target.closest('button,input')) return; itemDrawer(el.dataset.item); }); }
 
