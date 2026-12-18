@@ -1440,7 +1440,10 @@ function perStripHtml(hrsAll){
     const md = []; for (let d = r.from; d <= r.to && md.length < 40; d = addDays(d, 1)) merkedag(d).forEach(m => md.push(m.short));
     const mdTxt = md.length ? `<div class="ps-md">${esc(md.slice(0, 2).join(', '))}${md.length > 2 ? ` +${md.length - 2}` : ''}</div>` : '';
     if (fut) return `<button class="ps-card fut" data-perjump="${UI.per.off + dx}"><div class="ps-h"><b>${esc(r.label)}</b> <span class="muted small notranslate">${esc(r.sub)}</span></div><div class="muted small">Fremtidig</div>${mdTxt}</button>`;
-    const v = bucketVals(r, hrsAll && hrsAll.days), eff = v.rev != null && v.min ? v.rev / (v.min / 60) : null;
+    const v = bucketVals(r, hrsAll && hrsAll.days);
+    // Kr per time som i timekortet: bare hele dager med både omsetning og timer
+    let er = 0, em = 0; const hd = (hrsAll && hrsAll.days) || {}; for (let d = r.from; d <= r.to && d < C.today; d = addDays(d, 1)){ const x = dayRev(d); if (x && hd[d]){ er += x.v; em += hd[d]; } }
+    const eff = em ? er / (em / 60) : null;
     const now = r.from <= C.today && r.to >= C.today;
     return `<button class="ps-card ${dx === 0 ? 'on' : ''}" data-perjump="${UI.per.off + dx}"><div class="ps-h"><b>${esc(r.label)}</b>${now ? ' <span class="ps-now">nå</span>' : ''} <span class="muted small notranslate">${esc(r.sub)}</span></div>
       <div class="ps-r"><span>Omsetning</span><b>${v.rev != null ? kr(v.rev) : '–'}</b></div><div class="ps-r"><span>Timer</span><b>${v.min != null ? hrs(v.min) + ' t' : '–'}</b></div><div class="ps-r"><span>Kr per time</span><b>${eff != null ? nf0.format(Math.round(eff)) : '–'}</b></div>${mdTxt}</button>`;
