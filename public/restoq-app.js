@@ -577,7 +577,7 @@ function renderTabs(nB){
   // Valgt fane synlig når fanelinja kan rulles (smale skjermer)
   const on = $('#tabs .on'); if (on && $('#tabs').scrollWidth > $('#tabs').clientWidth) on.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
-document.addEventListener('click', e => { if (e.target.closest('[data-ins-open]')) return; const g = e.target.closest('[data-go]'); if (g){ e.preventDefault(); if (g.dataset.sup) UI.sup = g.dataset.sup; if (g.dataset.sup) UI.delivery = null; go(g.dataset.go); } });
+document.addEventListener('click', e => { if (e.target.closest('[data-ins-open]')) return; const g = e.target.closest('[data-go]'); if (g){ e.preventDefault(); if (g.dataset.valt){ UI.vAlt = g.dataset.valt; UI.vTab = 'varer'; UI.vSearch = ''; UI.vSup = ''; UI.vStatus = ''; } if (g.dataset.sup) UI.sup = g.dataset.sup; if (g.dataset.sup) UI.delivery = null; go(g.dataset.go); } });
 const ro = () => S.canWrite ? '' : 'disabled';
 const roM = () => S.canWrite && S.canManage ? '' : 'disabled';
 const roNote = () => S.canWrite ? '' : `<div class="note warn">Du har bare lesetilgang. Eier må gi deg tilgang som Bidragsyter for at du skal kunne registrere.</div>`;
@@ -805,7 +805,7 @@ setInterval(() => { const el = document.getElementById('rqClock'); if (!el) retu
 function dispoKpiHtml(){
   const today = C.today, it = C.items, set = SET();
   const d30 = addDays(today, -30), d60 = addDays(today, -60), d90 = addDays(today, -90);
-  const kpi = (cls, lbl, big, sub, go, what, how) => `<button class="tile kpi ${cls}" ${go ? `data-go="${go}"` : ''}><span class="lbl">${lbl}</span>${qi(what, how)}<span class="big">${big}</span><span class="small muted">${sub}</span></button>`;
+  const kpi = (cls, lbl, big, sub, go, what, how) => { const [g, va] = String(go || '').split('|'); return `<button class="tile kpi ${cls}" ${g ? `data-go="${g}"` : ''} ${va ? `data-valt="${va}"` : ''}><span class="lbl">${lbl}</span>${qi(what, how)}<span class="big">${big}</span><span class="small muted">${sub}</span></button>`; };
   const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 : null;
   const out = [];
   // 1 Siste varetelling
@@ -855,11 +855,11 @@ function dispoKpiHtml(){
   const oo = S.orders.filter(o => o.status === 'bestilt'); const ov = oo.reduce((a, o) => a + (o.total || 0), 0);
   out.push(kpi(late ? 'amber' : 'blue', 'Åpne bestillinger', String(oo.length), oo.length ? `${kr(ov)}${late ? ` · ${late} forsinket` : ''}` : 'ingen åpne',
     'mottak', 'Bestillinger som er sendt, men ikke tatt imot ennå.', 'Bestillinger med status «bestilt». Forsinket betyr at forventet leveringsdato er passert uten registrert mottak.'));
-  // 8 Billigere hos annen leverandør
-  const ch = it.filter(r => !r.discontinued && r.price && cheaperAlt(r));
-  const save = ch.reduce((a, r) => { const c = cheaperAlt(r); return a + Math.max(0, r.price - (c.eq || 0)) * (r.usageWeek || 0) * 52 / 12; }, 0);
-  out.push(kpi(ch.length ? 'amber' : 'green', 'Billigere et annet sted', String(ch.length), ch.length ? `varer${save >= 1 ? ` · ca. ${kr(save)} spart per måned` : ''}` : 'ingen funnet',
-    'varer', 'Varer som finnes billigere hos en annen av leverandørene deres.', 'Samme vare hos annen leverandør, med sammenlignbar pris minst 2 % lavere. Mulig besparelse = prisforskjell × forbruk per måned.'));
+  // 8 Mulig besparelse: samme vare billigere hos en annen leverandør
+  const sv = altSaveTotals();
+  out.push(kpi(sv.n ? 'amber' : 'green', 'Mulig besparelse', sv.month >= 1 ? `${kr(sv.month)}<span class="kpi-unit">/mnd</span>` : sv.n ? '–' : '0 kr',
+    sv.n ? `${sv.year >= 1 ? `ca. <b>${kr(sv.year)}</b> per år · ` : ''}${sv.n} ${sv.n === 1 ? 'vare er' : 'varer er'} billigere hos en annen leverandør${sv.month < 1 ? ' (mangler forbruk)' : ''}` : 'ingen varer er billigere et annet sted',
+    'varer|billigere', 'Hva dere kan spare ved å kjøpe varer hos den leverandøren som har dem billigst.', 'For hver vare som finnes minst 2 % billigere hos en annen leverandør: prisforskjell (sammenlignbar pris) × forbruk per måned. Per år = per måned × 12. Varer uten beregnet forbruk teller ikke med i beløpet.'));
   // 9 Datakvalitet
   const noCat = it.filter(r => !r.discontinued && (!catOf(r).cat || !STORES.includes(r.stor))).length;
   const noSup = it.filter(r => !r.discontinued && isNoSup(r.sup)).length;
@@ -3381,7 +3381,7 @@ function vVarer(){
     <select id="vStore" style="width:auto"><option value="">Alle lager</option>${STORES.map(s=>`<option value="${s}" ${UI.vStore===s?'selected':''}>${s}</option>`).join('')}</select>
     <select id="vAlt" style="width:auto" aria-label="Andre leverandører"><option value="">Alle varer</option><option value="flere" ${UI.vAlt==='flere'?'selected':''}>Finnes hos flere leverandører (${C.items.filter(r => !r.discontinued && altsFor(r).length).length})</option><option value="billigere" ${UI.vAlt==='billigere'?'selected':''}>Billigere hos annen leverandør (${C.items.filter(r => !r.discontinued && cheaperAlt(r)).length})</option></select>
     <div class="chips" role="group" aria-label="Visning"><button class="chip ${vView==='liste'?'on':''}" data-vview="liste">Liste</button><button class="chip ${vView==='kort'?'on':''}" data-vview="kort">Kort</button></div></div>
-    <div class="small muted"><b>${rows.length}</b> <span>av</span> ${C.items.length} <span>varer</span>${UI.vSearch || UI.vSup || UI.vStore || UI.vGroup || UI.vStatus || UI.vAlt ? ` · <a href="#" id="vClear">Nullstill</a>` : ''}</div></div>`;
+    ${UI.vAlt === 'billigere' ? (() => { const t = altSaveTotals(); return t.month >= 1 ? `<div class="note ok small" style="margin:0"><div><b>Mulig besparelse: ca. ${kr(t.month)} per måned · ${kr(t.year)} per år</b> <span>ved å kjøpe disse varene hos leverandøren som har dem billigst.</span></div></div>` : ''; })() : ''}<div class="small muted"><b>${rows.length}</b> <span>av</span> ${C.items.length} <span>varer</span>${UI.vSearch || UI.vSup || UI.vStore || UI.vGroup || UI.vStatus || UI.vAlt ? ` · <a href="#" id="vClear">Nullstill</a>` : ''}</div></div>`;
   if (vView === 'kort') h += rows.length ? `<div class="grid g3 vcards">${rows.map(itemCardHtml).join('')}</div>` : '<div class="card"><div class="empty">Ingen varer passer filteret.</div></div>';
   else h += `<div class="card flush"><div class="tblwrap" style="max-height:calc(100vh - 330px)"><table><thead><tr>${th('name','Vare')}<th>Status</th>${th('stockNow','Har nå',1)}${th('open','Åpne ordre',1)}${th('usageWeek','Bruk/uke',1)}${th('cover','Holder')}<th>Tom ca.</th>${th('sugg','Forslag',1)}${th('value','Verdi',1)}</tr></thead><tbody>
     ${rows.map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub"><span translate="no">${esc(supNm(r.sup))}</span> · ${esc(r.no)} · ${catOf(r).cat ? esc(catLabel(catOf(r).group, catOf(r).cat)) : '<span class="need">velg kategori</span>'} · ${STORES.includes(r.stor) ? esc(r.stor) : '<span class="need">velg lager</span>'} · ${esc(r.unit)}${r.wasteRisk?' · <span style="color:var(--amber);font-weight:600">bruk først</span>':''}${r.discontinued?' · <span class="pill p-behov">Ute av sortiment</span>':''}${altHtml(r)}</div></td><td>${pill(r.status)}</td><td class="n">${r.countDate?q(r.stockNow):'–'}</td><td class="n">${r.open?q(r.open):''}</td><td class="n">${q(r.usageWeek)}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap">${r.countDate?coverBar(r):''}<span class="tab">${r.countDate?coverTxt(r):''}</span></div></td><td>${r.countDate&&r.runsOut?fmtD(r.runsOut):''}</td><td class="n">${r.sugg?'<b>'+q(r.sugg)+'</b>':''}</td><td class="n">${r.countDate?kr(r.value):''}</td></tr>`).join('') || '<tr><td colspan="9"><div class="empty">Ingen varer passer filteret.</div></td></tr>'}
@@ -3409,11 +3409,14 @@ function cheaperAlt(r){
   altsFor(r).forEach(o => { if (!o.price) return; const c = comparePrice(r, r.price, o); if (c.d != null && c.d < -2 && (!best || c.d < best.d)) best = {o, d: c.d, eq: c.eq}; });
   return best;
 }
+/** Mulig besparelse per måned ved å kjøpe varen hos billigste alternativ (prisforskjell × forbruk per måned) */
+function altSaveMonth(r){ const c = cheaperAlt(r); return c ? Math.max(0, r.price - (c.eq || 0)) * (r.usageWeek || 0) * 52 / 12 : 0; }
+function altSaveTotals(){ const its = C.items.filter(r => !r.discontinued && r.price && cheaperAlt(r)); const m = its.reduce((a, r) => a + altSaveMonth(r), 0); return {n: its.length, month: m, year: m * 12}; }
 function altHtml(r){
   const alts = altsFor(r); if (!alts.length) return '';
   const ch = cheaperAlt(r); const set = SET();
   return ` · <span class="altbadge" title="Samme vare finnes hos ${alts.map(o => esc(set.suppliers[o.sup]?.name || o.sup)).join(', ')}">${alts.length + 1} leverandører</span>`
-    + (ch ? ` <span class="pill p-cheap" title="Sammenlignbar pris ${kr(ch.eq)} mot ${kr(r.price)}">Billigere hos <span translate="no">${esc(set.suppliers[ch.o.sup]?.name || ch.o.sup)}</span> ${nf0.format(ch.d)} %</span>` : '');
+    + (ch ? ` <span class="pill p-cheap" title="Sammenlignbar pris ${kr(ch.eq)} mot ${kr(r.price)}${altSaveMonth(r) >= 1 ? ' · ca. ' + kr(altSaveMonth(r) * 12) + ' per år' : ''}">Billigere hos <span translate="no">${esc(set.suppliers[ch.o.sup]?.name || ch.o.sup)}</span> ${nf0.format(ch.d)} %${altSaveMonth(r) >= 1 ? ` · sparer ca. ${kr(altSaveMonth(r))}/mnd` : ''}</span>` : '');
 }
 function itemCardHtml(r){
   const c = catOf(r);
