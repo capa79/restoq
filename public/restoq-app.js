@@ -614,7 +614,7 @@ const D_TOUR = [
   {sel: '[data-dtour="rank"]', t: 'Leverandørene', x: 'Volum, sortiment, gebyrer, betalingsfrister og feilleveranser de siste 90 dagene. «?» forklarer hver liste.'},
   {sel: '[data-dtour="audit"]', t: 'Revisjon av leverandører og priser', x: 'Claude går gjennom innkjøpstallene og foreslår hvor dere kan spare.'},
   {sel: '.supadd', t: 'Legg til leverandører', x: 'Alle måtene samlet: skriv inn selv (navn og adresse hentes fra Enhetsregisteret), les fra faktura, hent fra Tripletex eller importer en vareliste med leverandørkolonne.'},
-  {sel: '[data-dtour="supsearch"]', t: 'Leverandørkartoteket', x: 'Søk på leverandør, vare, varenummer, kategori, org.nr., sted eller kontaktperson. Søker du på en vare, vises leverandørene som har den. Filtrer på faktura- eller kontantleverandører (kort, utlegg, kontant). Velg liste eller kort, og huk av «Mangler info» for å finne leverandører uten org.nr. eller kontonummer.'},
+  {sel: '[data-dtour="supsearch"]', t: 'Leverandørkartoteket', x: 'Søk på leverandør, vare, varenummer, kategori, org.nr., sted eller kontaktperson. Søker du på en vare, vises leverandørene som har den. Filtrer på faktura- eller kontantleverandører (kort, utlegg, kontant). På mobil kan du sveipe en leverandør til venstre for å slette den, eller bruke «Slett leverandør» under Rediger. Velg liste eller kort, og huk av «Mangler info» for å finne leverandører uten org.nr. eller kontonummer.'},
   {sel: '#supNew', t: 'Ny leverandør', x: 'Snarvei til å legge inn en leverandør for hånd. «Rediger» på hver leverandør endrer kontaktinfo, kontonummer, leveringsdager, ledetid og gebyrer.'},
   {sel: '.vt-nav', t: 'Varer og varetelling', x: '«Varer og beholdning» er sortimentet med beregnet beholdning. «Varetelling» er der dere teller lageret, helst siste dag i måneden.'},
   {sel: '#vNew1', t: 'Ny vare', x: 'Legg inn en vare for hånd. «Importer varer» henter fra Excel/CSV eller faktura. En vare slettes fra varedetaljene.'},
@@ -4965,12 +4965,53 @@ function suggestCode(name){
   let code = base, i = 2; while (set.suppliers[code]) code = base.slice(0,3) + i++; return code;
 }
 async function saveSupplier(code, sup){ const set = JSON.parse(JSON.stringify(SET())); const old = set.suppliers[code]; if (old && old.bank && sup.bank && old.bank !== sup.bank) sup.bankChanged = {from: old.bank, at: C.today, by: S.me?.name || S.me?.email || ''}; set.suppliers[code] = sup; await saveSettings(set); }
+/** Slett leverandør. Varer som er koblet til, flyttes til «Uten leverandør» (beholdning og historikk beholdes). */
+function deleteSupplier(code, after){
+  const set0 = SET(); const s = set0.suppliers[code]; if (!s || isNoSup(code) || !S.canManage) return;
+  const its = getItems().filter(i => i.sup === code && !i.removed);
+  const text = its.length
+    ? `${s.name} har ${its.length} ${its.length === 1 ? 'vare' : 'varer'}. Varene flyttes til «Uten leverandør» med beholdning og historikk, så du kan koble dem til en annen leverandør senere. Fakturaer som allerede er registrert, beholdes.`
+    : `${s.name} slettes fra leverandørkartoteket. Fakturaer som allerede er registrert, beholdes.`;
+  confirmBox('Slette leverandøren?', text, 'Slett leverandør', async () => {
+    const set = JSON.parse(JSON.stringify(SET()));
+    if (its.length){
+      ensureNoSup(set);
+      const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov: {}})); cfg.ov = cfg.ov || {};
+      its.forEach(i => { cfg.ov[i.id] = {...(cfg.ov[i.id] || {}), sup: NO_SUP}; });
+      S.itemcfg = cfg; await saveItemCfg(cfg);
+    }
+    delete set.suppliers[code];
+    await saveSettings(set);
+    toast(its.length ? `Leverandøren er slettet. ${its.length} ${its.length === 1 ? 'vare er' : 'varer er'} flyttet til «Uten leverandør».` : 'Leverandøren er slettet.');
+    after ? after() : render();
+  });
+}
+/** Sveip til venstre (berøring) for å vise «Slett»; sveip til høyre eller trykk utenfor for å lukke. */
+function bindSwipeDelete(el, onDelete){
+  let x0 = null, y0 = 0, dx = 0, lock = null;
+  const close = () => { el.classList.remove('swiped'); el.style.removeProperty('--sx'); };
+  el.addEventListener('touchstart', e => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = 0; lock = null; el.classList.add('swiping'); }, {passive: true});
+  el.addEventListener('touchmove', e => {
+    if (x0 == null) return; const t = e.touches[0]; const ddx = t.clientX - x0, ddy = t.clientY - y0;
+    if (lock == null && (Math.abs(ddx) > 8 || Math.abs(ddy) > 8)) lock = Math.abs(ddx) > Math.abs(ddy) ? 'x' : 'y';
+    if (lock !== 'x') return;
+    const base = el.classList.contains('swiped') ? -96 : 0; dx = Math.max(-120, Math.min(0, base + ddx));
+    el.style.setProperty('--sx', dx + 'px');
+  }, {passive: true});
+  el.addEventListener('touchend', () => {
+    el.classList.remove('swiping'); if (x0 == null || lock !== 'x'){ x0 = null; return; } x0 = null;
+    if (dx < -48){ document.querySelectorAll('.swiped').forEach(o => { if (o !== el){ o.classList.remove('swiped'); o.style.removeProperty('--sx'); } }); el.classList.add('swiped'); el.style.setProperty('--sx', '-96px'); }
+    else close();
+  });
+  const act = el.querySelector('.swipe-act'); if (act) act.onclick = e => { e.stopPropagation(); close(); onDelete(); };
+}
 function supplierEditModal(code, prefill, onSaved){
   const s = code ? SET().suppliers[code] : prefill || {};
   const form = supplierForm(s, {code, suggestCode: code ? '' : suggestCode(s.name || '')});
   modal(`<h3>${code ? 'Leverandør: <span translate="no">' + esc(s.name) + '</span>' : 'Ny leverandør'}</h3>${S.canManage ? '' : '<div class="note warn small">Bare leder kan endre leverandører.</div>'}${form.html}<div class="sf-err"></div>
-    <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="sfOk" ${roM()}>${code ? 'Lagre' : 'Opprett leverandør'}</button></div>`, m => {
+    <div class="row" style="justify-content:flex-end">${code && S.canManage && !isNoSup(code) ? '<button class="btn danger" id="sfDel" style="margin-right:auto">Slett leverandør</button>' : ''}<button class="btn" data-close>Avbryt</button><button class="btn primary" id="sfOk" ${roM()}>${code ? 'Lagre' : 'Opprett leverandør'}</button></div>`, m => {
     const read = form.bind(m);
+    const del = m.querySelector('#sfDel'); if (del) del.onclick = () => { closeModal(); deleteSupplier(code); };
     m.querySelector('#sfOk').onclick = async () => {
       const r = read(); if (r.errs.length){ m.querySelector('.sf-err').innerHTML = `<div class="note bad small">${r.errs.map(esc).join('<br>')}</div>`; return; }
       if (code && SET().suppliers[code]?.bank && r.sup.bank && SET().suppliers[code].bank !== r.sup.bank && !confirm(`Kontonummeret endres fra ${fmtKonto(SET().suppliers[code].bank)} til ${fmtKonto(r.sup.bank)}. Har du bekreftet endringen direkte med leverandøren (ikke bare via e-post eller faktura)?`)) return;
@@ -5028,14 +5069,15 @@ function vLeverandorer(){
   }
   const hitHtml = c => { const m = hits[c]; if (!m) return ''; return `<div class="sup-hits small"><span class="muted">Varer som passer:</span> ${m.slice(0, 6).map(i => `<button type="button" class="chip sm" data-item="${esc(i.id)}" translate="no">${esc(i.name)}</button>`).join(' ')}${m.length > 6 ? ` <a href="#" data-supitems="${esc(c)}">+${m.length - 6} til</a>` : ''}</div>`; };
   const card = c => { const s = set.suppliers[c]; const warn = warnOf(s); const li = lastInv[c];
-    return `<div class="card grid" style="gap:8px"><div class="row between"><div><h3 translate="no">${esc(s.name)}</h3><div class="small muted">${esc(c)}${s.orgnr?' · org.nr. '+esc(fmtOrg(s.orgnr)):''}</div></div><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-supedit="${esc(c)}">${S.canManage?'Rediger':'Vis'}</button>${S.canManage && !nItems[c] && !isNoSup(c) ? `<button class="btn sm danger" data-supdel="${esc(c)}" title="Leverandøren har ingen varer">Fjern</button>` : ''}</span></div>
+    const sw = S.canManage && !isNoSup(c);
+    return `${sw ? `<div class="swipe-wrap" data-swipe="${esc(c)}"><button type="button" class="swipe-act" aria-label="Slett leverandør">Slett</button>` : ''}<div class="card grid swipe-body" style="gap:8px"><div class="row between"><div><h3 translate="no">${esc(s.name)}</h3><div class="small muted">${esc(c)}${s.orgnr?' · org.nr. '+esc(fmtOrg(s.orgnr)):''}</div></div><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-supedit="${esc(c)}">${S.canManage?'Rediger':'Vis'}</button>${S.canManage && !nItems[c] && !isNoSup(c) ? `<button class="btn sm danger" data-supdel="${esc(c)}" title="Leverandøren har ingen varer">Fjern</button>` : ''}</span></div>
       <dl class="kv">${s.address||s.city?`<dt>Adresse</dt><dd translate="no">${esc([s.address, [s.zip, s.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</dd>`:''}${s.bank||s.iban?`<dt>Konto</dt><dd>${esc(s.bank?fmtKonto(s.bank):s.iban)}${s.bankChanged?` <span class="pill p-tell">endret ${fmtD(s.bankChanged.at)}</span>`:''}</dd>`:''}${s.email||s.phone?`<dt>Bestilling</dt><dd translate="no">${[s.email&&`<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`, s.phone&&`<a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>`].filter(Boolean).join(' · ')}</dd>`:''}${(s.contacts||[]).length?`<dt>Kontakt</dt><dd translate="no">${s.contacts.map(k => `${esc(k.name)}${k.role?' ('+esc(k.role)+')':''}${k.phone?' · <a href="tel:'+esc(k.phone)+'">'+esc(k.phone)+'</a>':''}${k.email?' · <a href="mailto:'+esc(k.email)+'">'+esc(k.email)+'</a>':''}`).join('<br>')}</dd>`:''}<dt>Betaling</dt><dd>${esc(supPayLabel(s))}</dd><dt>Levering</dt><dd>${esc(s.days||'Etter avtale')} · ledetid ${q(s.lead??1)} d</dd>${s.customerNo?`<dt>Kundenr.</dt><dd>${esc(s.customerNo)}</dd>`:''}${catsOf(c).length?`<dt>Kategorier</dt><dd>${catsOf(c).slice(0,4).map(([k,n]) => `<span class="chgtag">${esc(k)} (${n})</span>`).join(' ')}</dd>`:''}</dl>
       ${(s.charges||[]).length ? `<div class="small"><b>Gebyrer og frakt:</b> ${s.charges.map(ch => `<span class="chgtag">${esc(kindFix(ch.kind))}: <span translate="no">${esc(ch.name)}</span>${ch.last != null ? ' ' + kr2(ch.last) : ''}</span>`).join(' ')}</div>` : ''}
       ${hitHtml(c)}
-      <div class="row small"><a href="#varer" data-supitems="${esc(c)}">${nItems[c]||0} varer</a><span class="muted">·</span><span class="muted">${li?'siste faktura '+fmtDL(li.invoiceDate):'ingen fakturaer'}</span>${warn.map(w => `<span class="pill p-tell">${esc(w)}</span>`).join('')}</div></div>`; };
+      <div class="row small"><a href="#varer" data-supitems="${esc(c)}">${nItems[c]||0} varer</a><span class="muted">·</span><span class="muted">${li?'siste faktura '+fmtDL(li.invoiceDate):'ingen fakturaer'}</span>${warn.map(w => `<span class="pill p-tell">${esc(w)}</span>`).join('')}</div></div>${sw ? '</div>' : ''}`; };
   const row = c => { const s = set.suppliers[c]; const warn = warnOf(s); const li = lastInv[c]; const cats = catsOf(c);
     const contact = [s.email && `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`, s.phone && `<a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>`, ...(s.contacts || []).slice(0, 1).map(k => esc(k.name))].filter(Boolean);
-    return `<tr><td><div class="iname click" data-supedit="${esc(c)}" style="cursor:pointer" translate="no">${esc(s.name)}</div><div class="isub" translate="no">${esc(c)}${s.city ? ' · ' + esc(s.city) : ''}${s.orgnr ? ' · ' + esc(fmtOrg(s.orgnr)) : ''}</div>${hitHtml(c)}</td>
+    return `<tr${S.canManage && !isNoSup(c) ? ` class="swipe-row" data-swipe="${esc(c)}"` : ''}><td><div class="iname click" data-supedit="${esc(c)}" style="cursor:pointer" translate="no">${esc(s.name)}</div><div class="isub" translate="no">${esc(c)}${s.city ? ' · ' + esc(s.city) : ''}${s.orgnr ? ' · ' + esc(fmtOrg(s.orgnr)) : ''}</div>${hitHtml(c)}</td>
       <td>${supPayPill(s)}</td>
       <td class="small">${cats.slice(0, 3).map(([k]) => `<span class="chgtag">${esc(k)}</span>`).join(' ')}${cats.length > 3 ? ` <span class="muted">+${cats.length - 3}</span>` : ''}</td>
       <td class="n"><a href="#varer" data-supitems="${esc(c)}">${nItems[c] || 0}</a></td>
@@ -5043,7 +5085,7 @@ function vLeverandorer(){
       <td class="small">${li ? fmtDL(li.invoiceDate) : '<span class="muted">–</span>'}</td>
       <td class="small" translate="no">${contact.join('<br>') || '<span class="muted">–</span>'}</td>
       <td>${warn.map(w => `<span class="pill p-tell">${esc(w)}</span>`).join(' ')}</td>
-      <td style="white-space:nowrap"><button class="btn sm" data-supedit="${esc(c)}">${S.canManage ? 'Rediger' : 'Vis'}</button>${S.canManage && !nItems[c] && !isNoSup(c) ? ` <button class="btn sm danger" data-supdel="${esc(c)}" title="Leverandøren har ingen varer">Fjern</button>` : ''}</td></tr>`; };
+      <td style="white-space:nowrap">${S.canManage && !isNoSup(c) ? `<button class="btn sm danger swipe-act swipe-only">Slett</button> ` : ''}<button class="btn sm" data-supedit="${esc(c)}">${S.canManage ? 'Rediger' : 'Vis'}</button>${S.canManage && !nItems[c] && !isNoSup(c) ? ` <button class="btn sm danger" data-supdel="${esc(c)}" title="Leverandøren har ingen varer">Fjern</button>` : ''}</td></tr>`; };
   if (!all.length) h += '<div class="card"><div class="empty">Ingen leverandører ennå. Bruk et av valgene over.</div></div>';
   else if (!codes.length) h += '<div class="card"><div class="empty">Ingen leverandører passer søket.</div></div>';
   else if (viewMode === 'kort') h += `<div class="grid g2">${codes.map(card).join('')}</div>`;
@@ -5060,7 +5102,8 @@ function vLeverandorer(){
   const sm = $('#supMiss'); if (sm) sm.onchange = () => { UI.supMiss = sm.checked; render(); };
   const cl = $('#supClear'); if (cl) cl.onclick = e => { e.preventDefault(); UI.supQ = ''; UI.supCat = ''; UI.supMiss = false; UI.supPay = ''; render(); };
   document.querySelectorAll('[data-supview]').forEach(b => b.onclick = () => { UI.supView = b.dataset.supview; render(); });
-  document.querySelectorAll('[data-supdel]').forEach(b => b.onclick = () => confirmBox('Fjerne leverandøren?', 'Leverandøren har ingen varer og fjernes fra oppsettet.', 'Fjern', async () => { const s2 = JSON.parse(JSON.stringify(SET())); delete s2.suppliers[b.dataset.supdel]; await saveSettings(s2); toast('Leverandøren er fjernet.'); render(); }));
+  document.querySelectorAll('[data-supdel]').forEach(b => b.onclick = () => deleteSupplier(b.dataset.supdel));
+  document.querySelectorAll('[data-swipe]').forEach(el => bindSwipeDelete(el, () => deleteSupplier(el.dataset.swipe)));
   document.querySelectorAll('[data-supitems]').forEach(a => a.onclick = e => { e.preventDefault(); UI.vSup = a.dataset.supitems; UI.vTab = 'varer'; UI.vStatus = ''; UI.vSearch = ''; go('varer'); });
 }
 
