@@ -805,4 +805,8 @@ tr.swipe-row.swiped td{background:var(--red-bg)}
 select.paypick{width:auto;min-height:0;padding:2px 26px 2px 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;border-radius:999px;border:1px solid transparent;cursor:pointer}
 select.paypick.p-inv{background-color:var(--grey-bg);color:var(--ink)}
 select.paypick.p-cash{background-color:var(--amber-bg);color:var(--amber)}
+/* Varekartotek */
+.pill.p-cheap{background:var(--green-bg);color:var(--green);text-transform:none;letter-spacing:0}
+.vcard{cursor:pointer}
+.vcard:hover{border-color:var(--ink)}
 
