@@ -3880,3 +3880,9 @@ Ingen varer å ta med.	No items to include.	Keine Artikel zum Übernehmen.	Brak 
 Lager Excel-fil …	Creating Excel file …	Excel-Datei wird erstellt …	Tworzenie pliku Excel …	Creando archivo de Excel …
 Last ned telling	Download count	Zählung herunterladen	Pobierz spis	Descargar recuento
 varer talt	items counted	Artikel gezählt	towarów policzono	artículos contados
+Tid brukt:	Time spent:	Benötigte Zeit:	Czas:	Tiempo empleado:
+(klokka står stille)	(timer stopped)	(Uhr angehalten)	(zegar zatrzymany)	(reloj detenido)
+Tid brukt på tellingen	Time spent on the count	Zeit für die Zählung	Czas spisu	Tiempo del recuento
+Tid brukt på tellingen. Stopper når tellingen settes på pause.	Time spent on the count. Stops when the count is paused.	Zeit für die Zählung. Stoppt, wenn die Zählung pausiert wird.	Czas spisu. Zatrzymuje się po wstrzymaniu spisu.	Tiempo del recuento. Se detiene al pausar el recuento.
+under 1 min	under 1 min	unter 1 Min.	poniżej 1 min	menos de 1 min
+Lagrer det som er talt og stopper tidtakingen, så du eller en kollega kan fortsette senere. Tiden lagres med tellingen. «Avbryt telling» sletter tellingen.	Saves what has been counted and stops the timer, so you or a colleague can continue later. The time is saved with the count. «Cancel count» deletes the count.	Speichert das Gezählte und stoppt die Zeit, damit Sie oder ein Kollege später weitermachen können. Die Zeit wird mit der Zählung gespeichert. «Zählung abbrechen» löscht die Zählung.	Zapisuje policzone i zatrzymuje zegar, abyś Ty lub kolega mogli kontynuować później. Czas zapisuje się ze spisem. «Anuluj spis» usuwa spis.	Guarda lo contado y detiene el reloj para que tú o un compañero continuéis después. El tiempo se guarda con el recuento. «Cancelar recuento» lo elimina.
