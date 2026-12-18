@@ -657,6 +657,7 @@ const D_TOUR = [
   {sel: '[data-scanpair]', t: 'Skanner-app', x: 'Koble iPhone til skanner-appen Restoq Skann: trykk her og skann QR-koden med appen. Med appen skanner dere strekkoden (EAN) når dere teller, tar imot varer, avskriver og registrerer best før-dato – datoen kan også leses av kameraet. Alt havner her med en gang. Ukjente strekkoder kobles til riktig vare første gang.'},
   {sel: '[data-dtour="acts"]', t: 'Snarveier', x: 'Registrer en avskrivning eller lag en bestilling rett herfra.'},
   {sel: '[data-dtour="tiles"]', t: 'Nøkkeltall', x: 'Bestill nå, Snart, Svinnrisiko og Lagerverdi. Trykk på en boks for å se varene, eller på «?» for hvordan tallet regnes ut.'},
+  {sel: '[data-dtour="kpi"]', t: 'Nøkkeltall', x: 'Siste varetelling, avvik i varebestanden, avskrivninger, varekjøp, avvik i leveranser og fakturaer, åpne bestillinger, varer som er billigere et annet sted og varer som mangler info. Grønt er bra, oransje bør følges med på, rødt bør tas tak i. Trykk på et tall for å gå dit.'},
   {sel: '[data-dtour="cal"]', t: 'Kalender', x: 'Bestillingsfrister og leveranser per leverandør, og omsetning fra Planday når det er koblet til.'},
   {sel: '[data-dtour="crit"]', t: 'Går tom først', x: 'Varene som går tom først, med forslag til hvor mye som bør bestilles. Trykk på en vare for detaljer.'},
   {sel: '[data-dtour="waste"]', t: 'Bruk først', x: 'Varer som går ut på dato før de er brukt opp. Bruk dem først, eller bestill mindre neste gang.'},
@@ -800,6 +801,74 @@ function clockParts(){
 // Bare klokkeslett – datoen står allerede under hilsenen
 function clockHtml(){ const c = clockParts(); return `<time class="rq-clock notranslate" id="rqClock" datetime="${c.iso}"><span class="rq-clock-time">${c.time}</span></time>`; }
 setInterval(() => { const el = document.getElementById('rqClock'); if (!el) return; const c = clockParts(); el.setAttribute('datetime', c.iso); el.firstElementChild.textContent = c.time; }, 1000);
+/** Nøkkeltall på Dispo-oversikten: telling, lageravvik, avskrivning, innkjøp, leveranser, fakturaer, bestillinger, datakvalitet og pris. */
+function dispoKpiHtml(){
+  const today = C.today, it = C.items, set = SET();
+  const d30 = addDays(today, -30), d60 = addDays(today, -60), d90 = addDays(today, -90);
+  const kpi = (cls, lbl, big, sub, go, what, how) => `<button class="tile kpi ${cls}" ${go ? `data-go="${go}"` : ''}><span class="lbl">${lbl}</span>${qi(what, how)}<span class="big">${big}</span><span class="small muted">${sub}</span></button>`;
+  const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 : null;
+  const out = [];
+  // 1 Siste varetelling
+  const cur = C.cur; const running = S.counts.find(c => c.status === 'pågår' || c.status === 'pause');
+  const ago = cur ? daysBetween(cur.date, today) : null;
+  out.push(kpi(!cur ? 'red' : ago > 35 ? 'amber' : 'green', 'Siste varetelling', cur ? fmtDL(cur.date) : '–',
+    cur ? `${ago} ${ago === 1 ? 'dag' : 'dager'} siden${cur.elapsedMs ? ' · tok ' + fmtDur(cur.elapsedMs) : ''}${running ? ` · ${running.status === 'pause' ? 'en telling står på pause' : 'telling pågår'}` : ''}` : (running ? 'første telling pågår' : 'ingen telling ennå'),
+    'telling', 'Når lageret sist ble talt og signert. Bør gjøres minst én gang i måneden.', 'Dato for siste fullførte og signerte varetelling. Blir oransje etter 35 dager.'));
+  // 2 Lageravvik siste telling
+  const sg = cur && cur.signed; const theo = sg ? (sg.theoValue ?? null) : null; const diff = sg ? (sg.diff ?? (theo != null ? sg.actualValue - theo : null)) : null; const dp = diff != null && theo ? pct(diff, theo) : null;
+  out.push(kpi(diff == null ? '' : Math.abs(dp ?? 0) > 5 ? 'red' : Math.abs(dp ?? 0) > 2 ? 'amber' : 'green', 'Avvik varebestand', diff == null ? '–' : `${diff > 0 ? '+' : ''}${kr(diff)}`,
+    diff == null ? 'krever to signerte tellinger' : `${dp != null ? (dp > 0 ? '+' : '') + nf1.format(dp) + ' % · ' : ''}talt ${kr(sg.actualValue)} mot beregnet ${kr(theo)}`,
+    'telling', 'Forskjellen mellom det som ble talt og det systemet hadde beregnet ved siste telling.', 'Faktisk verdi (talt × pris) minus teoretisk verdi (forrige telling + mottatt − avskrevet − beregnet forbruk). Rødt over 5 %, oransje over 2 %. Negativt betyr at mer er borte enn forventet.'));
+  // 3 Avskrivning siste 30 dager
+  const wIn = (f, t) => S.waste.filter(w => w.date > f && w.date <= t);
+  const sumT = (arr, t) => arr.filter(w => reasonInfo(w.reason).t === t).reduce((a, w) => a + (w.value || 0), 0);
+  const w30 = wIn(d30, today), wPrev = wIn(d60, d30);
+  const kass = sumT(w30, 'kassert'), kassPrev = sumT(wPrev, 'kassert'), rnd = sumT(w30, 'utvikling'), utt = sumT(w30, 'uttak');
+  const buy = (f, t) => S.orders.filter(o => o.status === 'mottatt' && o.deliveryDate > f && o.deliveryDate <= t).reduce((s, o) => s + o.lines.reduce((a, l) => a + (l.recv != null ? l.recv : l.qty) * (l.price || 0), 0), 0);
+  const buy30 = buy(d30, today); const kp = pct(kass, buy30);
+  const trend = kassPrev ? Math.round((kass - kassPrev) / kassPrev * 100) : null;
+  out.push(kpi(kp != null && kp > 5 ? 'red' : kp != null && kp > 3 ? 'amber' : 'green', 'Avskrevet 30 dager', kr(kass),
+    `svinn${kp != null ? ` · ${nf1.format(kp)} % av innkjøp` : ''}${trend != null ? ` · ${trend > 0 ? '+' : ''}${trend} % mot forrige 30 d` : ''}${rnd ? ` · R&D ${kr(rnd)}` : ''}${utt ? ` · uttak ${kr(utt)}` : ''}`,
+    'svinn', 'Verdien av det som er kastet de siste 30 dagene. R&D og personalmat/representasjon vises for seg og regnes ikke som svinn.', 'Sum verdi av avskrivninger med årsak av typen «kassert» (bedervet, brekkasje, overproduksjon osv.) siste 30 dager, sammenlignet med de 30 dagene før og med varekjøpet i samme periode.'));
+  // 4 Varekjøp siste 30 dager
+  const buyPrev = buy(d60, d30); const bt = buyPrev ? Math.round((buy30 - buyPrev) / buyPrev * 100) : null;
+  const nRcv = S.orders.filter(o => o.status === 'mottatt' && o.deliveryDate > d30 && o.deliveryDate <= today).length;
+  out.push(kpi('blue', 'Varekjøp 30 dager', kr(buy30), `${nRcv} mottak${bt != null ? ` · ${bt > 0 ? '+' : ''}${bt} % mot forrige 30 d` : ''}`,
+    'mottak', 'Verdien av varene dere har tatt imot de siste 30 dagene, eks. mva.', 'Mottatt antall × innkjøpspris for alle registrerte varemottak (også uten bestilling) siste 30 dager.'));
+  // 5 Avvik leveranser siste 90 dager
+  const rc = S.orders.filter(o => o.status === 'mottatt' && !o.noOrder && o.deliveryDate > d90);
+  const short = rc.filter(o => o.lines.some(l => l.recv != null && Math.abs(l.recv - l.qty) > 1e-6));
+  const part = S.orders.filter(o => o.partOf && o.deliveryDate > d90).length;
+  const tw = S.orders.filter(o => o.tempWarn && o.deliveryDate > d90).length;
+  const late = S.orders.filter(o => o.status === 'bestilt' && o.deliveryDate < today).length;
+  const sp = pct(short.length, rc.length);
+  out.push(kpi(sp != null && sp > 15 || tw ? 'red' : short.length || late ? 'amber' : 'green', 'Avvik leveranser', rc.length ? `${short.length} av ${rc.length}` : '–',
+    rc.length ? [`${sp != null ? nf1.format(sp) + ' % med feil antall' : ''}`, part && `${part} delleveringer`, tw && `${tw} for varme`, late && `${late} forsinket nå`].filter(Boolean).join(' · ') : 'ingen mottak siste 90 dager',
+    'mottak', 'Hvor ofte leveransene ikke stemmer med bestillingen de siste 90 dagene.', 'Mottak der mottatt antall avviker fra bestilt på minst én vare, delt på alle mottak mot bestilling. I tillegg: delleveringer, mottak med temperatur over grensen og bestillinger som skulle vært levert.'));
+  // 6 Fakturaavvik (bare innlogget)
+  if (MODE_API){
+    const iv = S.invoices.filter(i => i.status === 'avvik'); const ctrl = S.invoices.filter(i => i.status === 'kontroll').length;
+    out.push(kpi(iv.length ? 'red' : ctrl ? 'amber' : 'green', 'Fakturaavvik', String(iv.length), `${iv.length ? 'fakturaer med avvik' : 'ingen åpne avvik'}${ctrl ? ` · ${ctrl} til kontroll` : ''}`,
+      'faktura', 'Fakturaer der pris eller antall ikke stemmer med bestilling og mottak.', 'Fakturaer med status «avvik» som ikke er løst. «Til kontroll» er fakturaer som ikke er gjennomgått ennå.'));
+  }
+  // 7 Åpne bestillinger
+  const oo = S.orders.filter(o => o.status === 'bestilt'); const ov = oo.reduce((a, o) => a + (o.total || 0), 0);
+  out.push(kpi(late ? 'amber' : 'blue', 'Åpne bestillinger', String(oo.length), oo.length ? `${kr(ov)}${late ? ` · ${late} forsinket` : ''}` : 'ingen åpne',
+    'mottak', 'Bestillinger som er sendt, men ikke tatt imot ennå.', 'Bestillinger med status «bestilt». Forsinket betyr at forventet leveringsdato er passert uten registrert mottak.'));
+  // 8 Billigere hos annen leverandør
+  const ch = it.filter(r => !r.discontinued && r.price && cheaperAlt(r));
+  const save = ch.reduce((a, r) => { const c = cheaperAlt(r); return a + Math.max(0, r.price - (c.eq || 0)) * (r.usageWeek || 0) * 52 / 12; }, 0);
+  out.push(kpi(ch.length ? 'amber' : 'green', 'Billigere et annet sted', String(ch.length), ch.length ? `varer${save >= 1 ? ` · ca. ${kr(save)} spart per måned` : ''}` : 'ingen funnet',
+    'varer', 'Varer som finnes billigere hos en annen av leverandørene deres.', 'Samme vare hos annen leverandør, med sammenlignbar pris minst 2 % lavere. Mulig besparelse = prisforskjell × forbruk per måned.'));
+  // 9 Datakvalitet
+  const noCat = it.filter(r => !r.discontinued && (!catOf(r).cat || !STORES.includes(r.stor))).length;
+  const noSup = it.filter(r => !r.discontinued && isNoSup(r.sup)).length;
+  const noPrice = it.filter(r => !r.discontinued && !r.price).length;
+  const dq = noCat + noSup + noPrice;
+  out.push(kpi(dq ? 'amber' : 'green', 'Varer som mangler info', String(dq), dq ? [noCat && `${noCat} kategori/lager`, noSup && `${noSup} leverandør`, noPrice && `${noPrice} pris`].filter(Boolean).join(' · ') : 'alt er på plass',
+    'varer', 'Varer som mangler kategori, lagertype, leverandør eller pris. Uten dette blir forslag og verdier mindre presise.', 'Aktive varer uten kategori eller lagertype, uten leverandør, eller uten innkjøpspris.'));
+  return `<div class="card has-qh" data-dtour="kpi"><h3>Nøkkeltall</h3><div class="small muted">Siste 30 dager der ikke annet står. Trykk på et tall for detaljer.</div><div class="kpi-grid">${out.join('')}</div></div>`;
+}
 function vDispo(){
   const it = C.items, set = SET();
   const act = it.filter(r => r.active);
@@ -824,6 +893,7 @@ function vDispo(){
     <button class="tile ${wr.length?'amber':'green'}" data-filter="svinn"><span class="lbl">Svinnrisiko</span>${qi('Varer som går ut på dato før de er brukt opp. Bruk dem først, eller bestill mindre neste gang.', 'Tidligste utløpsdato fra varetellingen sammenlignet med hvor lenge beholdningen varer med dagens forbruk.')}<span class="big">${wr.length}</span><span class="small muted">går ut før det brukes opp</span></button>
     <button class="tile blue" data-go="varer"><span class="lbl">Lagerverdi nå</span>${qi('Hva varelageret er verdt nå, eks. mva.', 'Beregnet beholdning per vare × innkjøpspris, for alle varer. Beholdningen er siste telling + varemottak − forbruk − avskrivninger siden tellingen.')}<span class="big">${C.cur ? kr(value) : '–'}</span><span class="small muted">${C.cur ? 'beregnet, eks. mva' : 'krever telling'}</span></button>
   </div>`;
+  h += dispoKpiHtml();
   h += calHtml();
   // går tom først
   const crit = act.filter(r => r.status==='bestill' || r.status==='snart').sort((a,b) => (a.cover??999)-(b.cover??999)).slice(0,12);
