@@ -575,6 +575,29 @@ const ro = () => S.canWrite ? '' : 'disabled';
 const roM = () => S.canWrite && S.canManage ? '' : 'disabled';
 const roNote = () => S.canWrite ? '' : `<div class="note warn">Du har bare lesetilgang. Eier må gi deg tilgang som Bidragsyter for at du skal kunne registrere.</div>`;
 
+/* ───────── Leverandører: alle måtene å legge inn nye leverandører på, samlet øverst på siden ───────── */
+function supAddOptionsHtml(nSup){
+  if (!S.canManage || PL_ONLY) return '';
+  const ai = !!S.features?.readInvoice;
+  const ac = (S.integrations || {}).accounting || {};
+  const opt = (icon, title, text, btn) => `<div class="supadd-opt"><div class="supadd-h"><span class="supadd-ic" aria-hidden="true">${icon}</span><b>${title}</b></div><div class="small muted">${text}</div><div class="supadd-btn">${btn}</div></div>`;
+  const opts = [
+    opt('✍️', 'Skriv inn selv', 'Skriv org.nr., så henter Restoq navn og adresse fra Enhetsregisteret. Legg til kontonummer, leveringsdager og gebyrer.', `<button class="btn primary" id="saManual">+ Ny leverandør</button>`),
+    ai ? opt('📄', 'Les fra faktura', 'Last opp en eller flere fakturaer (PDF, bilde eller EHF). Claude leser navn, org.nr., adresse, kontonummer og kontaktperson – og varene på fakturaen.', `<label class="btn" style="cursor:pointer">Velg fakturaer<input type="file" id="saInv" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp,.xml" multiple class="hide"></label>`) : '',
+    ai && ac.available ? opt('🔗', 'Hent fra Tripletex', ac.connected ? 'Henter leverandørfakturaene fra de siste ukene, gruppert per leverandør. Du krysser av for hvem som skal med.' : 'Koble til Tripletex, så hentes leverandørene fra de bokførte fakturaene.', ac.connected ? `<button class="btn" id="saTtx">Hent fra Tripletex</button>` : `<button class="btn" data-go="oppsett:integrasjoner">Koble til Tripletex</button>`) : '',
+    opt('📊', 'Fra vareliste (Excel/CSV)', 'Har lista en kolonne for leverandør, opprettes de som mangler når du importerer varene.', `<button class="btn" id="saSheet">Importer vareliste</button>`),
+  ].filter(Boolean);
+  // Få leverandører: vis alle valgene åpent. Ellers en kompakt, sammenleggbar boks.
+  return `<details class="card supadd" ${nSup < 3 ? 'open' : ''}><summary><b>Legg til leverandører</b> <span class="small muted">· ${opts.length} måter</span></summary><div class="supadd-grid">${opts.join('')}</div><div class="small muted">Står en ny leverandør på en faktura du registrerer under Varemottak og kontroll, spør Restoq også om å opprette den.</div></details>`;
+}
+/** Åpner Kom i gang-veiviseren på riktig steg, så de samme gjennomgangene brukes som der. */
+function wzOpenAt(step){ go('komigang'); if (WZ){ WZ.step = step; render(); } }
+function bindSupAddOptions(){
+  const m = $('#saManual'); if (m) m.onclick = () => supplierEditModal(null, {}, () => render());
+  const fi = $('#saInv'); if (fi) fi.onchange = e => { const files = [...e.target.files].slice(0, 20); if (!files.length) return; wzOpenAt(1); wzReadInvoices(files); };
+  const t = $('#saTtx'); if (t) t.onclick = () => { wzOpenAt(1); wzTtxModal(); };
+  const sh = $('#saSheet'); if (sh) sh.onclick = () => wzOpenAt(2);
+}
 /* ───────── «Vis meg rundt» i Dispo: viser delene på siden du står på (deler som ikke vises, hoppes over) ───────── */
 const D_TOUR_KEY = 'restoq.dispoTourSeen';
 function dTourSeen(check){
@@ -590,7 +613,8 @@ const D_TOUR = [
   {sel: '[data-dtour="waste"]', t: 'Bruk først', x: 'Varer som går ut på dato før de er brukt opp. Bruk dem først, eller bestill mindre neste gang.'},
   {sel: '[data-dtour="rank"]', t: 'Leverandørene', x: 'Volum, sortiment, gebyrer, betalingsfrister og feilleveranser de siste 90 dagene. «?» forklarer hver liste.'},
   {sel: '[data-dtour="audit"]', t: 'Revisjon av leverandører og priser', x: 'Claude går gjennom innkjøpstallene og foreslår hvor dere kan spare.'},
-  {sel: '#supNew', t: 'Ny leverandør', x: 'Legg inn leverandør med kontaktinfo, kontonummer, leveringsdager, ledetid og gebyrer. «Rediger» på hver leverandør endrer det samme.'},
+  {sel: '.supadd', t: 'Legg til leverandører', x: 'Alle måtene samlet: skriv inn selv (navn og adresse hentes fra Enhetsregisteret), les fra faktura, hent fra Tripletex eller importer en vareliste med leverandørkolonne.'},
+  {sel: '#supNew', t: 'Ny leverandør', x: 'Snarvei til å legge inn en leverandør for hånd. «Rediger» på hver leverandør endrer kontaktinfo, kontonummer, leveringsdager, ledetid og gebyrer.'},
   {sel: '.vt-nav', t: 'Varer og varetelling', x: '«Varer og beholdning» er sortimentet med beregnet beholdning. «Varetelling» er der dere teller lageret, helst siste dag i måneden.'},
   {sel: '#vNew1', t: 'Ny vare', x: 'Legg inn en vare for hånd. «Importer varer» henter fra Excel/CSV eller faktura. En vare slettes fra varedetaljene.'},
   {sel: '[data-dtour="vlist"]', t: 'Finn varer', x: 'Søk og filtrer på status, leverandør og lagertype. Trykk på en vare for detaljer, forbruk og innstillinger.'},
@@ -4871,7 +4895,7 @@ function supplierForm(s, opts = {}){
   const chargeRow = (c, i) => (c = {...c, kind: kindFix(c.kind)}, `<div class="grid sf-charge" data-ci="${i ?? ''}" style="grid-template-columns:130px 1fr 130px auto;gap:6px;align-items:center"><select class="sf-chk">${CHARGE_KINDS.map(k => `<option value="${k}" ${c.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select><input class="sf-chn" placeholder="Beskrivelse, f.eks. Frakt under 3000 kr" value="${esc(c.name||'')}"><input class="sf-cha" inputmode="decimal" placeholder="Beløp kr" value="${c.last != null ? String(c.last).replace('.', ',') : ''}"><button type="button" class="btn sm danger sf-chdel" aria-label="Fjern linje">×</button></div>${c.lastDate ? `<div class="small muted" style="margin-top:-4px">Sist ${fmtD(c.lastDate)}${c.n > 1 ? ` · ${c.n} ganger, ${kr(c.total)} totalt` : ''}${c.src ? ` · faktura <span translate="no">${esc(c.src)}</span>` : ''}</div>` : ''}`);
   const contactRow = c => `<div class="grid g4 sf-contact"><input class="sf-cn" placeholder="Navn" value="${esc(c.name||'')}"><input class="sf-cr" placeholder="Rolle, f.eks. selger" value="${esc(c.role||'')}"><input class="sf-cp" placeholder="Telefon" inputmode="tel" value="${esc(c.phone||'')}"><div class="row" style="flex-wrap:nowrap;gap:6px"><input class="sf-ce" placeholder="E-post" inputmode="email" value="${esc(c.email||'')}"><button type="button" class="btn sm danger sf-cdel" aria-label="Fjern kontaktperson">×</button></div></div>`;
   const html = `<div class="supform grid" style="gap:12px">
-    <div class="grid g3">${isNew ? `<label class="f">Kode (2–4 tegn)<input class="sf-code" maxlength="4" value="${esc(opts.suggestCode||'')}" placeholder="f.eks. ASKO"></label>` : ''}<label class="f" style="${isNew?'':'grid-column:span 2'}">Navn<input class="sf-name" value="${esc(s.name||'')}"></label><label class="f">Org.nr.<input class="sf-orgnr" inputmode="numeric" value="${esc(fmtOrg(s.orgnr))}"><span class="small sf-orgchk"></span></label></div>
+    <div class="grid g3">${isNew ? `<label class="f">Kode (2–4 tegn)<input class="sf-code" maxlength="4" value="${esc(opts.suggestCode||'')}" placeholder="f.eks. ASKO"></label>` : ''}<label class="f" style="${isNew?'':'grid-column:span 2'}">Navn<input class="sf-name" value="${esc(s.name||'')}"></label><label class="f">Org.nr.<input class="sf-orgnr" inputmode="numeric" value="${esc(fmtOrg(s.orgnr))}" placeholder="9 siffer – henter navn og adresse"><span class="small sf-orgchk"></span><span class="small sf-brreg"></span></label></div>
     <div class="grid g3"><label class="f" style="grid-column:span 1">Adresse<input class="sf-address" value="${esc(s.address||'')}"></label><label class="f">Postnr.<input class="sf-zip" inputmode="numeric" value="${esc(s.zip||'')}"></label><label class="f">Sted<input class="sf-city" value="${esc(s.city||'')}"></label></div>
     <div class="grid g3"><label class="f">Kontonummer<input class="sf-bank" inputmode="numeric" value="${esc(fmtKonto(s.bank))}" placeholder="1234.56.78901"><span class="small sf-bankchk"></span></label><label class="f">IBAN (utenlandsk)<input class="sf-iban" value="${esc(s.iban||'')}"></label><label class="f">BIC/SWIFT<input class="sf-bic" value="${esc(s.bic||'')}"></label></div>
     <div class="grid g4"><label class="f">E-post (bestilling)<input class="sf-email" inputmode="email" value="${esc(s.email||'')}"></label><label class="f">Telefon<input class="sf-phone" inputmode="tel" value="${esc(s.phone||'')}"></label><label class="f">Nettside<input class="sf-web" value="${esc(s.web||'')}"></label><label class="f">Vårt kundenummer<input class="sf-cust" value="${esc(s.customerNo||'')}"></label></div>
@@ -4885,7 +4909,25 @@ function supplierForm(s, opts = {}){
     const f = c => m.querySelector(c);
     const chk = (inp, out, ok, label) => { const v = inp.value.replace(/\D/g,''); out.textContent = !v ? '' : ok(v) ? '✓ gyldig' : `✗ ugyldig ${label} (kontrollsiffer stemmer ikke)`; out.style.color = ok(v) ? 'var(--green)' : 'var(--red)'; out.style.fontWeight = '600'; };
     const oc = () => chk(f('.sf-orgnr'), f('.sf-orgchk'), orgnrOk, 'org.nr.'), bc = () => chk(f('.sf-bank'), f('.sf-bankchk'), kontoOk, 'kontonummer');
-    f('.sf-orgnr').oninput = oc; f('.sf-bank').oninput = bc; oc(); bc();
+    // Gyldig org.nr.: hent navn og adresse fra Enhetsregisteret. Tomme felt fylles inn; ellers kan brukeren velge å bruke dem.
+    let lastNr = '';
+    const brreg = async () => {
+      const nr = f('.sf-orgnr').value.replace(/\D/g,''); const out = f('.sf-brreg'); if (!out) return;
+      if (!MODE_API || !orgnrOk(nr) || nr === lastNr) return; lastNr = nr;
+      out.innerHTML = '<span class="spin"></span> <span>Henter fra Enhetsregisteret …</span>';
+      try {
+        const r = await api('GET', `/api/brreg/${nr}`);
+        if (f('.sf-orgnr').value.replace(/\D/g,'') !== nr) return;
+        if (!r.found){ out.innerHTML = '<span class="muted">Fant ikke org.nr. i Enhetsregisteret.</span>'; return; }
+        const fill = {'.sf-name': r.name, '.sf-address': r.address, '.sf-zip': r.zip, '.sf-city': r.city, '.sf-web': r.web};
+        const filled = [], differ = [];
+        Object.entries(fill).forEach(([sel, v]) => { const el = f(sel); if (!el || !v) return; if (!el.value.trim()){ el.value = v; filled.push(sel); } else if (el.value.trim() !== v) differ.push(sel); });
+        out.innerHTML = `<span style="color:var(--green);font-weight:600">✓</span> <span>Enhetsregisteret:</span> <b translate="no">${esc(r.name)}</b>${r.address || r.city ? `, <span translate="no">${esc([r.address, [r.zip, r.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</span>` : ''}${filled.length ? ' <span class="muted">– fylt inn.</span>' : ''}${differ.length ? ` <button type="button" class="btn sm sf-brreguse">Bruk navn og adresse herfra</button>` : ''}${r.warning ? `<div style="color:var(--red);font-weight:600">${esc(r.warning)}</div>` : ''}`;
+        const ub = out.querySelector('.sf-brreguse'); if (ub) ub.onclick = () => { Object.entries(fill).forEach(([sel, v]) => { const el = f(sel); if (el && v) el.value = v; }); ub.remove(); };
+        const cd = f('.sf-code'); if (cd && !cd.value.trim() && r.name) cd.value = suggestCode(r.name);
+      } catch(e){ lastNr = ''; out.innerHTML = `<span class="muted">${esc(e.message || 'Kunne ikke hente fra Enhetsregisteret.')}</span>`; }
+    };
+    f('.sf-orgnr').oninput = () => { oc(); brreg(); }; f('.sf-bank').oninput = bc; oc(); bc();
     const bindDel = () => m.querySelectorAll('.sf-cdel').forEach(b => b.onclick = () => b.closest('.sf-contact').remove());
     f('.sf-cadd').onclick = () => { f('.sf-contacts').insertAdjacentHTML('beforeend', contactRow({})); bindDel(); }; bindDel();
     const bindChDel = () => m.querySelectorAll('.sf-chdel').forEach(b => b.onclick = () => { const r = b.closest('.sf-charge'); if (r.nextElementSibling && r.nextElementSibling.classList.contains('muted')) r.nextElementSibling.remove(); r.remove(); });
@@ -4934,6 +4976,7 @@ function vLeverandorer(){
   const lastInv = {}; S.invoices.forEach(i => { if (!lastInv[i.supplier] || (i.invoiceDate||'') > lastInv[i.supplier].invoiceDate) lastInv[i.supplier] = i; });
   const codes = Object.keys(set.suppliers).sort((a,b) => set.suppliers[a].name.localeCompare(set.suppliers[b].name, 'nb'));
   let h = `<div class="row between"><div><h2>Leverandører</h2><div class="muted">Kontaktinfo, kontonummer, adresser og leveringsdager. Kontonummeret brukes til å oppdage fakturaer med endret konto.</div></div><div class="row"><button class="btn" data-go="komigang" ${roM()}>Kom i gang-veiviser</button><button class="btn primary" id="supNew" ${roM()}>+ Ny leverandør</button></div></div>`;
+  h += supAddOptionsHtml(codes.length);
   h += auditCardHtml('leverandorer');
   h += codes.length ? `<div class="grid g2">${codes.map(c => { const s = set.suppliers[c]; const warn = [!s.orgnr && 'mangler org.nr.', s.orgnr && !orgnrOk(s.orgnr) && 'ugyldig org.nr.', !s.bank && !s.iban && 'mangler kontonummer', s.bank && !kontoOk(s.bank) && 'ugyldig kontonummer'].filter(Boolean); const li = lastInv[c];
     return `<div class="card grid" style="gap:8px"><div class="row between"><div><h3 translate="no">${esc(s.name)}</h3><div class="small muted">${esc(c)}${s.orgnr?' · org.nr. '+esc(fmtOrg(s.orgnr)):''}</div></div><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-supedit="${esc(c)}">${S.canManage?'Rediger':'Vis'}</button>${S.canManage && !nItems[c] && !isNoSup(c) ? `<button class="btn sm danger" data-supdel="${esc(c)}" title="Leverandøren har ingen varer">Fjern</button>` : ''}</span></div>
@@ -4943,6 +4986,7 @@ function vLeverandorer(){
   $('#view').innerHTML = h;
   $('#supNew').onclick = () => supplierEditModal(null, {});
   document.querySelectorAll('[data-supedit]').forEach(b => b.onclick = () => supplierEditModal(b.dataset.supedit));
+  bindSupAddOptions();
   document.querySelectorAll('[data-supdel]').forEach(b => b.onclick = () => confirmBox('Fjerne leverandøren?', 'Leverandøren har ingen varer og fjernes fra oppsettet.', 'Fjern', async () => { const s2 = JSON.parse(JSON.stringify(SET())); delete s2.suppliers[b.dataset.supdel]; await saveSettings(s2); toast('Leverandøren er fjernet.'); render(); }));
   document.querySelectorAll('[data-supitems]').forEach(a => a.onclick = e => { e.preventDefault(); UI.vSup = a.dataset.supitems; go('varer'); });
 }
