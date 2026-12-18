@@ -13,10 +13,11 @@ export async function SiteNav({ links = true }: { links?: boolean }) {
         <Link href="/" className="logo" aria-label="Restoq – til forsiden"><LogoFull height={34} /></Link>
         {links ? (
           <nav aria-label="Hovedmeny">
+            <a href="/#oversikt">Oversikt</a>
             <a href="/#kom-i-gang">Kom i gang</a>
             <a href="/#funksjoner">Funksjoner</a>
             <a href="/#innsikt">Innsikt</a>
-            <a href="/#faktura">Faktura og regnskap</a>
+            <a href="/#faktura">Faktura</a>
             <a href="/#personal">Personal</a>
             <a href="/#kontakt">Kontakt</a>
           </nav>

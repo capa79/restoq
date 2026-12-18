@@ -11,8 +11,10 @@ export async function leadAction(form: FormData) {
   if (String(form.get("website") ?? "")) redirect("/?takk=1#kontakt"); // honningkrukke mot roboter
   const ip = await clientIp();
   if (tooManyFails(`lead:${ip}`)) redirect("/?feil=mange#kontakt");
-  const g = (k: string, max = 200) => String(form.get(k) ?? "").trim().slice(0, max);
-  const name = g("name", 100), company = g("company", 120), email = g("email", 160).toLowerCase(), phone = g("phone", 40), venues = g("venues", 20), message = g("message", 2000);
+  const g = (k: string, max = 200) => String(form.get(k) ?? "").replace(/\u0000/g, "").trim().slice(0, max);
+  // Felt på én linje: ingen linjeskift eller kontrolltegn (de havner i e-postens emnefelt)
+  const line = (k: string, max: number) => g(k, max * 2).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  const name = line("name", 100), company = line("company", 120), email = line("email", 160).toLowerCase(), phone = line("phone", 40), venues = line("venues", 20), message = g("message", 2000);
   if (!name || !EMAIL_RE.test(email)) redirect("/?feil=mangler#kontakt");
   noteFail(`lead:${ip}`); // maks 8 henvendelser per IP per kvarter
   const p = await db();

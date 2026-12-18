@@ -148,6 +148,10 @@
     fetch("/api/i18n/overrides?lang=" + lang).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
   ]).then(function (res) {
     dict = Object.assign({}, res[0], res[1]);
-    if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+    // Vent til siden er lastet og React er ferdig med hydreringen. Bytter vi tekst før det, ser React
+    // at teksten ikke stemmer med serveren og tegner hele siden på nytt (hydreringsfeil i konsollen).
+    var ric = window.requestIdleCallback || function (f) { return setTimeout(f, 60); };
+    var go = function () { ric(start, { timeout: 400 }); };
+    if (document.readyState === "complete") go(); else window.addEventListener("load", go);
   });
 })();

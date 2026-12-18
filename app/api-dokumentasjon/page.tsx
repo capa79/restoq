@@ -138,7 +138,7 @@ export default function ApiDocs() {
         <p>Varen angis med <code>itemId</code> fra <code>GET /api/v1/items</code>, eller med <code>supplier</code> + <code>itemNo</code>. Alle registreringer logges i hendelsesloggen med navnet på API-nøkkelen.</p>
 
         <h2>Regnskap (Tripletex)</h2>
-        <p>Når leder har koblet Restoq til Tripletex (Innstillinger → Regnskap), sendes godkjente fakturaer til bilagsmottaket i Tripletex for bokføring. Leverandørfakturaer som allerede ligger i Tripletex, for eksempel EHF, hentes inn og matches i stedet for å sendes på nytt. Når fakturaen er bokført i Tripletex, kan den godkjennes og legges til betaling derfra via Restoq. Selve utbetalingen skjer gjennom banken som er koblet til Tripletex.</p>
+        <p>Når leder har koblet Restoq til Tripletex (Innstillinger → Integrasjoner), sendes godkjente fakturaer til bilagsmottaket i Tripletex for bokføring. Leverandørfakturaer som allerede ligger i Tripletex, for eksempel EHF, hentes inn og matches i stedet for å sendes på nytt. Når fakturaen er bokført i Tripletex, kan den godkjennes og legges til betaling derfra via Restoq. Selve utbetalingen skjer gjennom banken som er koblet til Tripletex.</p>
 
         <h2>Feil</h2>
         <table>
