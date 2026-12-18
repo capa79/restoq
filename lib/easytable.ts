@@ -27,7 +27,7 @@ export type EtDay = { d: string; bookings: number; guests: number; lunch: number
   /** Avbestilt (ikke no-show), walk-ins og nettbookinger blant bookingene som gjelder */
   cancelled: number; cancelledGuests: number; walkin: number; walkinGuests: number; web: number };
 type Info = { connectedAt?: string; lastSync?: string | null; lastError?: string | null; days?: EtDay[]; ownKey?: boolean; seatsLunch?: number; seatsDinner?: number };
-type Secret = { apiKey?: string; placeToken: string };
+type Secret = { apiKey?: string; placeToken: string; demo?: boolean };
 
 const envKey = () => (process.env.EASYTABLE_API_KEY ?? "").trim();
 export const easytableServerKey = () => envKey().length > 0;
@@ -95,7 +95,8 @@ async function fetchDays(sec: Secret, from: string, to: string): Promise<EtDay[]
   let j: unknown;
   // Dokumentasjonen krever YYYY/MM/DD; prøv ISO-format bare hvis det avvises som feil input
   const slash = (d: string) => d.replace(/-/g, "/");
-  try {
+  if (sec.demo) j = demoRaw(from, to);
+  else try {
     j = await call(sec, "/v2/bookings/period", { fromDate: slash(from), toDate: slash(to) });
   } catch (e) {
     if (e instanceof EasytableError && (e.status === 400 || e.status === 422)) j = await call(sec, "/v2/bookings/period", { fromDate: from, toDate: to });
@@ -156,7 +157,7 @@ export async function easytableRange(orgId: number, from: string, to: string, fr
   const list = (async () => {
     const x = await load(orgId);
     if (!x) throw new EasytableError("Easytable er ikke koblet til.");
-    const j = await call(x.sec, "/v2/bookings/period", { fromDate: from.replace(/-/g, "/"), toDate: to.replace(/-/g, "/") });
+    const j = x.sec.demo ? demoRaw(from, to) : await call(x.sec, "/v2/bookings/period", { fromDate: from.replace(/-/g, "/"), toDate: to.replace(/-/g, "/") });
     const raw = etList(j).map((r) => lc(r) as RawFull);
     lastShape.set(orgId, { keys: Object.keys((j ?? {}) as object).slice(0, 10), count: raw.length, dateSample: raw.slice(0, 3).map((b) => String(b.date ?? "").slice(0, 25)), statusSample: [...new Set(raw.map((b) => String(b.status ?? "")))].slice(0, 6) });
     return raw
@@ -252,4 +253,70 @@ export async function setEasytableSeats(orgId: number, seatsLunch: number | null
 
 export async function disconnectEasytable(orgId: number) {
   await (await db()).query("DELETE FROM integrations WHERE org_id = $1 AND provider = 'easytable'", [orgId]);
+}
+
+/* ───────────── Demokunde: fiktive bookinger ─────────────
+ * Samme bookinger hver gang for samme dato (tallrekke fra datoen), i samme form som Easytables svar, så resten av
+ * koden behandler dem som ekte. Navnene er oppdiktet. Lagres ikke; lages på nytt når noen åpner listen. */
+const DEMO_NAMES = ["Hansen", "Johansen", "Olsen", "Larsen", "Andersen", "Pedersen", "Nilsen", "Kristiansen", "Jensen", "Karlsen", "Berg", "Haugen", "Hagen", "Eriksen", "Bakken", "Lund", "Strand", "Moen", "Solberg", "Dahl", "Lie", "Holm", "Aas", "Ruud"];
+const DEMO_FIRST = ["Kari", "Ola", "Ingrid", "Lars", "Sofie", "Henrik", "Nora", "Emil", "Ida", "Jonas", "Maria", "Andreas", "Thea", "Martin", "Emma", "Sander"];
+const DEMO_COMPANY = ["Fjellvik Eiendom AS", "Nordkyst Rådgivning AS", "Bryggen Arkitekter AS", "Lysaker IT AS"];
+const DEMO_DAY_GUESTS = [70, 34, 40, 50, 66, 96, 112]; // bookede gjester per ukedag (søndag = 0)
+function demoRng(seed: number) { let x = seed >>> 0; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; }
+function demoRaw(from: string, to: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  const today = osloDate(new Date());
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const r = demoRng(Number(d.replace(/-/g, "")) * 31 + 5);
+    const wd = new Date(d + "T12:00:00Z").getUTCDay();
+    const month = Number(d.slice(5, 7));
+    const season = month === 12 ? 1.25 : month === 1 || month === 7 ? 0.8 : 1;
+    // Fram i tid er færre booket jo lenger fram man ser
+    const ahead = Math.max(0, (Date.parse(d) - Date.parse(today)) / 864e5);
+    const fill = d <= today ? 1 : Math.max(0.35, 1 - ahead * 0.025);
+    let left = Math.round(DEMO_DAY_GUESTS[wd] * season * fill * (0.9 + r() * 0.2));
+    let n = 0;
+    while (left > 0) {
+      n++;
+      const big = r() < (month === 12 ? 0.07 : 0.03);
+      const persons = Math.min(left, big ? 8 + Math.floor(r() * 9) : [2, 2, 2, 2, 3, 4, 4, 5, 6][Math.floor(r() * 9)]);
+      left -= persons;
+      const lunch = r() < (wd === 0 || wd === 6 ? 0.3 : 0.22);
+      const h = lunch ? 11 + Math.floor(r() * 3) : 17 + Math.floor(r() * 4), m = [0, 15, 30, 45][Math.floor(r() * 4)];
+      const x = r();
+      const status = d < today && x < 0.02 ? 3 : x < 0.05 ? 2 : 1;
+      const walkin = d <= today && !big && r() < 0.08;
+      const last = DEMO_NAMES[Math.floor(r() * DEMO_NAMES.length)], first = DEMO_FIRST[Math.floor(r() * DEMO_FIRST.length)];
+      const company = big && r() < 0.6 ? DEMO_COMPANY[Math.floor(r() * DEMO_COMPANY.length)] : "";
+      const table = persons > 6 ? ["Langbord"] : [`${1 + Math.floor(r() * 18)}`];
+      out.push({
+        bookingID: Number(d.replace(/-/g, "").slice(2)) * 100 + n, date: d, arrival: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`,
+        duration: persons >= 8 ? 180 : lunch ? 75 : 120, persons, status, walkin, webBooking: !walkin && r() < 0.7,
+        name: walkin ? "Walk-in" : `${first} ${last}`, companyName: company, room: persons >= 8 ? "Selskapsrom" : "Restaurant",
+        arrived: d < today && status === 1 ? 1 : 0, tables: table.map((t) => ({ tableName: t })),
+        note: big ? (month === 12 ? "Julebord, felles meny" : "Selskap, ønsker meny tilsendt") : r() < 0.06 ? "Bursdag" : "",
+        guestNote: r() < 0.05 ? "Én glutenfri" : r() < 0.04 ? "Barnestol" : "",
+        tags: big ? [{ text: "Selskap" }] : [], eventName: "",
+      });
+    }
+  }
+  return out;
+}
+/** Kobler demokunden til fiktive bookinger og slår på bookingmodulen. Kunder med ekte Easytable-kobling røres ikke. */
+export async function seedEasytableDemo(orgId: number): Promise<boolean> {
+  const p = await db();
+  const cur = await load(orgId).catch(() => null);
+  if (cur && !cur.sec.demo) return false;
+  const sec: Secret = { placeToken: "demo", demo: true };
+  const today = osloDate(new Date());
+  const days = await fetchDays(sec, addDays(today, -PAST_DAYS), addDays(today, AHEAD_DAYS));
+  const now = new Date().toISOString();
+  const info: Info = { connectedAt: now, lastSync: now, lastError: null, days, ownKey: false, seatsLunch: 40, seatsDinner: 64 };
+  await p.query(
+    `INSERT INTO integrations (org_id, provider, secret, info) VALUES ($1, 'easytable', $2, $3)
+     ON CONFLICT (org_id, provider) DO UPDATE SET secret = EXCLUDED.secret, info = EXCLUDED.info`,
+    [orgId, encrypt(JSON.stringify(sec)), JSON.stringify(info)]
+  );
+  await p.query("UPDATE orgs SET modules = jsonb_set(COALESCE(modules, '{}'::jsonb), '{easytable}', 'true'::jsonb) WHERE id = $1", [orgId]);
+  return true;
 }

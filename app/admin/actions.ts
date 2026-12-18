@@ -234,7 +234,7 @@ export async function createDemoAction(form: FormData) {
   if (from) await copyBrand(from, id, name, me.id);
   const r = await seedDemo(id, { id: me.id, label: me.email });
   await audit(me.email, "opprettet demokunde", name, id);
-  redirect(`/admin?fane=kunder&kunde=${id}&ok=` + encodeURIComponent(`Demokunden ${name} er opprettet: ${r.items} varer, ${r.suppliers} leverandører, ${r.orders} bestillinger, ${r.counts} tellinger, ${r.waste} avskrivninger, ${r.invoices} fakturaer og ${r.employees} ansatte. ${lines.join(" ")}`.trim()));
+  redirect(`/admin?fane=kunder&kunde=${id}&ok=` + encodeURIComponent(`Demokunden ${name} er opprettet: ${r.items} varer, ${r.suppliers} leverandører, ${r.orders} bestillinger, ${r.counts} tellinger, ${r.waste} avskrivninger, ${r.invoices} fakturaer, ${r.employees} ansatte og omsetning og timer for ${r.salesDays} dager. ${lines.join(" ")}`.trim()));
 }
 
 /** Last inn demodataene på nytt (datoene regnes fra i dag). Sletter kundens lager-, innkjøps- og fakturadata først. */
@@ -244,7 +244,7 @@ export async function loadDemoAction(form: FormData) {
   const org = (await (await db()).query("SELECT name FROM orgs WHERE id = $1 AND archived_at IS NULL", [id])).rows[0];
   if (!org || str(form, "confirm") !== org.name) go(form, { feil: "Skriv kundens navn nøyaktig for å laste inn demodata. Det sletter kundens varer, tellinger, bestillinger og fakturaer." });
   const r = await seedDemo(id, { id: me.id, label: me.email });
-  go(form, { ok: `Demodata er lastet inn på nytt med dagens dato: ${r.items} varer, ${r.orders} bestillinger, ${r.invoices} fakturaer og ${r.employees} ansatte.` });
+  go(form, { ok: `Demodata er lastet inn på nytt med dagens dato: ${r.items} varer, ${r.orders} bestillinger, ${r.invoices} fakturaer, ${r.employees} ansatte og omsetning og timer for ${r.salesDays} dager.` });
 }
 
 // ---------- brukere ----------

@@ -357,8 +357,14 @@ export async function plandayHours(orgId: number, from: string, to: string): Pro
   const ok = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
   if (!ok(from) || !ok(to) || to < from) throw new PlandayError("Ugyldig periode.");
   if ((Date.parse(to) - Date.parse(from)) / 864e5 > 800) throw new PlandayError("Velg en periode på høyst 800 dager.");
-  const doc = (await getDoc<HoursDoc>(orgId, HOURS_COL, HOURS_ID)) ?? { days: {}, at: {} };
+  const doc = (await getDoc<HoursDoc & { demo?: boolean }>(orgId, HOURS_COL, HOURS_ID)) ?? { days: {}, at: {} };
   doc.at = doc.at ?? {};
+  // Demokunden har fiktive timer og er ikke koblet til Planday: vis det som finnes, hent ingenting
+  if (doc.demo) {
+    const days: Record<string, number> = {};
+    for (let d = from; d <= to; d = iso(new Date(Date.parse(d) + 864e5))) if (doc.days[d] != null) days[d] = doc.days[d];
+    return { days, missing: false };
+  }
   const now = Date.now(), fresh = iso(new Date(now - 21 * 864e5));
   const stale = (d: string) => { const a = doc.at[d]; if (!a) return true; return d >= fresh && now - Date.parse(a) > 6 * 36e5; };
   // Sammenhengende biter med dager som mangler eller er gamle, høyst 60 dager per henting (Planday-grensen er 62)
