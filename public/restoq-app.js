@@ -852,7 +852,8 @@ function katriaCardHtml(){
   const tile = d => { const x = KATRIA.days[d]; const ly = x.netLastYear ? Math.round((x.net / x.netLastYear - 1) * 1000) / 10 : null;
     // Hentet før dagen var over (f.eks. sist hentet i går kveld): tallet kan være for lavt
     const early = d < today && x.fetchedAt && new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Oslo'}).format(new Date(x.fetchedAt)) <= d;
-    return `<div class="tile ${early ? 'amber' : ''}"><span class="lbl">${d === today ? 'I dag så langt' : d === yd ? 'I går' : fmtD(d)}</span>${early ? `<span class="small" style="color:var(--amber)"><span>Ikke komplett – hentet kl.</span> ${new Date(x.fetchedAt).toLocaleTimeString('nb-NO', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo'})}</span>` : ''}<span class="big">${kr(x.net)}</span><span class="small muted">${x.guests != null ? `${nf0.format(x.guests)} gjester` : ''}${x.tickets != null ? ` · ${nf0.format(x.tickets)} kvitteringer` : ''}</span><span class="small">${x.guests ? `<span>${kr(x.net / x.guests)} per gjest</span>` : ''}${ly != null ? ` · <span class="${ly >= 0 ? 'pos' : 'neg'}">${ly > 0 ? '+' : ''}${nf1.format(ly)} %</span> <span class="muted">mot i fjor</span>` : ''}</span></div>`; };
+    const help = qh(`<span>Netto salg (eks. mva og rabatter) for</span> ${fmtD(d)}${pd(d).getFullYear()}${d === today ? ' <span>så langt i dag</span>' : ''}: ${kr(x.net)}.${x.guests ? `<br><span>Per gjest:</span> ${kr(x.net)} / ${nf0.format(x.guests)} = ${kr(x.net / x.guests)}` : ''}${ly != null ? `<br><span>Mot samme dag i fjor:</span> ${kr(x.netLastYear)}` : ''}`, `<span>Kassen (Katria), hentet</span> ${x.fetchedAt ? new Date(x.fetchedAt).toLocaleTimeString('nb-NO', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo'}) : ''}`);
+    return `<div class="tile ${early ? 'amber' : ''}"><span class="lbl">${d === today ? 'I dag så langt' : d === yd ? 'I går' : fmtD(d)}</span>${help}${early ? `<span class="small" style="color:var(--amber)"><span>Ikke komplett – hentet kl.</span> ${new Date(x.fetchedAt).toLocaleTimeString('nb-NO', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo'})}</span>` : ''}<span class="big">${kr(x.net)}</span><span class="small muted">${x.guests != null ? `${nf0.format(x.guests)} gjester` : ''}${x.tickets != null ? ` · ${nf0.format(x.tickets)} kvitteringer` : ''}</span><span class="small">${x.guests ? `<span>${kr(x.net / x.guests)} per gjest</span>` : ''}${ly != null ? ` · <span class="${ly >= 0 ? 'pos' : 'neg'}">${ly > 0 ? '+' : ''}${nf1.format(ly)} %</span> <span class="muted">mot i fjor</span>` : ''}</span></div>`; };
   return `<div class="card grid home-card" style="gap:12px"><div class="row between"><div><h3>Omsetning</h3><div class="small muted">i dag og i går, fra kassen (Katria)</div></div><div class="row" style="gap:8px"><span class="small muted">${KATRIA.lastOk ? `hentet ${new Date(KATRIA.lastOk).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}` : ''}</span>${PERMS.admin ? `<button class="btn sm" data-katria-sync title="Hent omsetningen fra kassasystemet nå" ${KATRIA_SYNCING ? 'disabled' : ''}>${KATRIA_SYNCING ? '<span class="spin"></span> Henter …' : '<span aria-hidden="true">↻</span> <span>Hent nå</span>'}</button>` : ''}</div></div>
     ${KATRIA.lastError ? `<div class="note warn small"><div><b>Siste henting feilet:</b> ${esc(KATRIA.lastError)}</div></div>` : ''}
     ${show.length ? `<div class="grid g2 home-tiles">${show.reverse().map(tile).join('')}</div>` : ''}
@@ -980,7 +981,7 @@ function vlCard(opts){
   let vkTile;
   if (A.vk != null){
     const over = A.vk > VL_TARGET_VAREKOST;
-    vkTile = `<div class="tile vl-tile ${over ? 'red vl-alert' : pend ? 'amber' : 'green'}"><span class="lbl">Varekost % ${insStar('vk')}</span><span class="big">${nf1.format(A.vk)} %</span>
+    vkTile = `<div class="tile vl-tile ${over ? 'red vl-alert' : pend ? 'amber' : 'green'}"><span class="lbl">Varekost % ${insStar('vk')}</span>${qh(`${A.adjusted ? `<span>Varekjøp</span> ${kr(A.buy.v)} ${A.cogs >= A.buy.v ? '+' : '−'} <span>endring i varelageret</span> ${kr(Math.abs(A.cogs - A.buy.v))} = ${kr(A.cogs)}<br>` : ''}${kr(A.cogs)} / ${kr(A.rev.v)} = ${nf1.format(A.vk)} %`, `<span>Varekjøp:</span> ${esc(A.buy.src)}. <span>Omsetning:</span> ${esc(A.rev.src)}`, `<span>Bare godkjente fakturaer er med. Mål:</span> ≤ ${VL_TARGET_VAREKOST} %.`)}<span class="big">${nf1.format(A.vk)} %</span>
       ${!over && pend ? `<span class="small vl-low">${'<span>Trolig for lavt</span>'} – ${pend} <span>${pend === 1 ? 'faktura er' : 'fakturaer er'} ikke godkjent</span></span>` : `<span class="small ${over ? 'neg' : 'pos'}">${over ? '<span>Over målet</span>' : '<span>Innenfor målet</span>'} (≤ ${VL_TARGET_VAREKOST} %)</span>`}
       <span class="vl-bar" role="img" aria-label="${nf1.format(A.vk)} % mot målet ${VL_TARGET_VAREKOST} %"><i class="${over ? 'over' : !over && pend ? 'low' : ''}" style="width:${Math.min(100, A.vk / (VL_TARGET_VAREKOST * 4 / 3) * 100).toFixed(1)}%"></i><b style="left:75%"></b><em style="left:75%"><span>mål</span> ${VL_TARGET_VAREKOST} %</em></span>${chg(A.vk, Y.vk, Pp.vk, 'pp', true)}
       <span class="small muted">${kr(A.cogs)} <span>av</span> ${kr(A.rev.v)}${A.rev.partial ? ' <span>(omsetning mangler for noen dager)</span>' : ''}${A.buy.partial ? ' <span>(fakturaer mangler for starten av perioden)</span>' : ''}</span></div>`;
@@ -994,12 +995,12 @@ function vlCard(opts){
   const age = C.cur ? daysBetween(C.cur.date, today) : null;
   const ageCls = age == null ? 'neg' : age > 35 ? 'neg' : age > 21 ? 'warn' : 'muted';
   const yStock = vlStockAt(vlShiftMonths(today, -12));
-  const lvTile = `<button class="tile vl-tile ${age == null || age > 35 ? 'amber' : 'blue'}" data-go="telling"><span class="lbl">Lagerverdi nå ${insStar('lv')}</span><span class="big">${stock != null ? kr(stock) : '–'}</span>
+  const lvTile = `<button class="tile vl-tile ${age == null || age > 35 ? 'amber' : 'blue'}" data-go="telling"><span class="lbl">Lagerverdi nå ${insStar('lv')}</span>${stock != null ? qh(`<span>Antall × pris for alle varer etter siste telling:</span> ${kr(stock)}${turn != null ? `<br><span>Omløp:</span> ${kr(stock)} / ${kr(perWeek)} <span>per uke</span> = ${nf1.format(turn)} <span>uker</span>` : ''}`, '<span>Varetellingen i Restoq; varekjøp fra leverandørfakturaene</span>') : ''}<span class="big">${stock != null ? kr(stock) : '–'}</span>
     ${turn != null ? `<span class="small"><b>${nf1.format(turn)}</b> <span>ukers omløp</span> <span class="muted">(<span>varekjøp siste 4 uker</span>)</span></span>` : '<span class="small muted">Omløp vises når det finnes varekjøp de siste 4 ukene.</span>'}
     <span class="small vl-age ${ageCls}">${age == null ? '<span>Ingen varetelling ennå</span>' : `<span>Talt</span> ${age === 0 ? '<span>i dag</span>' : `${age} <span>${age === 1 ? 'dag' : 'dager'} siden</span>`}${age > 35 ? ' – <span>tell på nytt</span>' : ''}`}</span>
     ${stock != null && yStock ? `<span class="small muted"><span>Samme tid i fjor:</span> ${kr(yStock.v)}</span>` : ''}</button>`;
   // Avskrivning % (kassert, ikke personalmat/representasjon) av varekjøp
-  const svTile = `<button class="tile vl-tile" data-go="svinn"><span class="lbl">Avskrivning % ${insStar('sv')}</span><span class="big">${A.sv != null ? nf1.format(A.sv) + ' %' : '–'}</span>
+  const svTile = `<button class="tile vl-tile" data-go="svinn"><span class="lbl">Avskrivning % ${insStar('sv')}</span>${A.sv != null ? qh(`${kr(A.waste)} / ${kr(A.buy.v)} = ${nf1.format(A.sv)} %`, '<span>Avskrivninger registrert i Restoq; varekjøp fra leverandørfakturaene</span>', '<span>Personalmat og representasjon er ikke med.</span>') : ''}<span class="big">${A.sv != null ? nf1.format(A.sv) + ' %' : '–'}</span>
     ${A.sv != null ? chg(A.sv, Y.sv, Pp.sv, 'pp', true) : ''}<span class="small muted">${A.sv != null ? `${kr(A.waste)} <span>kassert av</span> ${kr(A.buy.v)} <span>i varekjøp</span>` : '<span>Krever varekjøp i perioden.</span>'}</span></button>`;
   const src = [A.rev && `<span>Omsetning fra</span> ${esc(A.rev.src)}`, A.buy && `<span>${A.rev ? 'varekjøp fra' : 'Varekjøp fra'}</span> ${esc(A.buy.src)}`].filter(Boolean).join(', ');
   const per = `${vlLabel(P)}${partial ? ` <span class="muted">(${fmtD(P.from)}–${fmtD(to)})</span>` : ''}`;
@@ -1280,6 +1281,12 @@ function wxHistHtml(){
     <div class="small">${[line('Denne uka', a), line('I fjor', b)].filter(Boolean).join(' · ')}</div>`;
 }
 /** Kort værstripe ved klokka øverst på Oversikt: symbol og makstemperatur for i dag og de neste seks dagene (som yr) */
+/** «?» på nøkkeltallene: en kort forklaring (beregning med tallene og kilde) i egen boks når pekeren er over.
+ *  Hold det til det man må vite. calc og src er HTML vi lager selv (tall og navn er escapet). */
+function qh(calc, src, note){
+  const h = `<div class="qhp-s"><b>Beregning</b><div>${calc}</div></div>${src ? `<div class="qhp-s"><b>Kilde</b><div>${src}</div></div>` : ''}${note ? `<div class="qhp-s small muted">${note}</div>` : ''}`;
+  return `<span class="qh" tabindex="0" role="button" aria-label="Forklaring" data-qh="${esc(h)}">?</span>`;
+}
 /** Værdetaljer i en egen boks når pekeren er over et værikon (data-wxd="YYYY-MM-DD") på Oversikt */
 function wxPopHtml(d){
   const w = wxDay(d); if (!w) return '';
@@ -1294,17 +1301,17 @@ function wxPopHtml(d){
   let pop = null, cur = null;
   const hide = () => { if (pop) pop.hidden = true; cur = null; };
   const show = el => {
-    const h = wxPopHtml(el.dataset.wxd); if (!h) return hide();
-    if (!pop){ pop = document.createElement('div'); pop.className = 'wx-pop'; pop.setAttribute('role', 'tooltip'); document.body.appendChild(pop); }
-    cur = el; pop.innerHTML = h; pop.hidden = false;
+    const h = el.dataset.qh != null ? el.dataset.qh : wxPopHtml(el.dataset.wxd); if (!h) return hide();
+    if (!pop){ pop = document.createElement('div'); pop.setAttribute('role', 'tooltip'); document.body.appendChild(pop); }
+    cur = el; pop.className = el.dataset.qh != null ? 'wx-pop qh-pop' : 'wx-pop'; pop.innerHTML = h; pop.hidden = false;
     const r = el.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
     let x = r.left + r.width / 2 - pw / 2, y = r.bottom + 8;
     x = Math.max(8, Math.min(x, window.innerWidth - pw - 8));
     if (y + ph > window.innerHeight - 8) y = Math.max(8, r.top - ph - 8);
     pop.style.left = x + 'px'; pop.style.top = y + 'px';
   };
-  document.addEventListener('mouseover', e => { const el = e.target.closest && e.target.closest('[data-wxd]'); if (el && el !== cur) show(el); else if (!el && cur) hide(); });
-  document.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('[data-wxd]'); if (el) show(el); });
+  document.addEventListener('mouseover', e => { const el = e.target.closest && e.target.closest('[data-wxd],[data-qh]'); if (el && el !== cur) show(el); else if (!el && cur) hide(); });
+  document.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('[data-wxd],[data-qh]'); if (el) show(el); });
   document.addEventListener('focusout', hide);
   window.addEventListener('scroll', hide, {passive: true});
 })();
@@ -1569,11 +1576,15 @@ function planVsActHtml(r, g, hd, pdd){
   const noScope = P.state === 'noscope', pErr = P.state === 'error';
   // Nøkkeltall øverst
   const rest = rows.reduce((s, x) => { for (let d = x.b.from; d <= x.b.to; d = addDays(d, 1)) if (d >= today){ if (pdd[d] && pdd[d].plan != null) s.r += pdd[d].plan; if (hd[d] != null) s.h += hd[d] / 60; } return s; }, {r: 0, h: 0});
-  const chip = (lbl, big, sub) => `<div class="tile"><span class="lbl">${lbl}</span><span class="big">${big}</span><span class="small muted">${sub}</span></div>`;
+  const chip = (lbl, big, sub, help) => `<div class="tile"><span class="lbl">${lbl}</span>${help || ''}<span class="big">${big}</span><span class="small muted">${sub}</span></div>`;
+  const tf = v => hrs(Math.abs(v) * 60) + ' t';
+  const qR = T.ra != null && T.rpd != null ? qh(`${kr(T.ra)} − ${kr(T.rpd)} = ${T.ra - T.rpd < 0 ? '−' : ''}${kr(Math.abs(T.ra - T.rpd))}`, '<span>Er: kassen (Katria). Plan: omsetningsplanen i Planday</span>', '<span>Bare hele dager som er over.</span>') : '';
+  const qH = T.ha != null && T.hpd != null ? qh(`${tf(T.ha)} − ${tf(T.hpd)} = ${T.ha - T.hpd < 0 ? '−' : ''}${tf(T.ha - T.hpd)}`, '<span>Er: stempelklokka i Planday (inn til ut). Plan: vaktplanen i Planday</span>', '<span>Bare hele dager som er over. Pauser er ikke trukket fra.</span>') : '';
+  const qRest = qh(`<span>Sum plan fra i dag til</span> ${fmtD(r.to)}: ${kr(rest.r)}${rest.h ? `, ${tf(rest.h)}` : ''}`, '<span>Omsetningsplanen og vaktplanen i Planday</span>');
   const chips = [
-    chip('Omsetning mot plan', T.ra != null && T.rpd != null ? `<span class="${tone(T.ra - T.rpd, true)}">${sg(T.ra - T.rpd)}${kr(Math.abs(T.ra - T.rpd))}</span>` : '–', T.ra != null && T.rpd ? `${dp(T.ra, T.rpd, true)} · ${kr(T.ra)} <span>mot plan</span> ${kr(T.rpd)} <span>hittil</span>` : '<span>mangler omsetningsplan i Planday</span>'),
-    chip('Timer mot plan', T.ha != null && T.hpd != null ? `<span class="${tone(T.ha - T.hpd, false)}">${sg(T.ha - T.hpd)}${hrs(Math.abs(T.ha - T.hpd) * 60)} t</span>` : '–', T.ha != null && T.hpd ? `${dp(T.ha, T.hpd, false)} · ${hrs(T.ha * 60)} t <span>stemplet mot</span> ${hrs(T.hpd * 60)} t <span>planlagt</span>` : noScope ? '<span>stemplet tid er ikke koblet til ennå</span>' : P.loading ? '<span>henter stemplet tid …</span>' : '<span>ingen stemplet tid</span>'),
-    rest.r || rest.h ? chip('Resten av perioden', rest.r ? kr(rest.r) : '–', `<span>plan</span>${rest.h ? ` · ${hrs(rest.h * 60)} t <span>planlagt</span>` : ''}`) : chip('Plan hele perioden', T.rp != null ? kr(T.rp) : '–', T.hp != null ? `${hrs(T.hp * 60)} t <span>planlagt</span>` : ''),
+    chip('Omsetning mot plan', T.ra != null && T.rpd != null ? `<span class="${tone(T.ra - T.rpd, true)}">${sg(T.ra - T.rpd)}${kr(Math.abs(T.ra - T.rpd))}</span>` : '–', T.ra != null && T.rpd ? `${dp(T.ra, T.rpd, true)} · ${kr(T.ra)} <span>mot plan</span> ${kr(T.rpd)} <span>hittil</span>` : '<span>mangler omsetningsplan i Planday</span>', qR),
+    chip('Timer mot plan', T.ha != null && T.hpd != null ? `<span class="${tone(T.ha - T.hpd, false)}">${sg(T.ha - T.hpd)}${hrs(Math.abs(T.ha - T.hpd) * 60)} t</span>` : '–', T.ha != null && T.hpd ? `${dp(T.ha, T.hpd, false)} · ${hrs(T.ha * 60)} t <span>stemplet mot</span> ${hrs(T.hpd * 60)} t <span>planlagt</span>` : noScope ? '<span>stemplet tid er ikke koblet til ennå</span>' : P.loading ? '<span>henter stemplet tid …</span>' : '<span>ingen stemplet tid</span>', qH),
+    rest.r || rest.h ? chip('Resten av perioden', rest.r ? kr(rest.r) : '–', `<span>plan</span>${rest.h ? ` · ${hrs(rest.h * 60)} t <span>planlagt</span>` : ''}`, qRest) : chip('Plan hele perioden', T.rp != null ? kr(T.rp) : '–', T.hp != null ? `${hrs(T.hp * 60)} t <span>planlagt</span>` : ''),
   ];
   const sub = UI.ohPf === 'tabell' ? 'tabell' : 'diagram';
   const sw = `<span class="segsm" role="group" aria-label="Visning"><button class="btn sm ${sub === 'diagram' ? 'on' : ''}" data-ohpf="diagram">Diagram</button><button class="btn sm ${sub === 'tabell' ? 'on' : ''}" data-ohpf="tabell">Tabell</button></span>`;
@@ -1692,13 +1703,20 @@ function revPeriodCardHtml(){
   const hasBud = bAll > 0;
   const budDiff = bN ? bAct - bPlan : null, budPct = bN && bPlan ? (bAct / bPlan - 1) * 100 : null;
   const now = r.from <= today && r.to >= today, todayRev = dayRev(today);
-  const tile = (lbl, big, sub, tour) => `<div class="tile"${tour ? ` data-pltour="${tour}"` : ''}><span class="lbl">${lbl}</span><span class="big">${big}</span><span class="small muted">${sub}</span></div>`;
+  const tile = (lbl, big, sub, tour, help) => `<div class="tile"${tour ? ` data-pltour="${tour}"` : ''}><span class="lbl">${lbl}</span>${help || ''}<span class="big">${big}</span><span class="small muted">${sub}</span></div>`;
+  const perTxt = `${fmtD(r.from)}–${fmtD(r.to < today ? r.to : today)}`;
+  const revSrc = '<span>Kassen (Katria); dager uten kassetall fra Planday</span>';
+  const hTile = qh(`<span>Sum planlagte vakter med ansatt</span> ${perTxt}: ${hrs(hA)} t${hP ? `<br>${esc(cap(cmpName()))}: ${hrs(hP)} t` : ''}`, '<span>Vaktplanen i Planday</span>', '<span>Pauser er ikke trukket fra.</span>');
+  const eTile = eff ? qh(`${kr(eff.rev)} / ${hrs(eff.min)} t = ${kr(eff.v)} <span>per time</span>`, `${revSrc}. <span>Timer: vaktplanen i Planday</span>`, '<span>Bare hele dager med både omsetning og timer.</span>') : '';
+  const bTile = budDiff != null ? qh(`${kr(bAct)} − ${kr(bPlan)} = ${budDiff < 0 ? '−' : ''}${kr(Math.abs(budDiff))}${bAll > bPlan ? `<br><span>Budsjett hele perioden:</span> ${kr(bAll)}` : ''}`, `<span>Omsetning:</span> ${revSrc}. <span>Budsjett: omsetningsplanen i Planday</span>`, '<span>Bare hele dager med både budsjett og omsetning.</span>') : '';
+  const oTile = nAll ? qh(`<span>Sum netto salg</span> ${perTxt}: ${kr(aAll)}${nBoth ? `<br><span>Sammenligning (hele dager i begge):</span> ${kr(aSum)} <span>mot</span> ${kr(pSum)}` : ''}`, revSrc) : '';
+  const gTile = gSum ? qh(`${kr(gRev)} / ${nf0.format(gSum)} <span>gjester</span> = ${kr(gRev / gSum)}`, '<span>Kassen (Katria)</span>') : '';
   const tiles = [
-    tile(now ? 'Omsetning hittil' : 'Omsetning', nAll ? kr(aAll) : '–', nBoth ? `${vs(pctTxt(aSum, pSum))}${nBoth < nDone ? ` · ${nBoth} <span>dager i begge</span>` : ''}` : now && todayRev ? `<span>i dag så langt:</span> ${kr(todayRev.v)}` : '<span>mangler sammenligning</span>'),
-    hrsOn ? tile('Timer', hA ? hrs(hA) + ' t' : '–', hP ? vs(pctTxt(hA, hP), hA <= hP) : '<span>planlagte vakter</span>') : '',
-    hrsOn ? tile('Effektivitet', eff ? kr(eff.v) + ' <span class="tile-unit">/t</span>' : '–', `<span>omsetning per arbeidstime</span>${effC && eff ? ' · ' + vs(pctTxt(eff.v, effC.v)) : ''}`, 'effektivitet') : '',
-    hasBud ? tile('Mot budsjett', budDiff != null ? `<span class="${budDiff >= 0 ? 'pos' : 'neg'}">${budDiff > 0 ? '+' : budDiff < 0 ? '−' : ''}${kr(Math.abs(budDiff))}</span>` : '–', budDiff != null ? `${pctHtml(budPct)} · <span>budsjett</span> ${kr(bPlan)} <span>hittil</span>${bAll > bPlan ? ` <span>av</span> ${kr(bAll)}` : ''}` : `<span>budsjett</span> ${kr(bAll)}`, 'budsjett') : '',
-    tile('Snitt per gjest', gSum ? kr(gRev / gSum) : '–', gSum ? `${nf0.format(gSum)} <span>gjester</span>` : '<span>ingen gjestetall</span>'),
+    tile(now ? 'Omsetning hittil' : 'Omsetning', nAll ? kr(aAll) : '–', nBoth ? `${vs(pctTxt(aSum, pSum))}${nBoth < nDone ? ` · ${nBoth} <span>dager i begge</span>` : ''}` : now && todayRev ? `<span>i dag så langt:</span> ${kr(todayRev.v)}` : '<span>mangler sammenligning</span>', null, oTile),
+    hrsOn ? tile('Timer', hA ? hrs(hA) + ' t' : '–', hP ? vs(pctTxt(hA, hP), hA <= hP) : '<span>planlagte vakter</span>', null, hA ? hTile : '') : '',
+    hrsOn ? tile('Effektivitet', eff ? kr(eff.v) + ' <span class="tile-unit">/t</span>' : '–', `<span>omsetning per arbeidstime</span>${effC && eff ? ' · ' + vs(pctTxt(eff.v, effC.v)) : ''}`, 'effektivitet', eTile) : '',
+    hasBud ? tile('Mot budsjett', budDiff != null ? `<span class="${budDiff >= 0 ? 'pos' : 'neg'}">${budDiff > 0 ? '+' : budDiff < 0 ? '−' : ''}${kr(Math.abs(budDiff))}</span>` : '–', budDiff != null ? `${pctHtml(budPct)} · <span>budsjett</span> ${kr(bPlan)} <span>hittil</span>${bAll > bPlan ? ` <span>av</span> ${kr(bAll)}` : ''}` : `<span>budsjett</span> ${kr(bAll)}`, 'budsjett', bTile) : '',
+    tile('Snitt per gjest', gSum ? kr(gRev / gSum) : '–', gSum ? `${nf0.format(gSum)} <span>gjester</span>` : '<span>ingen gjestetall</span>', null, gTile),
   ].filter(Boolean);
   const ohSw = hrsOn || hasBud ? `<span class="segsm" role="group" aria-label="Visning" data-pltour="planfaktisk"><button class="btn sm ${UI.oh !== 'plan' ? 'on' : ''}" data-oh="graf">Graf</button><button class="btn sm ${UI.oh === 'plan' ? 'on' : ''}" data-oh="plan">Plan mot faktisk</button></span>` : '';
   const head = `<div class="oh-head"><h3>Omsetning og timer</h3>${ohSw}${perBarHtml()}</div>`;
@@ -1942,10 +1960,10 @@ function vHome(){
       const days = (et.days || []).filter(d => d.d >= today); const t = days.find(d => d.d === today) || {bookings: 0, guests: 0, lunch: 0, dinner: 0};
       const w = days.slice(0, 7); const big = w.reduce((a, d) => a + (d.large || 0), 0);
       body = `<div class="grid g4 home-tiles">
-        <div class="tile"><span class="lbl">Gjester i dag</span><span class="big">${nf0.format(t.guests)}</span><span class="small muted">${nf0.format(t.bookings)} bookinger</span></div>
-        <div class="tile"><span class="lbl">Lunsj / kveld</span><span class="big">${nf0.format(t.lunch)} / ${nf0.format(t.dinner)}</span><span class="small muted">gjester i dag</span></div>
-        <div class="tile"><span class="lbl">Neste 7 dager</span><span class="big">${nf0.format(w.reduce((a, d) => a + d.guests, 0))}</span><span class="small muted">${nf0.format(w.reduce((a, d) => a + d.bookings, 0))} bookinger</span></div>
-        <div class="tile ${big ? 'amber' : ''}"><span class="lbl">Store selskaper</span><span class="big">${big}</span><span class="small muted">neste 7 dager</span></div>
+        <div class="tile"><span class="lbl">Gjester i dag</span>${qh(`<span>Sum gjester i bookingene for i dag:</span> ${nf0.format(t.guests)} <span>i</span> ${nf0.format(t.bookings)} <span>bookinger</span>`, '<span>Easytable</span>', '<span>Walk-in er ikke med.</span>')}<span class="big">${nf0.format(t.guests)}</span><span class="small muted">${nf0.format(t.bookings)} bookinger</span></div>
+        <div class="tile"><span class="lbl">Lunsj / kveld</span>${qh('<span>Gjester i dag: booket før kl. 15 = lunsj, ellers kveld.</span>', '<span>Easytable</span>')}<span class="big">${nf0.format(t.lunch)} / ${nf0.format(t.dinner)}</span><span class="small muted">gjester i dag</span></div>
+        <div class="tile"><span class="lbl">Neste 7 dager</span>${qh('<span>Sum gjester og bookinger fra i dag og 6 dager fram.</span>', '<span>Easytable</span>')}<span class="big">${nf0.format(w.reduce((a, d) => a + d.guests, 0))}</span><span class="small muted">${nf0.format(w.reduce((a, d) => a + d.bookings, 0))} bookinger</span></div>
+        <div class="tile ${big ? 'amber' : ''}"><span class="lbl">Store selskaper</span>${qh(`<span>Bookinger med</span> ${nf0.format(et.largeParty || 8)} <span>gjester eller flere, fra i dag og 6 dager fram.</span>`, '<span>Easytable</span>')}<span class="big">${big}</span><span class="small muted">neste 7 dager</span></div>
       </div>${et.error ? `<div class="small" style="color:var(--amber)">${esc(et.error)}</div>` : ''}`;
     }
     cards.unshift(`<div class="card grid home-card home-wide" style="gap:12px" data-pltour="booking"><div class="row between"><h3>Booking</h3><button class="btn sm" data-go="booking">Åpne Booking</button></div>${body}</div>`);
