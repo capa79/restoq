@@ -339,7 +339,7 @@ export async function seedEasytableDemo(orgId: number): Promise<boolean> {
   const today = osloDate(new Date());
   const days = await fetchDays(sec, addDays(today, -PAST_DAYS), addDays(today, AHEAD_DAYS));
   const now = new Date().toISOString();
-  const info: Info = { connectedAt: now, lastSync: now, lastError: null, days, ownKey: false, seatsLunch: 60, seatsDinner: 78 };
+  const info: Info = { connectedAt: now, lastSync: now, lastError: null, days, ownKey: false, seatsLunch: 60, seatsDinner: 104 };
   await p.query(
     `INSERT INTO integrations (org_id, provider, secret, info) VALUES ($1, 'easytable', $2, $3)
      ON CONFLICT (org_id, provider) DO UPDATE SET secret = EXCLUDED.secret, info = EXCLUDED.info`,
