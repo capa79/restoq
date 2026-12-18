@@ -3612,3 +3612,42 @@ Delvis skyet	Partly cloudy	Teilweise bewölkt	Częściowe zachmurzenie	Parcialme
 Skyet	Cloudy	Bewölkt	Pochmurno	Nublado
 Målt ved	Measured at	Gemessen an	Zmierzone na	Medido en
 Varsel fra MET (yr)	Forecast from MET (yr)	Vorhersage von MET (yr)	Prognoza z MET (yr)	Previsión de MET (yr)
+Beregning	Calculation	Berechnung	Obliczenie	Cálculo
+Netto salg (eks. mva og rabatter) for	Net sales (excl. VAT and discounts) for	Nettoumsatz (ohne MwSt. und Rabatte) für	Sprzedaż netto (bez VAT i rabatów) za	Ventas netas (sin IVA ni descuentos) del
+så langt i dag	so far today	bisher heute	do tej pory dzisiaj	hasta ahora hoy
+Per gjest:	Per guest:	Pro Gast:	Na gościa:	Por cliente:
+Mot samme dag i fjor:	Against the same day last year:	Gegenüber demselben Tag im Vorjahr:	W porównaniu z tym samym dniem rok temu:	Frente al mismo día del año pasado:
+Kassen (Katria), hentet	The till (Katria), fetched	Kasse (Katria), abgerufen	Kasa (Katria), pobrano	Caja (Katria), obtenido
+Kassen (Katria); dager uten kassetall fra Planday	The till (Katria); days without till figures from Planday	Kasse (Katria); Tage ohne Kassendaten aus Planday	Kasa (Katria); dni bez danych z kasy z Planday	Caja (Katria); días sin datos de caja, de Planday
+Sum planlagte vakter med ansatt	Total planned shifts with an employee	Summe geplanter Schichten mit Mitarbeiter	Suma zaplanowanych zmian z pracownikiem	Total de turnos planificados con empleado
+Vaktplanen i Planday	The rota in Planday	Der Dienstplan in Planday	Grafik w Planday	El cuadrante en Planday
+Pauser er ikke trukket fra.	Breaks are not deducted.	Pausen sind nicht abgezogen.	Przerwy nie są odliczone.	Las pausas no se descuentan.
+Timer: vaktplanen i Planday	Hours: the rota in Planday	Stunden: Dienstplan in Planday	Godziny: grafik w Planday	Horas: el cuadrante en Planday
+Bare hele dager med både omsetning og timer.	Only full days with both revenue and hours.	Nur volle Tage mit Umsatz und Stunden.	Tylko pełne dni z obrotem i godzinami.	Solo días completos con ventas y horas.
+Budsjett hele perioden:	Budget for the whole period:	Budget für den ganzen Zeitraum:	Budżet na cały okres:	Presupuesto de todo el periodo:
+Omsetning:	Revenue:	Umsatz:	Obrót:	Ventas:
+Budsjett: omsetningsplanen i Planday	Budget: the revenue plan in Planday	Budget: Umsatzplan in Planday	Budżet: plan obrotu w Planday	Presupuesto: plan de ventas en Planday
+Bare hele dager med både budsjett og omsetning.	Only full days with both budget and revenue.	Nur volle Tage mit Budget und Umsatz.	Tylko pełne dni z budżetem i obrotem.	Solo días completos con presupuesto y ventas.
+Sum netto salg	Total net sales	Summe Nettoumsatz	Suma sprzedaży netto	Total de ventas netas
+Sammenligning (hele dager i begge):	Comparison (full days in both):	Vergleich (volle Tage in beiden):	Porównanie (pełne dni w obu):	Comparación (días completos en ambos):
+Er: kassen (Katria). Plan: omsetningsplanen i Planday	Actual: the till (Katria). Plan: the revenue plan in Planday	Ist: Kasse (Katria). Plan: Umsatzplan in Planday	Wykonanie: kasa (Katria). Plan: plan obrotu w Planday	Real: caja (Katria). Plan: plan de ventas en Planday
+Bare hele dager som er over.	Only completed days.	Nur abgeschlossene Tage.	Tylko zakończone dni.	Solo días completos.
+Er: stempelklokka i Planday (inn til ut). Plan: vaktplanen i Planday	Actual: the Planday punch clock (in to out). Plan: the rota in Planday	Ist: Stempeluhr in Planday (Ein bis Aus). Plan: Dienstplan in Planday	Wykonanie: rejestrator czasu w Planday (wejście–wyjście). Plan: grafik w Planday	Real: reloj de fichaje de Planday (entrada a salida). Plan: cuadrante en Planday
+Bare hele dager som er over. Pauser er ikke trukket fra.	Only completed days. Breaks are not deducted.	Nur abgeschlossene Tage. Pausen sind nicht abgezogen.	Tylko zakończone dni. Przerwy nie są odliczone.	Solo días completos. Las pausas no se descuentan.
+Sum plan fra i dag til	Total plan from today to	Summe Plan von heute bis	Suma planu od dziś do	Total del plan de hoy a
+Omsetningsplanen og vaktplanen i Planday	The revenue plan and the rota in Planday	Umsatzplan und Dienstplan in Planday	Plan obrotu i grafik w Planday	Plan de ventas y cuadrante en Planday
+Sum gjester i bookingene for i dag:	Total guests in today's bookings:	Summe Gäste in den heutigen Buchungen:	Suma gości w dzisiejszych rezerwacjach:	Total de clientes en las reservas de hoy:
+Walk-in er ikke med.	Walk-ins are not included.	Laufkundschaft ist nicht enthalten.	Goście bez rezerwacji nie są uwzględnieni.	No incluye clientes sin reserva.
+Gjester i dag: booket før kl. 15 = lunsj, ellers kveld.	Guests today: booked before 3 pm = lunch, otherwise evening.	Gäste heute: vor 15 Uhr gebucht = Mittag, sonst Abend.	Goście dziś: rezerwacja przed 15:00 = lunch, w innym razie wieczór.	Clientes hoy: reservado antes de las 15 = almuerzo; si no, noche.
+Sum gjester og bookinger fra i dag og 6 dager fram.	Total guests and bookings from today and 6 days ahead.	Summe Gäste und Buchungen von heute und 6 Tage voraus.	Suma gości i rezerwacji od dziś i 6 dni naprzód.	Total de clientes y reservas de hoy y los 6 días siguientes.
+Bookinger med	Bookings with	Buchungen mit	Rezerwacje z	Reservas con
+gjester eller flere, fra i dag og 6 dager fram.	guests or more, from today and 6 days ahead.	oder mehr Gästen, von heute und 6 Tage voraus.	lub więcej gośćmi, od dziś i 6 dni naprzód.	clientes o más, de hoy y los 6 días siguientes.
+Varekjøp:	Purchases:	Wareneinkauf:	Zakupy:	Compras:
+Bare godkjente fakturaer er med. Mål:	Only approved invoices are included. Target:	Nur genehmigte Rechnungen sind enthalten. Ziel:	Uwzględniono tylko zatwierdzone faktury. Cel:	Solo se incluyen facturas aprobadas. Objetivo:
+endring i varelageret	change in stock	Bestandsveränderung	zmiana stanu magazynu	variación de existencias
+Antall × pris for alle varer etter siste telling:	Quantity × price for all items after the last count:	Menge × Preis aller Artikel nach der letzten Inventur:	Ilość × cena wszystkich towarów po ostatniej inwentaryzacji:	Cantidad × precio de todos los artículos tras el último recuento:
+Omløp:	Turnover:	Umschlag:	Rotacja:	Rotación:
+Varetellingen i Restoq; varekjøp fra leverandørfakturaene	Stock counts in Restoq; purchases from supplier invoices	Inventur in Restoq; Wareneinkauf aus Lieferantenrechnungen	Inwentaryzacja w Restoq; zakupy z faktur dostawców	Recuentos en Restoq; compras de facturas de proveedores
+Avskrivninger registrert i Restoq; varekjøp fra leverandørfakturaene	Write-offs registered in Restoq; purchases from supplier invoices	In Restoq erfasste Abschreibungen; Wareneinkauf aus Lieferantenrechnungen	Odpisy zarejestrowane w Restoq; zakupy z faktur dostawców	Mermas registradas en Restoq; compras de facturas de proveedores
+Personalmat og representasjon er ikke med.	Staff meals and entertainment are not included.	Personalessen und Bewirtung sind nicht enthalten.	Posiłki pracowników i reprezentacja nie są uwzględnione.	No incluye comidas del personal ni atenciones.
+
