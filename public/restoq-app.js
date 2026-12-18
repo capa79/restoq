@@ -538,6 +538,7 @@ function render(){
   C = compute();
   const nB = C.items.filter(r => r.status === 'bestill').length;
   renderTabs(nB);
+  greetBar();
   const ae = document.activeElement; const keep = ae && ae.id ? {id:ae.id, s:ae.selectionStart, e:ae.selectionEnd} : null;
   ({hrkontroll: () => hrView('kontroll'), hransatte: () => hrView('ansatte'), hrkontrakt: () => hrView('kontrakt'), oversikt:vHome, dispo:vDispo, bestill:vBestill, mottak:vVarekontroll, telling:vTelling, booking:vBooking, staff:vStaff, svinn:vSvinn, varer:vVarer, faktura:vVarekontroll, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vHome)();
   if (keep){ const el = document.getElementById(keep.id); if (el && el !== document.activeElement){ el.focus(); try { if (keep.s != null) el.setSelectionRange(keep.s, keep.e); } catch(e){} } }
@@ -742,7 +743,7 @@ function kfGauge(v, prev, steps, prevLabel){
 }
 /* Nøkkeltall som på Proff: indikatorer (likviditet, lønnsomhet, soliditet) og tabell – fra Tripletex via P/L-modulen */
 let KF_HOME = null;
-async function loadKfHome(fresh){ KF_HOME = {...(KF_HOME || {}), loading: true}; try { KF_HOME = {data: await api('GET', '/api/pl/nokkeltall' + (fresh ? '?ny=1' : ''))}; } catch(e){ KF_HOME = {err: e.message || 'Kunne ikke hente nøkkeltallene.'}; } if (view === 'oversikt' || view === 'pl') render(); }
+async function loadKfHome(fresh){ KF_HOME = {...(KF_HOME || {}), loading: true}; try { KF_HOME = {data: await api('GET', '/api/pl/nokkeltall' + (fresh ? '?ny=1' : ''))}; } catch(e){ KF_HOME = {err: e.message || 'Kunne ikke hente nøkkeltallene.'}; } if (view === 'oversikt' || view === 'pl') render(); else greetBar(); }
 function kfHomeHtml(collapsible){
   if (!KF_HOME) loadKfHome();
   if (!KF_HOME || KF_HOME.loading && !KF_HOME.data) return '<div class="muted small">Henter nøkkeltall fra Tripletex …</div>';
@@ -1907,14 +1908,21 @@ function staffCardHtml(){
 }
 /** Fornavnet til den innloggede (fra navnet på brukeren, ellers ingenting – e-postadressen brukes ikke) */
 function firstName(){ const n = String((BOOT && BOOT.name) || (S.me && S.me.name) || '').trim(); return n && !n.includes('@') ? n.split(/\s+/)[0] : ''; }
+/** Hilsen, dato, værvarsel og klokke øverst på alle sidene (Oversikt, Dispo, Personal, Økonomi og Booking) */
+function greetBar(){
+  let g = $('#greet');
+  if (!g){ g = document.createElement('div'); g.id = 'greet'; g.className = 'wrap greet'; ($('#subnav') || $('#view')).before(g); }
+  const today = (C && C.today) || iso(new Date());
+  g.innerHTML = `<div class="row between"><div><h2>God ${greet()}${firstName() ? `, <span class="notranslate">${esc(firstName())}</span>` : ''}</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</div></div>
+    <div class="row head-acts">${MODE_API ? wxStripHtml() : ''}${clockHtml()}</div></div>`;
+}
 function vHome(){
   const today = C.today;
   const dispoOn = !NO_RESTOQ && !PL_ONLY;
   const staffOn = !!(MODE_API && BOOT && BOOT.staffPlan), plOn = !!(MODE_API && BOOT && BOOT.pl), bookOn = !!(MODE_API && BOOT && BOOT.easytable);
   // Restoq-innsikt først (regner ut avvikene, som også gir stjernene på nøkkeltallskortene)
   const insH = dispoOn ? insightsCardHtml() : '';
-  let h = `<div class="row between"><div><h2>God ${greet()}${firstName() ? `, <span class="notranslate">${esc(firstName())}</span>` : ''}</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</div></div>
-    <div class="row head-acts">${MODE_API ? wxStripHtml() : ''}${clockHtml()}</div></div>`;
+  let h = '';
   if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
   const cards = [];
 
