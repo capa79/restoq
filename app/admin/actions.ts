@@ -11,6 +11,7 @@ import { hashPassword, passwordProblem, tempPassword, TEMP_PASSWORD_DAYS } from 
 import { appUrl, mailEnabled, sendMail } from "@/lib/mail";
 import { buildBrand, dataUrlBuffer, getBrand, logoDataUrl, normalizeUrl, saveHero, uniqueSlug } from "@/lib/brand";
 import { presetPerms, storePerms } from "@/lib/perms";
+import { copyBrand, seedDemo } from "@/lib/demo";
 
 // Tilbake til samme fane/side med en melding
 function go(form: FormData, msg: { ok?: string; feil?: string }, fallback = "/admin"): never {
@@ -207,6 +208,43 @@ export async function loadPilotAction(form: FormData) {
   await putDoc(id, "config", "items", d.items, me.id);
   await audit(me.email, "lastet inn pilotdata", "About Contrasts", id);
   go(form, { ok: "Pilotdata er lastet inn (181 varer, 3 leverandører og ukesalg)." });
+}
+
+/** Demokunde: ny kunde med fiktive leverandører, varer, tellinger, bestillinger, fakturaer og ansatte. Logo og farger hentes fra
+ *  en eksisterende kunde (standard About Contrasts). Åpnes med «Åpne app»; valgfri e-post gir egen administrator-innlogging. */
+export async function createDemoAction(form: FormData) {
+  const me = await requireAdmin();
+  const name = str(form, "name", 120) || "Demo Bistro";
+  const email = str(form, "email").toLowerCase();
+  if (email && !EMAIL_RE.test(email)) go(form, { feil: "E-posten for demo-innloggingen er ikke gyldig." });
+  const p = await db();
+  const slug = await uniqueSlug(str(form, "slug", 40) || name);
+  const id = Number((await p.query("INSERT INTO orgs (name, slug, website, orgnr, note) VALUES ($1, $2, '', '', $3) RETURNING id", [name, slug, "Demokunde med fiktive data (ikke en ekte kunde)."])).rows[0].id);
+  const lines: string[] = [];
+  if (email) {
+    try {
+      const r = await inviteUser({ orgId: id, email, name: str(form, "owner", 80) || "Demo", perms: presetPerms("owner"), by: me.email, orgName: name });
+      lines.push(r.emailed ? `${email} har fått e-post med innlogging.` : `${email}: midlertidig passord ${r.tempPassword}`);
+    } catch (e) {
+      if (e && typeof e === "object" && "digest" in e) throw e;
+      lines.push(`Fikk ikke lagt til ${email}: ${e instanceof Error ? e.message : "feil"}`);
+    }
+  }
+  const from = num(form, "brandFrom");
+  if (from) await copyBrand(from, id, name, me.id);
+  const r = await seedDemo(id, { id: me.id, label: me.email });
+  await audit(me.email, "opprettet demokunde", name, id);
+  redirect(`/admin?fane=kunder&kunde=${id}&ok=` + encodeURIComponent(`Demokunden ${name} er opprettet: ${r.items} varer, ${r.suppliers} leverandører, ${r.orders} bestillinger, ${r.counts} tellinger, ${r.waste} avskrivninger, ${r.invoices} fakturaer og ${r.employees} ansatte. ${lines.join(" ")}`.trim()));
+}
+
+/** Last inn demodataene på nytt (datoene regnes fra i dag). Sletter kundens lager-, innkjøps- og fakturadata først. */
+export async function loadDemoAction(form: FormData) {
+  const me = await requireAdmin();
+  const id = num(form, "org");
+  const org = (await (await db()).query("SELECT name FROM orgs WHERE id = $1 AND archived_at IS NULL", [id])).rows[0];
+  if (!org || str(form, "confirm") !== org.name) go(form, { feil: "Skriv kundens navn nøyaktig for å laste inn demodata. Det sletter kundens varer, tellinger, bestillinger og fakturaer." });
+  const r = await seedDemo(id, { id: me.id, label: me.email });
+  go(form, { ok: `Demodata er lastet inn på nytt med dagens dato: ${r.items} varer, ${r.orders} bestillinger, ${r.invoices} fakturaer og ${r.employees} ansatte.` });
 }
 
 // ---------- brukere ----------

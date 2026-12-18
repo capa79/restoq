@@ -1,7 +1,7 @@
 import { LogoMark } from "../logo";
 import Link from "next/link";
 import {
-  addUserAction, archiveOrgAction, createOrgAction, deleteUserAction, developerAction, editUserAction, leadAction, loadPilotAction,
+  addUserAction, archiveOrgAction, createDemoAction, createOrgAction, loadDemoAction, deleteUserAction, developerAction, editUserAction, leadAction, loadPilotAction,
   logoutUserAction, openOrgAction, resetMfaAction, setModuleAction, purgeOrgAction, resetPasswordAction, restoreOrgAction, setPasswordAction, testMailAction, toggleAdminAction, toggleDeveloperAction, updateOrgAction,
 } from "./actions";
 import { logoutAction } from "../auth-actions";
@@ -158,6 +158,20 @@ async function Customers() {
           <button className="btn dark">Opprett testkunde</button>
         </form>
       </details>
+      <details className="card">
+        <summary><h3 style={{ margin: 0, display: "inline" }}>+ Demokunde</h3></summary>
+        <p className="small muted" style={{ margin: "8px 0 14px" }}>Lager en kunde med fiktive leverandører, varer, ukesalg, tellinger, bestillinger, varemottak, avskrivninger, fakturaer og ansatte – til demoer. Datoene regnes fra i dag, så last inn på nytt rett før en demo (Detaljer → «Last inn demodata på nytt»). Åpne den med «Åpne app». Personal krever innlogging som kundens administrator: fyll inn en e-post du ikke bruker fra før (f.eks. navn+demo@domene.no).</p>
+        <form action={createDemoAction} className="row" style={{ alignItems: "end" }}>
+          <input type="hidden" name="back" value="/admin?fane=kunder" />
+          <label className="f" style={{ flex: 2 }}>Navn på demokunden<input name="name" defaultValue="Kontrast Bistro & Bar" required /></label>
+          <label className="f" style={{ flex: 2 }}>Logo og farger fra<select name="brandFrom" defaultValue={String(orgs.find((o) => /about contrasts/i.test(o.name))?.id ?? "")}>
+            <option value="">Restoq (standard)</option>
+            {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select></label>
+          <label className="f" style={{ flex: 2 }}>Demo-innlogging – e-post (valgfritt)<input name="email" type="email" placeholder="navn+demo@domene.no" /></label>
+          <button className="btn dark">Opprett demokunde</button>
+        </form>
+      </details>
       <div className="card">
         <h3 style={{ marginTop: 0, marginBottom: 12 }}>Kunder ({orgs.length})</h3>
         <div style={{ overflowX: "auto" }}><table>
@@ -240,6 +254,13 @@ async function Customer({ id, meId }: { id: number; meId: number }) {
             <form action={openOrgAction}><input type="hidden" name="org" value={id} /><button className="btn dark sm">Åpne app</button></form>
             <form action={loadPilotAction}><input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} /><button className="btn line sm" title="Varer, leverandører og ukesalg fra About Contrasts">Last inn pilotdata</button></form>
           </div></div>
+        <details style={{ marginTop: 8 }}><summary className="small">Last inn demodata på nytt (fiktive tall, datoer fra i dag)</summary>
+          <form action={loadDemoAction} className="row" style={{ alignItems: "end", marginTop: 8 }}>
+            <input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} />
+            <label className="f" style={{ flex: 2 }}>Sletter kundens varer, tellinger, bestillinger, avskrivninger og fakturaer og legger inn demoen. Skriv kundens navn for å bekrefte<input name="confirm" placeholder={org.name} autoComplete="off" /></label>
+            <button className="btn line sm">Last inn demodata</button>
+          </form>
+        </details>
         <p className="small muted">Opprettet {d(org.created_at)} · {n("orders")} bestillinger · {n("counts")} tellinger · {n("waste")} svinnregistreringer · {n("invoices")} fakturaer · Tripletex {tt.rows[0] ? `koblet til ${d(tt.rows[0].created_at)}` : "ikke koblet til"} · {keys.rows[0].n} API-nøkler</p>
         <form action={updateOrgAction} className="fbform" style={{ marginTop: 10 }}>
           <input type="hidden" name="org" value={id} /><input type="hidden" name="back" value={back} />
