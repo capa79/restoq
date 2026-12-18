@@ -2321,11 +2321,35 @@ function countSheetModal(items, work){
     };
   });
 }
+/** Velg format (Excel, PDF, CSV) for en ferdig tabell og last ned. foot: [[etikett, verdi]] under tabellen. */
+function exportTableModal({heading, title, base, head, rows, foot, sub}){
+  modal(`<h3>${esc(heading)}</h3>
+    <div class="f"><span>Format</span><div class="chips"><button type="button" class="chip on" data-fmt="xlsx">Excel</button><button type="button" class="chip" data-fmt="pdf">PDF</button><button type="button" class="chip" data-fmt="csv">CSV</button></div></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="etGo">Last ned</button></div>`, m => {
+    let fmt = 'xlsx';
+    m.querySelectorAll('[data-fmt]').forEach(b => b.onclick = () => { fmt = b.dataset.fmt; m.querySelectorAll('[data-fmt]').forEach(x => x.classList.toggle('on', x === b)); });
+    m.querySelector('#etGo').onclick = async () => {
+      const pad = r => [...r, ...Array(Math.max(0, head.length - r.length)).fill('')];
+      const all = foot && foot.length ? [...rows, [], ...foot] : rows;
+      if (fmt === 'csv'){ download(base + '.csv', csv([head, ...all])); closeModal(); return; }
+      if (fmt === 'pdf'){ printCountSheet(title, head, rows, {writeFrom: -1, foot, sub}); closeModal(); return; }
+      if (!MODE_API){ download(base + '.csv', csv([head, ...all])); toast('Excel krever innlogging på restoq.no. Lastet ned som CSV.'); closeModal(); return; }
+      const go = m.querySelector('#etGo'); go.disabled = true; go.textContent = 'Lager Excel-fil …';
+      try {
+        const res = await fetch('/api/telleliste/xlsx', {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify({title, head, rows: all.map(pad)})});
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Kunne ikke lage Excel-filen.');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = base + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        closeModal();
+      } catch(e){ go.disabled = false; go.textContent = 'Last ned'; toast(e.message || 'Kunne ikke lage Excel-filen.'); }
+    };
+  });
+}
 /** Telleliste som utskrift/PDF: egen side i en usynlig ramme, med tomme felt å skrive i. */
-function printCountSheet(title, head, rows){
+function printCountSheet(title, head, rows, o = {}){
+  const wf = o.writeFrom ?? 6;
   const e = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   let prev = null;
-  const body = rows.map(r => { const g = r[0] !== prev ? `<tr class="g"><td colspan="${head.length}">${e(r[0] || 'Uten lager')}</td></tr>` : ''; prev = r[0]; return g + `<tr>${r.map((v, i) => `<td class="${i >= 6 ? 'w' : ''}">${e(v)}</td>`).join('')}</tr>`; }).join('');
+  const body = rows.map(r => { const g = r[0] !== prev ? `<tr class="g"><td colspan="${head.length}">${e(r[0] || 'Uten lager')}</td></tr>` : ''; prev = r[0]; return g + `<tr>${r.map((v, i) => `<td class="${wf >= 0 && i >= wf ? 'w' : ''}${typeof v === 'number' ? ' n' : ''}">${e(v)}</td>`).join('')}</tr>`; }).join('');
   const html = `<!DOCTYPE html><html lang="nb"><head><meta charset="utf-8"><title>${e(title)}</title><style>
     @page{size:A4 landscape;margin:12mm} body{font:10pt/1.3 Arial,Helvetica,sans-serif;color:#000;margin:0}
     h1{font-size:15pt;margin:0 0 2mm} .sub{font-size:9pt;color:#555;margin-bottom:4mm}
@@ -2333,10 +2357,11 @@ function printCountSheet(title, head, rows){
     td{padding:1.6mm 2mm;border-bottom:.2mm solid #ccc;vertical-align:top} td.w{border:.3mm solid #777;min-width:22mm;height:7mm}
     tr.g td{background:#eee;font-weight:bold;border:none;padding-top:3mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     thead{display:table-header-group} tr{page-break-inside:avoid}
+    td.n{text-align:right;font-variant-numeric:tabular-nums} table.foot{width:auto;margin-top:6mm} table.foot td{border:none;padding:.8mm 4mm .8mm 0}
     .sign{margin-top:8mm;display:flex;gap:20mm;font-size:9pt} .sign div{border-top:.3mm solid #000;padding-top:1mm;width:70mm}
-  </style></head><body><h1>${e(title)}</h1><div class="sub">${rows.length} varer · Tell i enheten som står på varen. Skriv 0 hvis varen er tom.</div>
+  </style></head><body><h1>${e(title)}</h1><div class="sub">${e(o.sub || rows.length + ' varer · Tell i enheten som står på varen. Skriv 0 hvis varen er tom.')}</div>
     <table><thead><tr>${head.map(h => `<th>${e(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>
-    <div class="sign"><div>Talt av</div><div>Dato og signatur</div></div></body></html>`;
+    ${o.foot ? `<table class="foot">${o.foot.map(r => `<tr><td>${e(r[0])}</td><td>${e(r[1])}</td></tr>`).join('')}</table>` : '<div class="sign"><div>Talt av</div><div>Dato og signatur</div></div>'}</body></html>`;
   const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(fr);
   const doc = fr.contentWindow.document; doc.open(); doc.write(html); doc.close();
@@ -2404,7 +2429,12 @@ function vTelling(){
   const ca = $('#cAbort'); if (ca) ca.onclick = () => confirmBox('Avbryte tellingen?', 'Alt som er talt i denne tellingen slettes. Tidligere tellinger påvirkes ikke.', 'Avbryt telling', async () => { await store.del('counts', paused.id); toast('Tellingen er avbrutt.'); render(); });
   const st = $('#cStart'); if (st) st.onclick = async () => { const d = $('#cDate').value || C.today; const id = uid(); await store.put('counts', id, {date:d, status:'pågår', lines:{}, ts:Date.now()}); toast('Tellingen er startet. Begynn med kjøl.'); };
   document.querySelectorAll('[data-reopen]').forEach(b => b.onclick = () => confirmBox('Åpne siste telling for retting?', 'Tellingen blir «pågår» igjen til du fullfører og signerer den på nytt. Signaturen fjernes. Beregningene bruker forrige telling så lenge.', 'Åpne', async () => { const c = JSON.parse(JSON.stringify(S.counts.find(x => x.id === b.dataset.reopen))); const id = c.id; delete c.id; c.status = 'pågår'; delete c.signed; await store.put('counts', id, c); }));
-  document.querySelectorAll('[data-cdl]').forEach(b => b.onclick = () => { const c = S.counts.find(x => x.id === b.dataset.cdl); const sg = c.signed; download(`telling-${c.date}.csv`, csv([['Lager','Leverandør','Varenr','Vare','Enhet','Teoretisk antall','Talt antall','Avvik antall','Utløpsdato','Pris','Teoretisk verdi','Faktisk verdi','Avvik verdi'], ...getItems().map(i => { const l = c.lines[i.id] || {}; const pr = l.p ?? i.price; const t = l.t; return [i.stor,i.sup,i.no,i.name,i.unit,t ?? '',l.q??'',t != null && l.q != null && l.q !== '' ? Math.round((l.q - t)*100)/100 : '',l.exp||'',pr,t != null ? Math.round(t*pr) : '',l.q?Math.round(l.q*pr):'',t != null && l.q != null && l.q !== '' ? Math.round((l.q - t)*pr) : '']; }), [], ...(sg ? [['Signert av', sg.name], ['Rolle', sg.role || ''], ['Innlogget bruker', sg.by || ''], ['Tidspunkt', sg.at], ['Teoretisk verdi', sg.theoValue ?? ''], ['Faktisk verdi', sg.actualValue], ['Avvik', sg.diff ?? '']] : [['Ikke signert']])])); });
+  document.querySelectorAll('[data-cdl]').forEach(b => b.onclick = () => { const c = S.counts.find(x => x.id === b.dataset.cdl); const sg = c.signed;
+    const head = ['Lager','Leverandør','Varenr','Vare','Enhet','Teoretisk antall','Talt antall','Avvik antall','Utløpsdato','Pris','Teoretisk verdi','Faktisk verdi','Avvik verdi'];
+    const rows = getItems().filter(i => c.lines[i.id]).sort((a,b) => STORES.indexOf(a.stor)-STORES.indexOf(b.stor) || a.name.localeCompare(b.name,'nb')).map(i => { const l = c.lines[i.id] || {}; const pr = l.p ?? i.price; const t = l.t; const has = l.q != null && l.q !== ''; return [i.stor || '', supNm(i.sup), i.no || '', i.name, i.unit || '', t ?? '', has ? Number(l.q) : '', t != null && has ? Math.round((l.q - t)*100)/100 : '', l.exp || '', pr ?? '', t != null ? Math.round(t*pr) : '', has ? Math.round(l.q*pr) : '', t != null && has ? Math.round((l.q - t)*pr) : '']; });
+    const foot = sg ? [['Signert av', sg.name], ['Rolle', sg.role || ''], ['Innlogget bruker', sg.by || ''], ['Tidspunkt', sg.at], ['Teoretisk verdi', sg.theoValue ?? ''], ['Faktisk verdi', sg.actualValue], ['Avvik', sg.diff ?? '']] : [['Ikke signert', '']];
+    exportTableModal({heading: `Last ned telling ${fmtDL(c.date)}`, title: `Varetelling ${fmtDL(c.date)}`, base: `telling-${c.date}`, head, rows, foot, sub: `${rows.length} varer talt`});
+  });
   document.querySelectorAll('[data-csig]').forEach(b => b.onclick = () => countSignatureModal(S.counts.find(x => x.id === b.dataset.csig)));
   const ci = $('#cImport'); if (ci) ci.onclick = () => { if (draft) flushCount(); countImportModal(draft); };
   if (!draft) return;
