@@ -229,6 +229,34 @@ CREATE TABLE IF NOT EXISTS mfa_challenges (
   attempts INT NOT NULL DEFAULT 0,
   expires_at TIMESTAMPTZ NOT NULL
 );
+-- Skanner-appen (Restoq Skann): én rad per telefon, koblet til en bruker og en kunde. Bare hash av tokenet lagres.
+CREATE TABLE IF NOT EXISTS scan_devices (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  org_id BIGINT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT '',
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_used_at TIMESTAMPTZ,
+  revoked_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS scan_devices_org_idx ON scan_devices(org_id);
+-- Engangskoder (QR) for å koble en telefon, gyldige i 10 minutter
+CREATE TABLE IF NOT EXISTS scan_pairings (
+  code_hash TEXT PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  org_id BIGINT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ
+);
+-- Registreringer fra skanneren som er utført (samme opId sendt på nytt etter nettbrudd telles ikke to ganger). Ryddes etter 30 dager.
+CREATE TABLE IF NOT EXISTS scan_ops (
+  org_id BIGINT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  op_id TEXT NOT NULL,
+  result JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (org_id, op_id)
+);
 `;
 
 async function init() {

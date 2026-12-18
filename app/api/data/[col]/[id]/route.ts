@@ -1,5 +1,6 @@
 import { audit, db } from "@/lib/db";
 import { apiUser, canManage, CLIENT_WRITABLE, ID_RE, isCol, json } from "@/lib/api-auth";
+import { mergeCount, mergeItemsCfg } from "@/lib/scan/merge";
 
 const MAX_BYTES = 400_000;
 
@@ -29,6 +30,17 @@ export async function PUT(req: Request, ctx: { params: Promise<{ col: string; id
   if (!data || typeof data !== "object" || Array.isArray(data)) return json({ error: "Ugyldige data." }, 400);
   delete (data as Record<string, unknown>).id;
   const p = await db();
+  // Ikke skriv over det skanner-appen har registrert i mellomtiden (talte varer, koblede strekkoder)
+  if ((col === "counts") || (col === "config" && id === "items")) {
+    const prev = (await p.query("SELECT data FROM docs WHERE org_id = $1 AND col = $2 AND id = $3", [u.org_id, col, id])).rows[0]?.data ?? null;
+    if (col === "counts") {
+      const m = mergeCount(prev, data as Record<string, unknown>);
+      // Signering bygger på tallene brukeren ser. Har skanneren talt noe brukeren ikke har sett, må siden oppdateres først.
+      if (m.unseen && (data as Record<string, unknown>).status === "fullført" && prev?.status !== "fullført")
+        return json({ error: `Det er talt ${m.unseen} ${m.unseen === 1 ? "vare" : "varer"} med skanneren som ikke vises her ennå. Last siden på nytt og se over tellingen før du signerer.` }, 409);
+      data = m.data;
+    } else data = mergeItemsCfg(prev, data as Record<string, unknown>);
+  }
   await p.query(
     `INSERT INTO docs (org_id, col, id, data, updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, now())
      ON CONFLICT (org_id, col, id) DO UPDATE SET data = EXCLUDED.data, updated_by = EXCLUDED.updated_by, updated_at = now()`,

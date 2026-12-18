@@ -235,7 +235,7 @@ function handleWriteErr(e){
   else toast('Kunne ikke lagre. Sjekk nettet og prøv igjen.');
 }
 function applyDocs(d){
-  S.waste = d.waste || []; S.orders = d.orders || []; S.counts = d.counts || []; S.invoices = d.invoices || []; S.slips = d.slips || []; S.adjust = d.adjust || []; S.audits = (d.audits || []).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  S.waste = d.waste || []; S.orders = d.orders || []; S.counts = d.counts || []; S.invoices = d.invoices || []; S.slips = d.slips || []; S.adjust = d.adjust || []; S.expiry = d.expiry || []; S.audits = (d.audits || []).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   (d.config || []).forEach(c => { const {id, ...data} = c; if (id === 'settings') S.settings = data; if (id === 'items') S.itemcfg = data; if (id === 'brand') S.brand = data; if (id === 'kapasitet') S.kap = data; if (id === 'planday') S.planday = data; if (id === 'ttxinbox') S.ttxinbox = data; if (id === 'accounting') S.accounting = data; });
   S.weather = (d.weather || []).find(x => x.id === 'days') || null;
 }
@@ -448,6 +448,8 @@ function compute(){
     r.runsOut = r.cover != null ? addDays(today, Math.floor(r.cover)) : null;
     // Utløpsdatoer fra varemottak etter tellingen teller også (tidligste dato vinner)
     const rx = rcv.filter(x => x.id === it.id && x.exp && (!r.countDate || x.date >= r.countDate)).map(x => x.exp);
+    // … og utløpsdatoer registrert med skanner-appen (Restoq Skann), til partiet er merket som brukt opp
+    (S.expiry || []).forEach(x => { if (x.itemId === it.id && !x.done && x.exp && (!r.countDate || x.date >= r.countDate)) rx.push(x.exp); });
     if (rx.length) r.expiry = [r.expiry, ...rx].filter(Boolean).sort()[0];
     r.daysToExp = r.expiry ? daysBetween(today, r.expiry) : null;
     // Bestillingssyklus: så sjelden som lagertypen tilsier, men aldri oftere enn leverandøren leverer
@@ -571,7 +573,7 @@ function renderTabs(nB){
   sub.hidden = !DISPO_VIEWS.has(view) && !inP;
   sub.setAttribute('aria-label', inP ? 'Personal' : 'Dispo');
   if (inP) sub.innerHTML = PERSONAL.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}</button>`).join('');
-  else if (!sub.hidden) sub.innerHTML = `<button class="chip dtour-btn" data-dtour-start style="order:99;margin-left:auto">Vis meg rundt</button>` + DISPO.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}${k==='bestill'&&nB?` <span class="num">${nB}</span>`:''}${k==='faktura'&&MODE_API&&nInv()?` <span class="num amber">${nInv()}</span>`:k==='faktura'&&openO?` <span class="num">${openO}</span>`:''}</button>`).join('');
+  else if (!sub.hidden) sub.innerHTML = (MODE_API && S.canWrite !== false ? `<button class="chip" data-scanpair style="order:98;margin-left:auto" title="Koble iPhone til skanner-appen Restoq Skann">📱 Skanner</button>` : '') + `<button class="chip dtour-btn" data-dtour-start style="order:99;${MODE_API && S.canWrite !== false ? '' : 'margin-left:auto'}">Vis meg rundt</button>` + DISPO.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}${k==='bestill'&&nB?` <span class="num">${nB}</span>`:''}${k==='faktura'&&MODE_API&&nInv()?` <span class="num amber">${nInv()}</span>`:k==='faktura'&&openO?` <span class="num">${openO}</span>`:''}</button>`).join('');
   // Valgt fane synlig når fanelinja kan rulles (smale skjermer)
   const on = $('#tabs .on'); if (on && $('#tabs').scrollWidth > $('#tabs').clientWidth) on.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
@@ -603,6 +605,47 @@ function bindSupAddOptions(){
   const t = $('#saTtx'); if (t) t.onclick = () => { wzOpenAt(1); wzTtxModal(); };
   const sh = $('#saSheet'); if (sh) sh.onclick = () => wzOpenAt(2);
 }
+/* ───────── Skanner-appen (Restoq Skann): koble en iPhone med QR-kode, se og koble fra telefoner ───────── */
+function scanPairModal(){
+  let poll = null, known = null;
+  const stop = () => { if (poll){ clearInterval(poll); poll = null; } };
+  modal(`<h3>Skanner-app (Restoq Skann)</h3>
+    <div class="small muted">Skann strekkoder med iPhone når dere teller, tar imot varer, avskriver og registrerer best før-dato. Registreringene havner her i Restoq med en gang, i ditt navn.</div>
+    <div id="spBox" class="grid" style="justify-items:center;gap:8px;text-align:center"><button class="btn primary" id="spNew">Vis QR-kode for å koble telefonen</button></div>
+    <div><b>Koblede telefoner</b><div id="spList" class="small muted" style="margin-top:6px">Henter …</div></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-close id="spClose">Lukk</button></div>`, m => {
+    const list = async () => {
+      const box = m.querySelector('#spList'); if (!box) { stop(); return; }
+      try {
+        const j = await api('GET', '/api/scan/devices');
+        if (known && j.devices.some(d => !known.has(d.id))){ stop(); m.querySelector('#spBox').innerHTML = '<div class="note good"><div><b>Telefonen er koblet til.</b> Du kan begynne å skanne.</div></div>'; }
+        known = new Set(j.devices.map(d => d.id));
+        box.className = 'small';
+        box.innerHTML = j.devices.length ? `<div class="tblwrap"><table><thead><tr><th>Telefon</th><th>Bruker</th><th>Sist brukt</th><th></th></tr></thead><tbody>${j.devices.map(d => `<tr><td translate="no">${esc(d.name)}</td><td translate="no">${esc(d.user)}${d.mine ? ' <span class="muted">(deg)</span>' : ''}</td><td>${d.lastUsedAt ? fmtDL(String(d.lastUsedAt).slice(0, 10)) : '–'}</td><td class="n"><button class="btn sm danger" data-sprev="${d.id}">Koble fra</button></td></tr>`).join('')}</tbody></table></div>` : '<span class="muted">Ingen telefoner er koblet til ennå.</span>';
+        box.querySelectorAll('[data-sprev]').forEach(b => b.onclick = async () => {
+          if (b.dataset.sure !== '1'){ b.dataset.sure = '1'; b.textContent = 'Bekreft'; return; }
+          b.disabled = true; try { await api('DELETE', '/api/scan/devices/' + b.dataset.sprev); toast('Telefonen er koblet fra.'); list(); } catch(e){ toast(e.message || 'Kunne ikke koble fra.'); b.disabled = false; }
+        });
+      } catch(e){ box.textContent = 'Kunne ikke hente telefonene.'; }
+    };
+    list();
+    m.querySelector('#spClose').addEventListener('click', stop);
+    m.querySelector('#spNew').onclick = async () => {
+      const box = m.querySelector('#spBox');
+      try {
+        const r = await api('POST', '/api/scan/pair-code', {});
+        const until = new Date(r.expiresAt);
+        box.innerHTML = `<div style="background:#fff;padding:8px;border-radius:12px;line-height:0;max-width:260px">${r.qrSvg}</div>
+          <div class="small">Åpne <b>Restoq Skann</b> på telefonen, trykk <b>Koble til</b> og skann koden.</div>
+          <div class="small muted">Eller skriv inn koden <b translate="no" style="font-size:16px;letter-spacing:1px">${esc(r.code)}</b> og adressen <span translate="no">${esc(r.server)}</span>.</div>
+          <div class="small muted">Koden virker én gang, til kl. ${String(until.getHours()).padStart(2, '0')}:${String(until.getMinutes()).padStart(2, '0')}.</div>`;
+        const svg = box.querySelector('svg'); if (svg){ svg.style.width = '100%'; svg.style.height = 'auto'; }
+        stop(); const t0 = Date.now(); poll = setInterval(() => { if (!document.body.contains(box) || Date.now() - t0 > r.minutes * 60e3) stop(); else list(); }, 4000);
+      } catch(e){ toast(e.message || 'Kunne ikke lage kode.'); }
+    };
+  });
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-scanpair]')){ e.preventDefault(); scanPairModal(); } });
 /* ───────── «Vis meg rundt» i Dispo: viser delene på siden du står på (deler som ikke vises, hoppes over) ───────── */
 const D_TOUR_KEY = 'restoq.dispoTourSeen';
 function dTourSeen(check){
@@ -611,6 +654,7 @@ function dTourSeen(check){
 }
 const D_TOUR = [
   {sel: '#subnav', t: 'Sidene i Dispo', x: 'Følger varestrømmen: Oversikt, Leverandører (hvem dere kjøper fra), Varer (sortiment, beholdning og varetelling), Bestillinger, Varemottak og kontroll, og Avskrivning. «Vis meg rundt» viser siden du står på.'},
+  {sel: '[data-scanpair]', t: 'Skanner-app', x: 'Koble iPhone til skanner-appen Restoq Skann: trykk her og skann QR-koden med appen. Med appen skanner dere strekkoden (EAN) når dere teller, tar imot varer, avskriver og registrerer best før-dato – datoen kan også leses av kameraet. Alt havner her med en gang. Ukjente strekkoder kobles til riktig vare første gang.'},
   {sel: '[data-dtour="acts"]', t: 'Snarveier', x: 'Registrer en avskrivning eller lag en bestilling rett herfra.'},
   {sel: '[data-dtour="tiles"]', t: 'Nøkkeltall', x: 'Bestill nå, Snart, Svinnrisiko og Lagerverdi. Trykk på en boks for å se varene, eller på «?» for hvordan tallet regnes ut.'},
   {sel: '[data-dtour="cal"]', t: 'Kalender', x: 'Bestillingsfrister og leveranser per leverandør, og omsetning fra Planday når det er koblet til.'},
