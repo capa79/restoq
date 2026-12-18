@@ -614,7 +614,7 @@ const D_TOUR = [
   {sel: '[data-dtour="rank"]', t: 'Leverandørene', x: 'Volum, sortiment, gebyrer, betalingsfrister og feilleveranser de siste 90 dagene. «?» forklarer hver liste.'},
   {sel: '[data-dtour="audit"]', t: 'Revisjon av leverandører og priser', x: 'Claude går gjennom innkjøpstallene og foreslår hvor dere kan spare.'},
   {sel: '.supadd', t: 'Legg til leverandører', x: 'Alle måtene samlet: skriv inn selv (navn og adresse hentes fra Enhetsregisteret), les fra faktura, hent fra Tripletex eller importer en vareliste med leverandørkolonne.'},
-  {sel: '[data-dtour="supsearch"]', t: 'Leverandørkartoteket', x: 'Søk på leverandør, vare, varenummer, kategori, org.nr., sted eller kontaktperson. Søker du på en vare, vises leverandørene som har den. Velg liste eller kort, og huk av «Mangler info» for å finne leverandører uten org.nr. eller kontonummer.'},
+  {sel: '[data-dtour="supsearch"]', t: 'Leverandørkartoteket', x: 'Søk på leverandør, vare, varenummer, kategori, org.nr., sted eller kontaktperson. Søker du på en vare, vises leverandørene som har den. Filtrer på faktura- eller kontantleverandører (kort, utlegg, kontant). Velg liste eller kort, og huk av «Mangler info» for å finne leverandører uten org.nr. eller kontonummer.'},
   {sel: '#supNew', t: 'Ny leverandør', x: 'Snarvei til å legge inn en leverandør for hånd. «Rediger» på hver leverandør endrer kontaktinfo, kontonummer, leveringsdager, ledetid og gebyrer.'},
   {sel: '.vt-nav', t: 'Varer og varetelling', x: '«Varer og beholdning» er sortimentet med beregnet beholdning. «Varetelling» er der dere teller lageret, helst siste dag i måneden.'},
   {sel: '#vNew1', t: 'Ny vare', x: 'Legg inn en vare for hånd. «Importer varer» henter fra Excel/CSV eller faktura. En vare slettes fra varedetaljene.'},
@@ -4885,6 +4885,12 @@ const orgnrOk = v => { const d = String(v||'').replace(/\D/g,''); return d.lengt
 const kontoOk = v => { const d = String(v||'').replace(/\D/g,''); return d.length === 11 && mod11ok(d, [5,4,3,2,7,6,5,4,3,2]); };
 const fmtKonto = v => { const d = String(v||'').replace(/\D/g,''); return d.length === 11 ? `${d.slice(0,4)}.${d.slice(4,6)}.${d.slice(6)}` : String(v||''); };
 const fmtOrg = v => { const d = String(v||'').replace(/\D/g,''); return d.length === 9 ? `${d.slice(0,3)} ${d.slice(3,6)} ${d.slice(6)}` : String(v||''); };
+/** Betalingsmåte: faktura (standard) eller kontantleverandør – betalt med kort, utlegg eller kontant */
+const SUP_PAY = [['faktura','Faktura'],['kort','Kort'],['utlegg','Utlegg'],['kontant','Kontant']];
+const supPay = s => SUP_PAY.some(p => p[0] === s?.pay) ? s.pay : 'faktura';
+const isCashSup = s => supPay(s) !== 'faktura';
+const supPayLabel = s => isCashSup(s) ? 'Kontantleverandør · ' + SUP_PAY.find(p => p[0] === supPay(s))[1] : 'Fakturaleverandør';
+const supPayPill = s => `<span class="pill ${isCashSup(s) ? 'p-cash' : 'p-inv'}">${esc(isCashSup(s) ? SUP_PAY.find(p => p[0] === supPay(s))[1] : 'Faktura')}</span>`;
 const SUP_FIELDS = [['orgnr','Org.nr.'],['address','Adresse'],['zip','Postnr.'],['city','Sted'],['bank','Kontonummer'],['iban','IBAN'],['bic','BIC/SWIFT'],['email','E-post (bestilling)'],['phone','Telefon'],['web','Nettside'],['customerNo','Vårt kundenummer']];
 /** Felter som kan hentes fra en lest faktura. */
 const supFromInvoice = inv => ({name: inv.supplierName || '', orgnr: inv.supplierOrgNo || '', address: inv.supplierAddress || '', zip: inv.supplierPostalCode || '', city: inv.supplierCity || '', bank: (inv.supplierBankAccount||'').replace(/\D/g,''), iban: inv.supplierIban || '', bic: inv.supplierBic || '', email: inv.supplierEmail || '', phone: inv.supplierPhone || '', web: inv.supplierWebsite || '', customerNo: inv.customerNo || '', contacts: inv.supplierContact ? [{name: inv.supplierContact, role:'', phone:'', email:''}] : []});
@@ -4900,6 +4906,7 @@ function supplierForm(s, opts = {}){
     <div class="grid g3"><label class="f" style="grid-column:span 1">Adresse<input class="sf-address" value="${esc(s.address||'')}"></label><label class="f">Postnr.<input class="sf-zip" inputmode="numeric" value="${esc(s.zip||'')}"></label><label class="f">Sted<input class="sf-city" value="${esc(s.city||'')}"></label></div>
     <div class="grid g3"><label class="f">Kontonummer<input class="sf-bank" inputmode="numeric" value="${esc(fmtKonto(s.bank))}" placeholder="1234.56.78901"><span class="small sf-bankchk"></span></label><label class="f">IBAN (utenlandsk)<input class="sf-iban" value="${esc(s.iban||'')}"></label><label class="f">BIC/SWIFT<input class="sf-bic" value="${esc(s.bic||'')}"></label></div>
     <div class="grid g4"><label class="f">E-post (bestilling)<input class="sf-email" inputmode="email" value="${esc(s.email||'')}"></label><label class="f">Telefon<input class="sf-phone" inputmode="tel" value="${esc(s.phone||'')}"></label><label class="f">Nettside<input class="sf-web" value="${esc(s.web||'')}"></label><label class="f">Vårt kundenummer<input class="sf-cust" value="${esc(s.customerNo||'')}"></label></div>
+    <label class="f">Betaling<select class="sf-pay">${SUP_PAY.map(([v, l]) => `<option value="${v}" ${supPay(s) === v ? 'selected' : ''}>${v === 'faktura' ? 'Faktura (fakturaleverandør)' : l + ' (kontantleverandør)'}</option>`).join('')}</select><span class="small muted">Kontantleverandører betales med kort, utlegg eller kontant. De trenger ikke kontonummer.</span></label>
     <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--muted)">Kontaktpersoner<div class="sf-contacts grid" style="gap:8px">${(s.contacts||[]).map(contactRow).join('')}</div><div><button type="button" class="btn sm sf-cadd">+ Kontaktperson</button></div></div>
     <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--muted)">Gebyrer og frakt <span class="small" style="font-weight:400">Legges på leverandøren og føres ikke på lager.</span><div class="sf-charges grid" style="gap:8px">${(s.charges||[]).map((c, i) => chargeRow(c, i)).join('')}</div><div><button type="button" class="btn sm sf-chadd">+ Gebyr eller frakt</button></div></div>
     <details ${isNew?'open':''}><summary style="cursor:pointer;font-weight:600">Levering og bestilling</summary>
@@ -4937,7 +4944,7 @@ function supplierForm(s, opts = {}){
     return () => {
       const g = c => (f(c)?.value || '').trim();
       const days = [...wd].sort((a,b)=>((a+6)%7)-((b+6)%7));
-      const out = {...s, name: g('.sf-name'), orgnr: g('.sf-orgnr').replace(/\D/g,''), address: g('.sf-address'), zip: g('.sf-zip'), city: g('.sf-city'), bank: g('.sf-bank').replace(/\D/g,''), iban: g('.sf-iban').replace(/\s/g,'').toUpperCase(), bic: g('.sf-bic').toUpperCase(), email: g('.sf-email'), phone: g('.sf-phone'), web: g('.sf-web'), customerNo: g('.sf-cust'),
+      const out = {...s, name: g('.sf-name'), orgnr: g('.sf-orgnr').replace(/\D/g,''), address: g('.sf-address'), zip: g('.sf-zip'), city: g('.sf-city'), bank: g('.sf-bank').replace(/\D/g,''), iban: g('.sf-iban').replace(/\s/g,'').toUpperCase(), bic: g('.sf-bic').toUpperCase(), email: g('.sf-email'), phone: g('.sf-phone'), web: g('.sf-web'), customerNo: g('.sf-cust'), pay: (m.querySelector('.sf-pay') || {}).value || 'faktura',
         contacts: [...m.querySelectorAll('.sf-contact')].map(r => ({name: r.querySelector('.sf-cn').value.trim(), role: r.querySelector('.sf-cr').value.trim(), phone: r.querySelector('.sf-cp').value.trim(), email: r.querySelector('.sf-ce').value.trim()})).filter(c => c.name || c.phone || c.email),
         charges: [...m.querySelectorAll('.sf-charge')].map(r => { const old = r.dataset.ci !== '' ? (s.charges || [])[+r.dataset.ci] || {} : {}; const kind = r.querySelector('.sf-chk').value, name = r.querySelector('.sf-chn').value.trim(); return {...old, kind, name, key: chargeKey(kind, name), last: num(r.querySelector('.sf-cha').value)}; }).filter(c => c.name || c.last != null),
         wd: days, days: days.length ? days.map(d => WDL[d]).join(', ') : (s.days || 'Etter avtale'), interval: days.length ? Math.round(7 / days.length * 10) / 10 : (s.interval || 7), lead: num(g('.sf-lead')) ?? 1, safety: num(g('.sf-safety')) ?? 2, notes: g('.sf-notes'), fees: s.fees || ''};
@@ -4974,7 +4981,7 @@ function supplierEditModal(code, prefill, onSaved){
 /* ───────── Leverandørkartotek: søk på leverandør, vare, kategori, org.nr., kontaktperson; liste eller kort ───────── */
 const SUP_SEARCH_NORM = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 function supHay(c, s){
-  return SUP_SEARCH_NORM([c, s.name, s.orgnr, fmtOrg(s.orgnr || ''), s.address, s.zip, s.city, s.email, s.phone, s.web, s.customerNo, s.days, s.notes,
+  return SUP_SEARCH_NORM([c, s.name, s.orgnr, fmtOrg(s.orgnr || ''), s.address, s.zip, s.city, s.email, s.phone, s.web, s.customerNo, s.days, s.notes, supPayLabel(s),
     ...(s.contacts || []).flatMap(k => [k.name, k.role, k.email, k.phone])].filter(Boolean).join(' '));
 }
 function vLeverandorer(){
@@ -4986,7 +4993,7 @@ function vLeverandorer(){
   const catKey = i => { const c = catOf(i); return catLabel(c.group, c.cat); };
   const catsOf = c => { const n = {}; (bySup[c] || []).forEach(i => { const k = catKey(i); n[k] = (n[k] || 0) + 1; }); return Object.entries(n).sort((a,b) => b[1] - a[1]); };
   const allCats = [...new Set(items.filter(i => set.suppliers[i.sup]).map(catKey))].sort((a,b) => a.localeCompare(b, 'nb'));
-  const warnOf = s => [!s.orgnr && 'mangler org.nr.', s.orgnr && !orgnrOk(s.orgnr) && 'ugyldig org.nr.', !s.bank && !s.iban && 'mangler kontonummer', s.bank && !kontoOk(s.bank) && 'ugyldig kontonummer'].filter(Boolean);
+  const warnOf = s => [!s.orgnr && 'mangler org.nr.', s.orgnr && !orgnrOk(s.orgnr) && 'ugyldig org.nr.', !s.bank && !s.iban && !isCashSup(s) && 'mangler kontonummer', s.bank && !kontoOk(s.bank) && 'ugyldig kontonummer'].filter(Boolean);
   // Søk: hvert ord må finnes hos leverandøren eller i en av varene (navn, varenr., kategori, lagertype)
   const toks = SUP_SEARCH_NORM(UI.supQ || '').split(/\s+/).filter(Boolean);
   if (UI.supCat && !allCats.includes(UI.supCat)) UI.supCat = '';
@@ -4994,6 +5001,9 @@ function vLeverandorer(){
   const codes = all.filter(c => {
     const s = set.suppliers[c];
     if (UI.supMiss && !warnOf(s).length) return false;
+    if (UI.supPay === 'faktura' && isCashSup(s)) return false;
+    if (UI.supPay === 'kontant' && !isCashSup(s)) return false;
+    if (UI.supPay === 'utenkontant' && isCashSup(s)) return false;
     const its = (bySup[c] || []).filter(i => !UI.supCat || catKey(i) === UI.supCat);
     if (UI.supCat && !its.length) return false;
     if (!toks.length) return true;
@@ -5011,20 +5021,22 @@ function vLeverandorer(){
   if (all.length){
     h += `<div class="card grid" style="gap:10px" data-dtour="supsearch"><div class="row" style="gap:8px;align-items:center"><input type="search" id="supQ" placeholder="Søk på leverandør, vare, varenr., kategori, org.nr., sted eller kontaktperson" value="${esc(UI.supQ || '')}" style="flex:1;min-width:220px" aria-label="Søk i leverandørkartoteket">
       ${allCats.length > 1 ? `<select id="supCat" style="width:auto;max-width:260px" aria-label="Kategori"><option value="">Alle kategorier</option>${allCats.map(k => `<option value="${esc(k)}" ${UI.supCat === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>` : ''}
+      <select id="supPay" style="width:auto" aria-label="Betaling"><option value="">Alle betalingsmåter</option><option value="faktura" ${UI.supPay === 'faktura' ? 'selected' : ''}>Fakturaleverandører</option><option value="kontant" ${UI.supPay === 'kontant' ? 'selected' : ''} title="Kort, utlegg eller kontant">Kontantleverandører</option></select>
       <label class="row small" style="gap:6px;flex-wrap:nowrap"><input type="checkbox" id="supMiss" ${UI.supMiss ? 'checked' : ''}> <span>Mangler info</span></label>
       <div class="chips" role="group" aria-label="Visning"><button class="chip ${viewMode === 'liste' ? 'on' : ''}" data-supview="liste">Liste</button><button class="chip ${viewMode === 'kort' ? 'on' : ''}" data-supview="kort">Kort</button></div></div>
-      <div class="small muted"><b>${codes.length}</b> <span>av</span> ${all.length} <span>leverandører</span>${toks.length && Object.keys(hits).length ? ` · <span>treff i varer hos</span> ${Object.keys(hits).length}` : ''}${UI.supQ || UI.supCat || UI.supMiss ? ` · <a href="#" id="supClear">Nullstill</a>` : ''}</div></div>`;
+      <div class="small muted"><b>${codes.length}</b> <span>av</span> ${all.length} <span>leverandører</span>${toks.length && Object.keys(hits).length ? ` · <span>treff i varer hos</span> ${Object.keys(hits).length}` : ''}${UI.supQ || UI.supCat || UI.supMiss || UI.supPay ? ` · <a href="#" id="supClear">Nullstill</a>` : ''}</div></div>`;
   }
   const hitHtml = c => { const m = hits[c]; if (!m) return ''; return `<div class="sup-hits small"><span class="muted">Varer som passer:</span> ${m.slice(0, 6).map(i => `<button type="button" class="chip sm" data-item="${esc(i.id)}" translate="no">${esc(i.name)}</button>`).join(' ')}${m.length > 6 ? ` <a href="#" data-supitems="${esc(c)}">+${m.length - 6} til</a>` : ''}</div>`; };
   const card = c => { const s = set.suppliers[c]; const warn = warnOf(s); const li = lastInv[c];
     return `<div class="card grid" style="gap:8px"><div class="row between"><div><h3 translate="no">${esc(s.name)}</h3><div class="small muted">${esc(c)}${s.orgnr?' · org.nr. '+esc(fmtOrg(s.orgnr)):''}</div></div><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-supedit="${esc(c)}">${S.canManage?'Rediger':'Vis'}</button>${S.canManage && !nItems[c] && !isNoSup(c) ? `<button class="btn sm danger" data-supdel="${esc(c)}" title="Leverandøren har ingen varer">Fjern</button>` : ''}</span></div>
-      <dl class="kv">${s.address||s.city?`<dt>Adresse</dt><dd translate="no">${esc([s.address, [s.zip, s.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</dd>`:''}${s.bank||s.iban?`<dt>Konto</dt><dd>${esc(s.bank?fmtKonto(s.bank):s.iban)}${s.bankChanged?` <span class="pill p-tell">endret ${fmtD(s.bankChanged.at)}</span>`:''}</dd>`:''}${s.email||s.phone?`<dt>Bestilling</dt><dd translate="no">${[s.email&&`<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`, s.phone&&`<a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>`].filter(Boolean).join(' · ')}</dd>`:''}${(s.contacts||[]).length?`<dt>Kontakt</dt><dd translate="no">${s.contacts.map(k => `${esc(k.name)}${k.role?' ('+esc(k.role)+')':''}${k.phone?' · <a href="tel:'+esc(k.phone)+'">'+esc(k.phone)+'</a>':''}${k.email?' · <a href="mailto:'+esc(k.email)+'">'+esc(k.email)+'</a>':''}`).join('<br>')}</dd>`:''}<dt>Levering</dt><dd>${esc(s.days||'Etter avtale')} · ledetid ${q(s.lead??1)} d</dd>${s.customerNo?`<dt>Kundenr.</dt><dd>${esc(s.customerNo)}</dd>`:''}${catsOf(c).length?`<dt>Kategorier</dt><dd>${catsOf(c).slice(0,4).map(([k,n]) => `<span class="chgtag">${esc(k)} (${n})</span>`).join(' ')}</dd>`:''}</dl>
+      <dl class="kv">${s.address||s.city?`<dt>Adresse</dt><dd translate="no">${esc([s.address, [s.zip, s.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</dd>`:''}${s.bank||s.iban?`<dt>Konto</dt><dd>${esc(s.bank?fmtKonto(s.bank):s.iban)}${s.bankChanged?` <span class="pill p-tell">endret ${fmtD(s.bankChanged.at)}</span>`:''}</dd>`:''}${s.email||s.phone?`<dt>Bestilling</dt><dd translate="no">${[s.email&&`<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`, s.phone&&`<a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>`].filter(Boolean).join(' · ')}</dd>`:''}${(s.contacts||[]).length?`<dt>Kontakt</dt><dd translate="no">${s.contacts.map(k => `${esc(k.name)}${k.role?' ('+esc(k.role)+')':''}${k.phone?' · <a href="tel:'+esc(k.phone)+'">'+esc(k.phone)+'</a>':''}${k.email?' · <a href="mailto:'+esc(k.email)+'">'+esc(k.email)+'</a>':''}`).join('<br>')}</dd>`:''}<dt>Betaling</dt><dd>${esc(supPayLabel(s))}</dd><dt>Levering</dt><dd>${esc(s.days||'Etter avtale')} · ledetid ${q(s.lead??1)} d</dd>${s.customerNo?`<dt>Kundenr.</dt><dd>${esc(s.customerNo)}</dd>`:''}${catsOf(c).length?`<dt>Kategorier</dt><dd>${catsOf(c).slice(0,4).map(([k,n]) => `<span class="chgtag">${esc(k)} (${n})</span>`).join(' ')}</dd>`:''}</dl>
       ${(s.charges||[]).length ? `<div class="small"><b>Gebyrer og frakt:</b> ${s.charges.map(ch => `<span class="chgtag">${esc(kindFix(ch.kind))}: <span translate="no">${esc(ch.name)}</span>${ch.last != null ? ' ' + kr2(ch.last) : ''}</span>`).join(' ')}</div>` : ''}
       ${hitHtml(c)}
       <div class="row small"><a href="#varer" data-supitems="${esc(c)}">${nItems[c]||0} varer</a><span class="muted">·</span><span class="muted">${li?'siste faktura '+fmtDL(li.invoiceDate):'ingen fakturaer'}</span>${warn.map(w => `<span class="pill p-tell">${esc(w)}</span>`).join('')}</div></div>`; };
   const row = c => { const s = set.suppliers[c]; const warn = warnOf(s); const li = lastInv[c]; const cats = catsOf(c);
     const contact = [s.email && `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`, s.phone && `<a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>`, ...(s.contacts || []).slice(0, 1).map(k => esc(k.name))].filter(Boolean);
     return `<tr><td><div class="iname click" data-supedit="${esc(c)}" style="cursor:pointer" translate="no">${esc(s.name)}</div><div class="isub" translate="no">${esc(c)}${s.city ? ' · ' + esc(s.city) : ''}${s.orgnr ? ' · ' + esc(fmtOrg(s.orgnr)) : ''}</div>${hitHtml(c)}</td>
+      <td>${supPayPill(s)}</td>
       <td class="small">${cats.slice(0, 3).map(([k]) => `<span class="chgtag">${esc(k)}</span>`).join(' ')}${cats.length > 3 ? ` <span class="muted">+${cats.length - 3}</span>` : ''}</td>
       <td class="n"><a href="#varer" data-supitems="${esc(c)}">${nItems[c] || 0}</a></td>
       <td class="small">${esc(s.days || 'Etter avtale')}<div class="isub">ledetid ${q(s.lead ?? 1)} d</div></td>
@@ -5035,7 +5047,7 @@ function vLeverandorer(){
   if (!all.length) h += '<div class="card"><div class="empty">Ingen leverandører ennå. Bruk et av valgene over.</div></div>';
   else if (!codes.length) h += '<div class="card"><div class="empty">Ingen leverandører passer søket.</div></div>';
   else if (viewMode === 'kort') h += `<div class="grid g2">${codes.map(card).join('')}</div>`;
-  else h += `<div class="card flush"><div class="tblwrap"><table class="sup-tab"><thead><tr><th>Leverandør</th><th>Kategorier</th><th class="n">Varer</th><th>Levering</th><th>Siste faktura</th><th>Kontakt</th><th>Mangler</th><th></th></tr></thead><tbody>${codes.map(row).join('')}</tbody></table></div></div>`;
+  else h += `<div class="card flush"><div class="tblwrap"><table class="sup-tab"><thead><tr><th>Leverandør</th><th>Betaling</th><th>Kategorier</th><th class="n">Varer</th><th>Levering</th><th>Siste faktura</th><th>Kontakt</th><th>Mangler</th><th></th></tr></thead><tbody>${codes.map(row).join('')}</tbody></table></div></div>`;
   if (all.length >= 3) h += supAddOptionsHtml(all.length);
   h += auditCardHtml('leverandorer');
   $('#view').innerHTML = h;
@@ -5044,8 +5056,9 @@ function vLeverandorer(){
   bindSupAddOptions(); bindItemRows();
   const qi2 = $('#supQ'); if (qi2) qi2.oninput = () => { UI.supQ = qi2.value; const pos = qi2.selectionStart; render(); const n = $('#supQ'); if (n){ n.focus(); n.setSelectionRange(pos, pos); } };
   const sc = $('#supCat'); if (sc) sc.onchange = () => { UI.supCat = sc.value; render(); };
+  const sp = $('#supPay'); if (sp) sp.onchange = () => { UI.supPay = sp.value; render(); };
   const sm = $('#supMiss'); if (sm) sm.onchange = () => { UI.supMiss = sm.checked; render(); };
-  const cl = $('#supClear'); if (cl) cl.onclick = e => { e.preventDefault(); UI.supQ = ''; UI.supCat = ''; UI.supMiss = false; render(); };
+  const cl = $('#supClear'); if (cl) cl.onclick = e => { e.preventDefault(); UI.supQ = ''; UI.supCat = ''; UI.supMiss = false; UI.supPay = ''; render(); };
   document.querySelectorAll('[data-supview]').forEach(b => b.onclick = () => { UI.supView = b.dataset.supview; render(); });
   document.querySelectorAll('[data-supdel]').forEach(b => b.onclick = () => confirmBox('Fjerne leverandøren?', 'Leverandøren har ingen varer og fjernes fra oppsettet.', 'Fjern', async () => { const s2 = JSON.parse(JSON.stringify(SET())); delete s2.suppliers[b.dataset.supdel]; await saveSettings(s2); toast('Leverandøren er fjernet.'); render(); }));
   document.querySelectorAll('[data-supitems]').forEach(a => a.onclick = e => { e.preventDefault(); UI.vSup = a.dataset.supitems; UI.vTab = 'varer'; UI.vStatus = ''; UI.vSearch = ''; go('varer'); });
