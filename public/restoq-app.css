@@ -286,7 +286,7 @@ a.ichip:hover{border-color:var(--brand)}
 .segsm{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .segsm .btn{border:0;border-radius:0;box-shadow:none}
 .segsm .btn+.btn{border-left:1px solid var(--line)}
-.segsm .btn.on{background:var(--ink,#141a18);color:#fff}
+.segsm .btn.on{background:var(--ink,#141a18);color:var(--surface,#fff)}
 .cal .cd-rev>div{white-space:nowrap}
 select.sugg{background-color:#fff1e2;border-color:#f0b47a}
 #pcCard .pc-acc{min-width:200px}#pcCard .pc-vat{min-width:150px}
