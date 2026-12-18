@@ -3946,3 +3946,21 @@ Kunne ikke lage kode.	Could not create a code.	Code konnte nicht erstellt werden
 Kunne ikke hente telefonene.	Could not load the phones.	Telefone konnten nicht geladen werden.	Nie udało się pobrać telefonów.	No se pudieron cargar los teléfonos.
 Det er talt {0} varer med skanneren som ikke vises her ennå. Last siden på nytt og se over tellingen før du signerer.	{0} items have been counted with the scanner that are not shown here yet. Reload the page and review the count before you sign.	Mit dem Scanner wurden {0} Artikel gezählt, die hier noch nicht angezeigt werden. Laden Sie die Seite neu und prüfen Sie die Zählung, bevor Sie unterschreiben.	Skanerem policzono {0} towarów, których jeszcze tu nie widać. Odśwież stronę i sprawdź inwentaryzację przed podpisaniem.	Se han contado {0} artículos con el escáner que aún no se muestran aquí. Recarga la página y revisa el inventario antes de firmar.
 Det er talt {0} vare med skanneren som ikke vises her ennå. Last siden på nytt og se over tellingen før du signerer.	{0} item has been counted with the scanner that is not shown here yet. Reload the page and review the count before you sign.	Mit dem Scanner wurde {0} Artikel gezählt, der hier noch nicht angezeigt wird. Laden Sie die Seite neu und prüfen Sie die Zählung, bevor Sie unterschreiben.	Skanerem policzono {0} towar, którego jeszcze tu nie widać. Odśwież stronę i sprawdź inwentaryzację przed podpisaniem.	Se ha contado {0} artículo con el escáner que aún no se muestra aquí. Recarga la página y revisa el inventario antes de firmar.
+Siste 30 dager der ikke annet står. Trykk på et tall for detaljer.	Last 30 days unless stated otherwise. Tap a figure for details.	Letzte 30 Tage, sofern nicht anders angegeben. Tippen Sie auf eine Zahl für Details.	Ostatnie 30 dni, chyba że podano inaczej. Kliknij liczbę, aby zobaczyć szczegóły.	Últimos 30 días salvo que se indique. Toca una cifra para ver detalles.
+Siste varetelling	Last stock count	Letzte Inventur	Ostatni spis	Último recuento
+Avvik varebestand	Stock variance	Bestandsabweichung	Odchylenie stanu	Desviación de stock
+Avskrevet 30 dager	Written off 30 days	Abgeschrieben 30 Tage	Odpisano 30 dni	Bajas 30 días
+Varekjøp 30 dager	Purchases 30 days	Wareneinkauf 30 Tage	Zakupy 30 dni	Compras 30 días
+Avvik leveranser	Delivery variances	Lieferabweichungen	Odchylenia dostaw	Desviaciones de entregas
+Fakturaavvik	Invoice variances	Rechnungsabweichungen	Odchylenia faktur	Desviaciones de facturas
+Åpne bestillinger	Open orders	Offene Bestellungen	Otwarte zamówienia	Pedidos abiertos
+Billigere et annet sted	Cheaper elsewhere	Anderswo günstiger	Taniej gdzie indziej	Más barato en otro sitio
+Varer som mangler info	Items missing info	Artikel mit fehlenden Angaben	Towary bez danych	Artículos con datos incompletos
+ingen telling ennå	no count yet	noch keine Inventur	brak spisu	sin recuento aún
+krever to signerte tellinger	requires two signed counts	erfordert zwei signierte Inventuren	wymaga dwóch podpisanych spisów	requiere dos recuentos firmados
+ingen mottak siste 90 dager	no receipts in the last 90 days	keine Eingänge in den letzten 90 Tagen	brak przyjęć w ciągu 90 dni	sin recepciones en 90 días
+ingen åpne	none open	keine offenen	brak otwartych	ninguno abierto
+ingen funnet	none found	keine gefunden	nie znaleziono	ninguno encontrado
+alt er på plass	everything is in place	alles vorhanden	wszystko na miejscu	todo en orden
+ingen åpne avvik	no open variances	keine offenen Abweichungen	brak otwartych odchyleń	sin desviaciones abiertas
+fakturaer med avvik	invoices with variances	Rechnungen mit Abweichungen	faktury z odchyleniami	facturas con desviaciones
