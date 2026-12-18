@@ -41,12 +41,14 @@ type Settings = { suppliers?: Record<string, Sup>; freq?: Record<string, number>
 export type ItemCfg = { id: string; sup: string; no: string; name: string; unit?: string; price?: number; stor?: string; group?: string; cat?: string; pack?: number; shelf?: number | null; manual?: number | string | null; active?: boolean; h100?: number; removed?: boolean; custom?: boolean; gtin?: string };
 type CountLine = { q?: number | string | null; exp?: string; p?: number; t?: number };
 type Count = { id: string; date: string; status: string; lines?: Record<string, CountLine>; sales?: number | null; ts?: number; doneTs?: number; signed?: Record<string, unknown>; source?: unknown };
-type OrderLine = { id: string; qty?: number; recv?: number | null; price?: number };
+type OrderLine = { id: string; qty?: number; recv?: number | null; price?: number; exp?: string };
 type Order = { id: string; sup: string; status: string; orderDate?: string; deliveryDate?: string; lines?: OrderLine[] };
 type Waste = { id: string; date: string; itemId: string; qty: number; reason?: string; type?: string; value?: number; comment?: string; by?: string; ts?: number };
 type Adjust = { itemId: string; date: string; qty: number; ts?: number };
+/** Utløpsdato registrert med skanner-appen (col «expiry»). done = partiet er brukt opp eller kastet. */
+type Expiry = { id: string; itemId: string; exp: string; date: string; done?: boolean };
 
-export type StockData = { settings: Settings; items: ItemCfg[]; counts: Count[]; orders: Order[]; waste: Waste[]; adjust: Adjust[]; planday: { days?: Record<string, { plan?: number }> } | null };
+export type StockData = { settings: Settings; items: ItemCfg[]; counts: Count[]; orders: Order[]; waste: Waste[]; adjust: Adjust[]; expiry: Expiry[]; planday: { days?: Record<string, { plan?: number }> } | null };
 
 /** Varene slik appen viser dem: varer i config/items som ikke er fjernet. */
 export function itemsOf(ov: Record<string, ItemCfg> | undefined): ItemCfg[] {
@@ -55,8 +57,8 @@ export function itemsOf(ov: Record<string, ItemCfg> | undefined): ItemCfg[] {
 
 export async function loadStockData(orgId: number): Promise<StockData> {
   const p = await db();
-  const { rows } = await p.query("SELECT col, id, data FROM docs WHERE org_id = $1 AND col IN ('config','counts','orders','waste','adjust')", [orgId]);
-  const d: StockData = { settings: {}, items: [], counts: [], orders: [], waste: [], adjust: [], planday: null };
+  const { rows } = await p.query("SELECT col, id, data FROM docs WHERE org_id = $1 AND col IN ('config','counts','orders','waste','adjust','expiry')", [orgId]);
+  const d: StockData = { settings: {}, items: [], counts: [], orders: [], waste: [], adjust: [], expiry: [], planday: null };
   for (const r of rows) {
     if (r.col === "config") {
       if (r.id === "settings") d.settings = r.data || {};
@@ -66,6 +68,7 @@ export async function loadStockData(orgId: number): Promise<StockData> {
     else if (r.col === "orders") d.orders.push({ ...r.data, id: r.id, lines: Array.isArray(r.data?.lines) ? r.data.lines : [] });
     else if (r.col === "waste") d.waste.push({ ...r.data, id: r.id });
     else if (r.col === "adjust") d.adjust.push({ ...r.data, id: r.id });
+    else if (r.col === "expiry") d.expiry.push({ ...r.data, id: r.id });
   }
   return d;
 }
@@ -103,9 +106,9 @@ export function computeStock(d: StockData, today = osloToday()) {
   const sales = expectedSales(set, d.planday, today);
   const done = d.counts.filter((c) => c.status === "fullført").sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0)));
   const cur = done[0] || null, prev = done[1] || null;
-  const rcv: { id: string; date?: string; qty: number }[] = []; const open: Record<string, number> = {};
+  const rcv: { id: string; date?: string; qty: number; exp?: string | null }[] = []; const open: Record<string, number> = {};
   d.orders.forEach((o) => (o.lines || []).forEach((l) => {
-    if (o.status === "mottatt") rcv.push({ id: l.id, date: o.deliveryDate, qty: l.recv != null ? Number(l.recv) : Number(l.qty || 0) });
+    if (o.status === "mottatt") rcv.push({ id: l.id, date: o.deliveryDate, qty: l.recv != null ? Number(l.recv) : Number(l.qty || 0), exp: l.exp || null });
     else if (o.status === "bestilt") open[l.id] = (open[l.id] || 0) + Number(l.qty || 0);
   }));
   // Bare bevegelser ETTER tellingsdatoen telles: det som kom inn på tellingsdagen, er med i de talte antallene.
@@ -123,7 +126,7 @@ export function computeStock(d: StockData, today = osloToday()) {
     let countDate: string | null = counted ? cur!.date : null;
     let stockAtCount = counted ? Number(cl!.q) : 0;
     let basis: "telling" | "justering" | null = counted ? "telling" : null;
-    const expiry = counted && cl!.exp ? cl!.exp : null;
+    let expiry = counted && cl!.exp ? cl!.exp : null;
     const adj = lastAdj[it.id];
     if (adj && (!counted || adj.date > cur!.date || (adj.date === cur!.date && (adj.ts || 0) > (cur!.ts || 0)))) { countDate = adj.date; stockAtCount = Number(adj.qty) || 0; basis = "justering"; }
     let actual100: number | null = null;
@@ -144,6 +147,12 @@ export function computeStock(d: StockData, today = osloToday()) {
     const avail = stockNow + openQty;
     const cover = usageWeek > 0 ? avail / (usageWeek / 7) : null;
     const runsOut = cover != null ? addDays(today, Math.floor(cover)) : null;
+    // Utløpsdatoer fra varemottak og fra skanneren etter tellingen teller også (tidligste dato vinner), som i appen
+    const later = [
+      ...rcv.filter((x) => x.id === it.id && x.exp && (!countDate || (x.date && x.date >= countDate))).map((x) => x.exp as string),
+      ...(d.expiry || []).filter((x) => x.itemId === it.id && !x.done && x.exp && (!countDate || x.date >= countDate)).map((x) => x.exp),
+    ];
+    if (later.length) expiry = [expiry, ...later].filter(Boolean).sort()[0] as string;
     const daysToExp = expiry ? daysBetween(today, expiry) : null;
     const f = Number(freq[it.stor || ""]) > 0 ? Number(freq[it.stor || ""]) : FREQ_DEFAULT[it.stor || ""] || 7;
     const cycle = Math.max(sp.interval || 0, f);

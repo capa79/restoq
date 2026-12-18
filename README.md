@@ -108,6 +108,18 @@ Se `/api-dokumentasjon`. Nøkler lages av leder under Innstillinger → API-nøk
 - `POST /api/v1/packing-slips` (med `"receive": true` registreres varemottaket)
 - `GET /api/v1/orders[?status=]`, `GET /api/v1/items`
 
+## Skanner-appen Restoq Skann (API for iPhone-appen)
+Egen iPhone-app (under utvikling) som skanner EAN/GTIN og GS1-koder (GS1-128, DataMatrix, QR) og leser datoer med kameraet. Koden ligger i `lib/scan/` og `app/api/scan/`.
+- **Kobling:** Dispo → «📱 Skanner» viser en QR-kode (`POST /api/scan/pair-code`, engangskode, 10 minutter). Appen bytter koden mot et enhetstoken (`POST /api/scan/pair`, `Authorization: Bearer rs_…`, bare hash lagres i `scan_devices`). Tokenet hører til brukeren: tilgangene leses ved hvert kall, og registreringene står i brukerens navn. Telefoner kobles fra i samme dialog (egne; administrator ser alle). Skannes QR-koden med vanlig kamera, åpnes `/skann/koble`.
+- **Oppslag:** `GET /api/scan/me`, `GET /api/scan/items[?since=version]` (lokal kopi for bruk uten nett), `GET /api/scan/lookup?code=` (tolket kode + vare + beregnet beholdning).
+- **Koble strekkode:** `POST /api/scan/link` (første kode blir hovedkode `gtin`, flere legges i `gtinAlt`; flytte en kode fra en annen vare krever administrator), `DELETE /api/scan/link` (administrator). Ny vare: `POST /api/scan/items` (administrator; uten leverandør havner den under «Uten leverandør»).
+- **Registrering:** `POST /api/scan/count` (legger til eller erstatter i den påbegynte tellingen; `start: true` starter ny), `GET|POST /api/scan/receive` (mot åpen bestilling med dellevering, eller uten bestilling – ett mottak per leverandør; temperatur, merknad, bilde via `POST /api/scan/files`), `POST /api/scan/waste`, `GET|POST /api/scan/expiry` og `DELETE /api/scan/expiry/:id` (best før / siste forbruksdag, lagres i col `expiry`).
+- **Datoer fra bilde:** `POST /api/scan/ocr` – Claude leser best før, siste forbruksdag, lot og EAN fra et bilde av etiketten. Brukeren bekrefter alltid. Maks 300 bilder per kunde per døgn. Modell: `RESTOQ_SCAN_MODEL` (standard claude-haiku-5-5).
+- **Nett-brudd:** alle registreringer har `opId`; samme opId sendt på nytt gir samme svar og telles ikke to ganger (`scan_ops`, 30 dager).
+- **GS1:** `lib/scan/gs1.ts` tolker GTIN (01/02), SSCC (00), lot (10), serienr. (21), produsert/pakket (11/13), best før (15), siste forbruksdag (17), antall (30/37) og nettovekt (310n). Utløpsdato = tidligste av 17 og 15. Dag 00 = siste dag i måneden.
+- **Samtidig bruk med nettleseren:** linjer talt med skanneren (`sc`) og strekkoder koblet fra skanneren (`gs`) beholdes når nettleseren lagrer en eldre utgave (`lib/scan/merge.ts`). Signering av en telling med skannede linjer brukeren ikke har sett, stoppes (409) til siden er lastet på nytt.
+- **Beregning:** utløpsdatoer fra varemottak og fra skanneren etter siste telling teller med (tidligste vinner) i appen og i `GET /api/v1/stock`, til partiet er merket brukt opp.
+
 ## Miljøvariabler (Render → Environment)
 | Navn | Beskrivelse |
 |---|---|
@@ -120,6 +132,7 @@ Se `/api-dokumentasjon`. Nøkler lages av leder under Innstillinger → API-nøk
 | `LEADS_EMAIL` | Mottaker av henvendelser fra forsiden (ellers `ADMIN_EMAIL`) |
 | `TRIPLETEX_CONSUMER_TOKEN` / `TRIPLETEX_ENV` / `TRIPLETEX_PAYMENT_TYPE` | Tripletex (se over) |
 | `ANTHROPIC_API_KEY` | Valgfri. Slår på automatisk lesing av fakturaer (PDF, bilde, EHF) og automatisk oversettelse på utviklersiden. Maks 150 fakturalesinger per kunde per døgn |
+| `RESTOQ_SCAN_MODEL` | Valgfri. Modell for lesing av datoer fra bilder i skanner-appen (standard claude-haiku-5-5) |
 | `RESTOQ_INVOICE_MODEL` / `RESTOQ_AI_MODEL` | Valgfri. Modell for fakturalesing (standard claude-sonnet-5-5) og oversettelse (standard claude-haiku-5-5) |
 | `LEGAL_ENTITY` / `LEGAL_ORGNR` / `PRIVACY_CONTACT` | Selskapet bak Restoq, vises i bunntekst og personvernerklæring |
 
