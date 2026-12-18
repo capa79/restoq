@@ -3437,3 +3437,51 @@ Data fra Meteorologisk institutt (MET Norge, CC BY 4.0) – samme kilde som yr.n
 Varsel for	Forecast for	Vorhersage für	Prognoza dla	Previsión para
 Målt vær fra målestasjonen	Measured weather from the station	Gemessenes Wetter von der Station	Zmierzona pogoda ze stacji	Tiempo medido en la estación
 Været i fjor står under datoen	Last year's weather is shown under the date	Das Wetter des Vorjahres steht unter dem Datum	Pogoda sprzed roku jest pod datą	El tiempo del año pasado aparece bajo la fecha
+Egen periode	Custom period	Eigener Zeitraum	Własny okres	Periodo personalizado
+Mot i fjor	Vs. last year	Ggü. Vorjahr	Do zeszłego roku	Frente al año pasado
+Mot forrige	Vs. previous	Ggü. vorherigem	Do poprzedniego	Frente al anterior
+Høyst to år.	Two years at most.	Höchstens zwei Jahre.	Maksymalnie dwa lata.	Dos años como máximo.
+Fremtidig	Upcoming	Zukünftig	Przyszły	Futuro
+Omsetning	Revenue	Umsatz	Obrót	Ventas
+Kr per time	NOK per hour	NOK pro Stunde	NOK na godzinę	NOK por hora
+per dag	per day	pro Tag	na dzień	por día
+per uke	per week	pro Woche	na tydzień	por semana
+Hittil i perioden	Period to date	Zeitraum bisher	Okres do dziś	Período hasta hoy
+Snitt per gjest	Average per guest	Durchschnitt pro Gast	Średnio na gościa	Media por cliente
+netto, fra kassen	net, from the POS	netto, aus der Kasse	netto, z kasy	neto, del TPV
+gjester	guests	Gäste	gości	clientes
+ingen gjestetall	no guest numbers	keine Gästezahlen	brak liczby gości	sin número de clientes
+dager i begge	days in both	Tage in beiden	dni w obu	días en ambos
+Samme periode i fjor	Same period last year	Gleicher Zeitraum im Vorjahr	Ten sam okres rok temu	Mismo periodo del año pasado
+Trykk på en dag for å skrive et dagsnotat	Tap a day to write a day note	Tippen Sie auf einen Tag für eine Tagesnotiz	Kliknij dzień, aby dodać notatkę	Toca un día para escribir una nota
+Netto salg (eks. mva) per dag fra kassen (Katria), ellers fra Planday.	Net sales (excl. VAT) per day from the POS (Katria), otherwise from Planday.	Nettoumsatz (ohne MwSt.) pro Tag aus der Kasse (Katria), sonst aus Planday.	Sprzedaż netto (bez VAT) dziennie z kasy (Katria), w przeciwnym razie z Planday.	Ventas netas (sin IVA) por día del TPV (Katria), si no de Planday.
+I fjor = samme ukedag 52 uker tilbake.	Last year = same weekday 52 weeks back.	Vorjahr = gleicher Wochentag vor 52 Wochen.	Rok temu = ten sam dzień tygodnia 52 tygodnie wcześniej.	Año pasado = mismo día de la semana 52 semanas atrás.
+I fjor = samme kalenderperiode i fjor.	Last year = same calendar period last year.	Vorjahr = gleicher Kalenderzeitraum im Vorjahr.	Rok temu = ten sam okres kalendarzowy rok temu.	Año pasado = mismo periodo del calendario del año pasado.
+Prosenten sammenligner bare hele dager som finnes i begge periodene.	The percentage compares only complete days present in both periods.	Der Prozentsatz vergleicht nur ganze Tage, die in beiden Zeiträumen vorliegen.	Procent porównuje tylko pełne dni obecne w obu okresach.	El porcentaje compara solo días completos presentes en ambos periodos.
+Dagsnotater	Day notes	Tagesnotizen	Notatki dzienne	Notas del día
+Lagre notat	Save note	Notiz speichern	Zapisz notatkę	Guardar nota
+Skriv ikke navn eller helseopplysninger om ansatte eller gjester.	Do not write names or health information about staff or guests.	Keine Namen oder Gesundheitsdaten von Mitarbeitern oder Gästen eintragen.	Nie wpisuj nazwisk ani danych o zdrowiu pracowników lub gości.	No escribas nombres ni datos de salud de empleados o clientes.
+Sist endret av	Last changed by	Zuletzt geändert von	Ostatnio zmienione przez	Último cambio por
+Timer og kr per time	Hours and NOK per hour	Stunden und NOK pro Stunde	Godziny i NOK na godzinę	Horas y NOK por hora
+planlagte vakter fra Planday	planned shifts from Planday	geplante Schichten aus Planday	zaplanowane zmiany z Planday	turnos planificados de Planday
+Timer per 100 000 kr	Hours per NOK 100,000	Stunden pro 100.000 NOK	Godziny na 100 000 NOK	Horas por 100.000 NOK
+lavere er mer effektivt	lower is more efficient	niedriger ist effizienter	niżej = efektywniej	más bajo es más eficiente
+omsetning delt på timer	revenue divided by hours	Umsatz geteilt durch Stunden	obrót podzielony przez godziny	ventas divididas entre horas
+Kr per time (høyre akse)	NOK per hour (right axis)	NOK pro Stunde (rechte Achse)	NOK na godzinę (prawa oś)	NOK por hora (eje derecho)
+Ingen vakter i Planday for perioden.	No shifts in Planday for the period.	Keine Schichten in Planday für den Zeitraum.	Brak zmian w Planday w tym okresie.	No hay turnos en Planday para el periodo.
+Benchmark	Benchmark	Benchmark	Benchmark	Benchmark
+Mot andre restauranter i samme kommune (offentlige årsregnskap)	Against other restaurants in the same municipality (public annual accounts)	Im Vergleich zu anderen Restaurants in derselben Gemeinde (öffentliche Jahresabschlüsse)	Na tle innych restauracji w tej samej gminie (publiczne sprawozdania)	Frente a otros restaurantes del mismo municipio (cuentas anuales públicas)
+Regn ut på nytt	Recalculate	Neu berechnen	Przelicz ponownie	Recalcular
+restauranter i	restaurants in	Restaurants in	restauracji w	restaurantes en
+regnskapsår	financial year	Geschäftsjahr	rok obrotowy	ejercicio
+Typisk	Typical	Typisch	Typowo	Típico
+Midtre halvdel	Middle half	Mittlere Hälfte	Środkowa połowa	Mitad central
+mot medianen	vs. the median	ggü. dem Median	względem mediany	frente a la mediana
+prosentpoeng mot medianen	percentage points vs. the median	Prozentpunkte ggü. dem Median	punktów procentowych względem mediany	puntos porcentuales frente a la mediana
+Våre tall:	Our figures:	Unsere Zahlen:	Nasze dane:	Nuestras cifras:
+Driftsinntekter (per år)	Operating revenue (per year)	Betriebserträge (pro Jahr)	Przychody operacyjne (rocznie)	Ingresos de explotación (por año)
+Driftsmargin (driftsresultat i % av driftsinntekter)	Operating margin (EBIT as % of operating revenue)	Betriebsmarge (EBIT in % der Betriebserträge)	Marża operacyjna (EBIT w % przychodów)	Margen operativo (EBIT en % de ingresos)
+Lønnskostnad i % av driftsinntekter	Payroll as % of operating revenue	Personalkosten in % der Betriebserträge	Koszty płac w % przychodów	Gastos de personal en % de ingresos
+Resultat før skatt i % av driftsinntekter	Profit before tax as % of operating revenue	Ergebnis vor Steuern in % der Betriebserträge	Zysk przed opodatkowaniem w % przychodów	Resultado antes de impuestos en % de ingresos
+Driftsinntekter per ansatt	Operating revenue per employee	Betriebserträge pro Mitarbeiter	Przychody na pracownika	Ingresos por empleado
++ vær	+ weather	+ Wetter	+ pogoda	+ tiempo
