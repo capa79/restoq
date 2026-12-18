@@ -85,13 +85,22 @@ async function clickText(page: Page, text: string) {
     throw new Error(`Fant ikke perioden «${text}» i Katria (${t.slice(0, 400)}).`);
   }
 }
-async function readPeriod(page: Page, label: "Today" | "Yesterday") {
+async function readPeriod(page: Page, label: "Today" | "Yesterday", want: string) {
   const before = await page.evaluate(() => (/Showing[^\n]*/.exec(document.body.innerText) || [""])[0]);
   await clickText(page, label);
   // Vent til dashbordet har byttet periode (ny «Showing»-linje) og tallene er lastet
   await page.waitForFunction((b) => { const t = document.body.innerText; const sh = (/Showing[^\n]*/.exec(t) || [""])[0]; return !!sh && sh !== b && (/Net sales\s*\n/.test(t) || /No sales recorded/i.test(t)); }, { timeout: 20_000 }, before).catch(() => {});
-  await new Promise((r) => setTimeout(r, 2500));
-  return parseKatriaText(await page.evaluate(() => document.body.innerText));
+  // Les til tallene er stabile og hører til riktig dato. Dashbordet bytter dato før tallene er ferdig lastet, så en
+  // tidlig lesing kan gi 0 kr med gjester fra den nye dagen (det skjedde 18.12.2026 for 17.12.).
+  let last: ReturnType<typeof parseKatriaText> = null;
+  for (let i = 0; i < 8; i++) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const d = parseKatriaText(await page.evaluate(() => document.body.innerText));
+    const sane = d && d.date === want && !(d.net === 0 && ((d.guests ?? 0) > 0 || (d.tickets ?? 0) > 0));
+    if (sane && last && JSON.stringify(last) === JSON.stringify(d)) return d;
+    last = sane ? d : null;
+  }
+  return last;
 }
 
 /** Hentinger som pågår per kunde: cron, «Hent nå» og automatisk henting deler samme kjøring (én nettleser om gangen). */
@@ -168,9 +177,14 @@ async function runSync(orgId: number): Promise<{ days: KatriaDay[] }> {
     if (!page.url().includes("/dashboard")) await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle2" });
     const got: KatriaDay[] = [];
     const now = new Date().toISOString();
+    const todayO = osloDate(new Date()), ydO = osloDate(new Date(Date.now() - 864e5));
     for (const p of ["Yesterday", "Today"] as const) {
-      const d = await readPeriod(page, p);
-      if (!d || d.net == null) throw new Error(`Kunne ikke lese tallene for ${p === "Today" ? "i dag" : "i går"} i Katria (siden kan ha endret seg).`);
+      const want = p === "Today" ? todayO : ydO;
+      const d = await readPeriod(page, p, want);
+      if (!d || d.net == null) throw new Error(`Kunne ikke lese tallene for ${p === "Today" ? "i dag" : "i går"} i Katria (tallene ble ikke ferdig lastet eller siden har endret seg).`);
+      // En dag som allerede har salg, overskrives ikke med 0 kr (tegn på at tallene ikke var lastet)
+      const prev = doc.days[d.date];
+      if (d.net === 0 && !d.tickets && prev && (prev.net ?? 0) > 0) { got.push(prev); continue; }
       const day = { ...d, fetchedAt: now };
       doc.days[d.date] = day; got.push(day);
     }
