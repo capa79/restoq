@@ -28,6 +28,11 @@ const REASON_ALIAS = {'Skadet':'Brekkasje'};
 const reasonOf = r => REASON_ALIAS[r] || r || 'Annet';
 const reasonInfo = r => WASTE_REASONS.find(x => x.k === reasonOf(r)) || {k:reasonOf(r), t:'kassert'};
 const STORES = ['Kjøl','Frys','Tørr','Romtemp.'];
+/** Utseende (Innstillinger → System og data): auto følger enheten, ellers lys eller mørk. Lagres per bruker på denne enheten. */
+const THEME_KEY = 'restoq.theme';
+const getTheme = () => { try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'auto'; } catch(e){ return 'auto'; } };
+function applyTheme(t){ const el = document.documentElement; if (t === 'light' || t === 'dark') el.setAttribute('data-theme', t); else el.removeAttribute('data-theme'); }
+applyTheme(getTheme());
 /** Lagertype lagret med oversatt tekst (f.eks. «Frozen» fra engelsk visning) gjøres om til Restoqs egen verdi. */
 const storFix = v => { if (!v || STORES.includes(v)) return v || ''; const t = String(v).toLowerCase(); if (/frozen|tiefk|mroź|mroz|congel|frys/.test(t)) return 'Frys'; if (/chill|kühl|kuhl|chłod|chlod|refrig|kjøl|kjol/.test(t)) return 'Kjøl'; if (/ambient|room|raum|pokoj|ambiente|romtemp/.test(t)) return 'Romtemp.'; if (/dry|trocken|such|seco|tørr|torr/.test(t)) return 'Tørr'; return v; };
 const WD = ['søn','man','tir','ons','tor','fre','lør'];
@@ -3175,7 +3180,7 @@ function vOppsett(){
     ['innkjop', 'Innkjøp og prognoser', 'Hvor ofte varene bestilles, og salget som forbruksprognosene bygger på.'],
     ...(MODE_API && S.canManage ? [['brukere', 'Brukere og tilganger', 'Hvem som har tilgang til hva i Restoq.']] : []),
     ...(MODE_API && S.canManage ? [['integrasjoner', 'Integrasjoner', 'Planday, regnskap, kassesystem, bookingsystem og API-nøkler.']] : []),
-    ['system', 'System og data', 'Sikkerhetskopi, eksport og nullstilling.'],
+    ['system', 'System og data', 'Utseende (lys/mørk modus), sikkerhetskopi, eksport og nullstilling.'],
   ];
   if (!SECS.some(x => x[0] === UI.setTab)) UI.setTab = 'sted';
   const SEC = SECS.find(x => x[0] === UI.setTab);
@@ -3209,6 +3214,8 @@ function vOppsett(){
       <div class="f" style="display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;color:var(--muted)">Hovedfarge<div class="swatch"><input type="color" id="bHead" value="${B.head}"><span class="small">toppfelt og knapper</span></div></div>
       <div class="f" style="display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;color:var(--muted)">Aksentfarge<div class="swatch"><input type="color" id="bAccent" value="${B.accent}"><span class="small">streker og markering</span></div></div></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" id="bReset" ${roM()}>Tilbakestill</button><button class="btn primary" id="bSave" ${roM()}>Lagre logo og farger</button></div></div>`;
+  h += `<div class="card grid" style="gap:10px" data-sec="system"><h3>Utseende</h3><div class="small muted">Velg lys eller mørk modus. «Automatisk» følger innstillingen på enheten. Valget gjelder deg på denne enheten.</div>
+    <div class="seg-mini chips" role="radiogroup" aria-label="Utseende">${[['auto','Automatisk'],['light','Lys'],['dark','Mørk']].map(([k, l]) => `<button class="chip ${getTheme() === k ? 'on' : ''}" role="radio" aria-checked="${getTheme() === k}" data-theme-set="${k}">${l}</button>`).join('')}</div></div>`;
   h += `<div class="card grid" style="gap:10px" data-sec="system"><h3>Data</h3><div class="small muted">Sikkerhetskopi av alle tellinger, bestillinger, svinn og innstillinger.</div><div class="row"><button class="btn" id="dExp">Last ned sikkerhetskopi</button><button class="btn" id="dWaste">Svinnrapport (Excel)</button><label class="btn" style="cursor:pointer">Gjenopprett fra fil<input type="file" id="dImp" accept=".json" class="hide" ${roM()}></label></div></div>`;
   if (MODE_API) h += `<div class="card grid" style="gap:10px" data-sec="system" id="mfaCard"><h3>Tofaktorinnlogging</h3><div class="small muted">Sjekker …</div></div>`;
   if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:10px;border-color:var(--red)" data-sec="system"><h3>Nullstill kontoen</h3><div class="small muted">Sletter alle leverandører, varer, tellinger, bestillinger, avskrivninger, fakturaer, pakksedler, innstillinger og opplastede filer, så dere kan starte på nytt med Kom i gang. Brukere, logo og farger og stedets side beholdes. Kan ikke angres – last gjerne ned en sikkerhetskopi først.</div><div><button class="btn danger" id="resetAcc">Nullstill kontoen …</button></div></div>`;
@@ -3218,6 +3225,7 @@ function vOppsett(){
   // Vis bare kortene i valgt seksjon (alle bygges, så knappene virker som før)
   document.querySelectorAll('#view [data-sec]').forEach(el => { el.hidden = el.dataset.sec !== UI.setTab; });
   document.querySelectorAll('[data-settab]').forEach(b => b.onclick = () => { UI.setTab = b.dataset.settab; render(); });
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => { const t = b.dataset.themeSet; try { if (t === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, t); } catch(e){} applyTheme(t); render(); });
   if (!S.canManage) document.querySelectorAll('#view input, #view .chip[data-wd], #view button[data-wkdel], #wkAdd, #wkTotal').forEach(el => el.disabled = true);
   const read = () => { const s = set; s.expectedSales = num($('#sExp').value.replace(/\s/g,'')); s.freq = s.freq || {}; document.querySelectorAll('[data-freq]').forEach(inp => { const v = num(inp.value); s.freq[inp.dataset.freq] = v > 0 ? v : FREQ_DEFAULT[inp.dataset.freq]; }); document.querySelectorAll('[data-sp]').forEach(inp => { const [c,k] = inp.dataset.sp.split(':'); s.suppliers[c][k] = ['days','notes','orgnr'].includes(k) ? inp.value.trim() : (num(inp.value) ?? 0); }); return s; };
   $('#sSave').onclick = async () => { const r = read(); const cur = SET(); r.planday = cur.planday; r.categories = cur.categories ?? r.categories; await saveSettings(r); toast('Innstillingene er lagret.'); };

@@ -64,6 +64,8 @@ export default async function AppPage() {
       </div>
       <div id="layer" />
       <script id="boot" type="application/json" dangerouslySetInnerHTML={{ __html: boot }} />
+      {/* Utseende valgt under Innstillinger → System og data, satt før appen lastes så siden ikke blinker */}
+      <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('restoq.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}" }} />
       <Script src={`/restoq-app.js?v=${ASSET_V}`} strategy="afterInteractive" />
       {pl ? <Script src={`/app/pl-modul.js?v=${ASSET_V}`} strategy="lazyOnload" /> : null}
       {hr ? <Script src={`/app/personal-modul.js?v=${ASSET_V}`} strategy="lazyOnload" /> : null}

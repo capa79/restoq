@@ -78,6 +78,9 @@ nav.tabs .badge{position:absolute;top:4px;right:calc(50% - 22px);background:var(
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:7px 13px;cursor:pointer;font-size:14px;font-weight:500;min-height:38px}
 .chip.on{background:var(--head);color:var(--head-ink);border-color:var(--head)}
+/* Mørk modus: valgt fane/knapp lys med mørk tekst (toppfargen er for mørk mot bakgrunnen) */
+:root[data-theme="dark"] .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}}
 .pill{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.03em;padding:3px 9px;border-radius:99px;white-space:nowrap;text-transform:uppercase}
 .p-bestill{background:var(--red-bg);color:var(--red)}.p-snart{background:var(--amber-bg);color:var(--amber)}.p-ok{background:var(--green-bg);color:var(--green)}.p-tell{background:var(--blue-bg);color:var(--blue)}.p-behov{background:var(--grey-bg);color:var(--muted)}.p-svinn{background:var(--amber-bg);color:var(--amber);border:1px dashed var(--amber)}
 input[type=text],input[type=number],input[type=date],input[type=search],select,textarea{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:10px 12px;min-height:44px;width:100%}
