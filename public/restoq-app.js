@@ -974,12 +974,14 @@ function vlCard(opts){
     if (!main) return `<span class="small muted">${a == null ? '' : 'Ingen tall å sammenligne med'}</span>`;
     return `<span class="vl-chg ${main.good ? 'pos' : 'neg'}">${note ? `<span class="muted vl-fb">${note}</span>` : ''}${main.s} <span>vs.</span> <span class="notranslate">${esc(main.lbl)}</span>${same}</span>${sec ? `<span class="small muted">${sec.s} <span>vs.</span> <span class="notranslate">${esc(sec.lbl)}</span>${same}</span>` : ''}`;
   };
-  // Varekost %
+  // Varekost % (er fakturaer ikke godkjent, mangler varekjøp og tallet er trolig for lavt)
+  const pend = MODE_API ? nInv() : 0;
   let vkTile;
   if (A.vk != null){
     const over = A.vk > VL_TARGET_VAREKOST;
-    vkTile = `<div class="tile vl-tile ${over ? 'red vl-alert' : 'green'}"><span class="lbl">Varekost % ${insStar('vk')}</span><span class="big">${nf1.format(A.vk)} %</span>
-      <span class="small ${over ? 'neg' : 'pos'}">${over ? '<span>Over målet</span>' : '<span>Innenfor målet</span>'} (≤ ${VL_TARGET_VAREKOST} %)</span>${chg(A.vk, Y.vk, Pp.vk, 'pp', true)}
+    vkTile = `<div class="tile vl-tile ${over ? 'red vl-alert' : pend ? 'amber' : 'green'}"><span class="lbl">Varekost % ${insStar('vk')}</span><span class="big">${nf1.format(A.vk)} %</span>
+      ${!over && pend ? `<span class="small vl-low">${'<span>Trolig for lavt</span>'} – ${pend} <span>${pend === 1 ? 'faktura er' : 'fakturaer er'} ikke godkjent</span></span>` : `<span class="small ${over ? 'neg' : 'pos'}">${over ? '<span>Over målet</span>' : '<span>Innenfor målet</span>'} (≤ ${VL_TARGET_VAREKOST} %)</span>`}
+      <span class="vl-bar" role="img" aria-label="${nf1.format(A.vk)} % mot målet ${VL_TARGET_VAREKOST} %"><i class="${over ? 'over' : !over && pend ? 'low' : ''}" style="width:${Math.min(100, A.vk / (VL_TARGET_VAREKOST * 4 / 3) * 100).toFixed(1)}%"></i><b style="left:75%"></b><em style="left:75%"><span>mål</span> ${VL_TARGET_VAREKOST} %</em></span>${chg(A.vk, Y.vk, Pp.vk, 'pp', true)}
       <span class="small muted">${kr(A.cogs)} <span>av</span> ${kr(A.rev.v)}${A.rev.partial ? ' <span>(omsetning mangler for noen dager)</span>' : ''}${A.buy.partial ? ' <span>(fakturaer mangler for starten av perioden)</span>' : ''}</span></div>`;
   } else {
     vkTile = `<div class="tile vl-tile"><span class="lbl">Varekost % ${insStar('vk')}</span><span class="big">–</span><span class="small muted">${!A.buy ? '<span>Registrer leverandørfakturaer for å se varekostnaden.</span>' : `<span>Varekjøp</span> ${kr(A.buy.v)}. <span>Koble til kassen, Planday eller les inn resultatregnskap for å regne ut andelen av omsetningen.</span>`}</span></div>`;
@@ -1000,8 +1002,8 @@ function vlCard(opts){
     ${A.sv != null ? chg(A.sv, Y.sv, Pp.sv, 'pp', true) : ''}<span class="small muted">${A.sv != null ? `${kr(A.waste)} <span>kassert av</span> ${kr(A.buy.v)} <span>i varekjøp</span>` : '<span>Krever varekjøp i perioden.</span>'}</span></button>`;
   const src = [A.rev && `<span>Omsetning fra</span> ${esc(A.rev.src)}`, A.buy && `<span>${A.rev ? 'varekjøp fra' : 'Varekjøp fra'}</span> ${esc(A.buy.src)}`].filter(Boolean).join(', ');
   const per = `${vlLabel(P)}${partial ? ` <span class="muted">(${fmtD(P.from)}–${fmtD(to)})</span>` : ''}`;
-  return `<div class="card grid home-card home-wide vl" style="gap:12px"${opts && opts.tour ? ' data-pltour="varelager"' : ''}>
-    <div class="row between vl-head"><h3>Vare og lager</h3></div>
+  return `<div class="${opts && opts.embed ? 'grid vl vl-embed' : 'card grid home-card home-wide vl'}" style="gap:12px"${opts && opts.tour ? ' data-pltour="varelager"' : ''}>
+    ${opts && opts.embed ? '' : '<div class="row between vl-head"><h3>Vare og lager</h3></div>'}
     <div class="row between vl-ctrl">
       <div class="row vl-nav"><button class="btn sm" data-vl-off="-1" aria-label="Forrige periode">‹</button><b class="notranslate">${per}</b><button class="btn sm" data-vl-off="1" aria-label="Neste periode" ${UI.vlOff >= 0 ? 'disabled' : ''}>›</button></div>
       <div class="row vl-tg"><div class="segsm">${[['yoy', 'vs. fjoråret'], ['mom', 'vs. forrige periode']].map(([k, l]) => `<button class="btn sm ${UI.vlCmp === k ? 'on' : ''}" data-vl-cmp="${k}">${l}</button>`).join('')}</div>
@@ -1730,17 +1732,25 @@ function vHome(){
     else if (daysBetween(C.cur.date, today) > 35) notes.push(`<span>Siste telling var ${daysBetween(C.cur.date, today)} dager siden.</span>`);
     if (late) notes.push(`<span>${late} bestilling${late > 1 ? 'er' : ''} skulle vært levert.</span>`);
     if (inv) notes.push(`<span>${inv} faktura${inv > 1 ? 'er' : ''} venter på kontroll.</span>`);
-    cards.push(`<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Dispo</h3><button class="btn sm" data-go="dispo">Åpne Dispo</button></div>
-      <div class="grid g4 home-tiles">
-        <button class="tile red" data-go="bestill"><span class="lbl">Bestill nå</span><span class="big">${nB}</span><span class="small muted">varer</span></button>
-        <button class="tile amber" data-go="varer"><span class="lbl">Snart</span><span class="big">${nS}</span><span class="small muted">varer</span></button>
-        <button class="tile blue" data-go="mottak"><span class="lbl">Leveranser i dag</span><span class="big">${dueToday}</span><span class="small muted">${openO.length} åpne bestillinger</span></button>
-        <button class="tile ${wr ? 'amber' : 'green'}" data-go="dispo"><span class="lbl">Svinnrisiko</span><span class="big">${wr}</span><span class="small muted">varer</span></button>
-      </div>${notes.length ? `<div class="small muted">${notes.join(' · ')}</div>` : ''}</div>`);
+    // Dispo og lager i ett kort: det som må gjøres øverst, «I dag» til venstre og varekost, lagerverdi og avskrivning
+    // for perioden til høyre (bare for administrator og dem med P/L-tilgang, fordi det bygger på omsetningstall)
+    const acts = [];
+    const age = C.cur ? daysBetween(C.cur.date, today) : null;
+    if (age == null) acts.push({t: 'Tell varelageret', s: 'Ingen varetelling ennå. Lagerverdi og bestillingsforslag bygger på tellingene.', b: 'Start telling', go: 'telling'});
+    else if (age > 35) acts.push({t: 'Tell varelageret', s: `<span>Siste telling var</span> ${fmtD(C.cur.date)} (${age} <span>dager siden</span>). <span>Lagerverdi og bestillingsforslag bygger på den.</span>`, b: 'Start telling', go: 'telling'});
+    if (late) acts.push({t: `${late} ${late > 1 ? '<span>bestillinger skulle vært levert</span>' : '<span>bestilling skulle vært levert</span>'}`, s: '<span>Registrer varemottaket eller følg opp leverandøren.</span>', b: 'Varemottak', go: 'mottak'});
+    if (inv) acts.push({t: `${inv} ${inv > 1 ? '<span>fakturaer venter på kontroll</span>' : '<span>faktura venter på kontroll</span>'}`, s: '<span>Varekost og avskrivning er ufullstendige til de er godkjent.</span>', b: 'Kontroller', go: 'faktura'});
+    const actH = acts.map(x => `<div class="dl-act"><span class="dl-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 2 L15 14 H1 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.5 V9.5 M8 11.5 V11.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span><div class="dl-at"><b>${x.t}</b><span>${x.s}</span></div><button class="btn sm dark" data-go="${x.go}">${x.b}</button></div>`).join('');
+    const all0 = !nB && !nS && !dueToday && !wr;
+    const row = (lbl, n, sub, go, cls) => `<button class="dl-row" data-go="${go}"><span class="dl-rl"><b>${lbl}</b><span>${sub}</span></span><span class="dl-n ${n ? cls : ''}">${n}</span></button>`;
+    const todayH = `<div class="dl-today"><div class="row between"><b>I dag</b>${all0 ? '<span class="dl-ok"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 8.2 L7.2 10.3 L11 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ingenting å bestille</span></span>' : ''}</div>
+      ${row('Bestill nå', nB, '<span>varer under bestillingspunktet</span>', 'bestill', 'red')}${row('Snart', nS, '<span>varer som må bestilles innen få dager</span>', 'varer', 'amber')}${row('Leveranser i dag', dueToday, `${openO.length} <span>åpne bestillinger</span>`, 'mottak', 'blue')}${row('Svinnrisiko', wr, '<span>varer nær utløpsdato</span>', 'dispo', 'amber')}</div>`;
+    const vlOn = MODE_API && (PERMS.admin || plOn);
+    cards.push(`<div class="card grid home-card home-wide dl-card" style="gap:14px"><div class="row between"><h3>${vlOn ? 'Dispo og lager' : 'Dispo'}</h3><button class="btn sm" data-go="dispo">Åpne Dispo</button></div>
+      ${actH ? `<div class="grid" style="gap:8px">${actH}</div>` : ''}
+      <div class="dl-grid ${vlOn ? '' : 'one'}">${todayH}${vlOn ? vlCard({embed: true}) : ''}</div></div>`);
   }
 
-  // Vare og lager: varekost %, lagerverdi og avskrivning – for administrator og dem med P/L-tilgang (bygger på omsetningstall)
-  if (dispoOn && MODE_API && (PERMS.admin || plOn)) cards.push(vlCard());
 
   // Personal: vaktplanen fra Planday (denne uka) – samme kort vises på Økonomi
   if (staffOn) cards.push(staffCardHtml());
