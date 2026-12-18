@@ -1276,6 +1276,16 @@ function wxHistHtml(){
     <div class="wx-row">${lyDays.map(d => cell(d, true)).join('')}</div>
     <div class="small">${[line('Denne uka', a), line('I fjor', b)].filter(Boolean).join(' · ')}</div>`;
 }
+/** Kort værstripe ved klokka øverst på Oversikt: symbol og makstemperatur for i dag og de neste seks dagene (som yr) */
+function wxStripHtml(){
+  if (!WX) loadWx();
+  if (!WX || WX.loading || WX.err) return '';
+  const fc = (WX.forecast || []).filter(x => x.date >= C.today).slice(0, 7);
+  if (!fc.length) return '';
+  return `<a class="wx-strip" href="#vaer-kort" data-wxjump title="Værvarsel fra MET (yr) – trykk for detaljer">${fc.map(f => { const s = wxSym(f.symbol), wet = f.rain >= 0.5;
+    return `<span class="wxs-d ${f.date === C.today ? 'today' : ''}" title="${esc(`${cap(WDL[pd(f.date).getDay()])} ${fmtD(f.date)}: ${s ? s.t + ', ' : ''}${wxT(f.tmax)}${f.rain ? ', ' + wxMm(f.rain) : ''}${merkedag(f.date).length ? ' · ' + merkedag(f.date).map(m => m.name).join(', ') : ''}`)}"><span class="wxs-t ${wet ? 'wet' : ''}"><span aria-hidden="true">${s ? s.e : ''}</span>${wxT(f.tmax)}</span><span class="wxs-w">${WD[pd(f.date).getDay()].toUpperCase()}</span></span>`; }).join('')}</a>`;
+}
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-wxjump]'); if (!a) return; e.preventDefault(); UI.wxTab = 'varsel'; const c = document.querySelector('[data-pltour="vaer"]'); if (c) c.scrollIntoView({behavior: 'smooth', block: 'center'}); });
 function weatherCardHtml(){
   if (!WX) loadWx();
   if (!WX || WX.loading) return `<div class="card grid home-card" style="gap:10px"><h3>Vær</h3><div class="muted small">Henter værvarselet …</div></div>`;
@@ -1644,7 +1654,7 @@ function vHome(){
   // Restoq-innsikt først (regner ut avvikene, som også gir stjernene på nøkkeltallskortene)
   const insH = dispoOn ? insightsCardHtml() : '';
   let h = `<div class="row between"><div><h2>God ${greet()}</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</div></div>
-    <div class="row head-acts">${clockHtml()}</div></div>`;
+    <div class="row head-acts">${MODE_API ? wxStripHtml() : ''}${clockHtml()}</div></div>`;
   if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
   const cards = [];
 
