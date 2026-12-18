@@ -6,6 +6,13 @@ import { createInvoice, putDoc, getDoc, type Invoice } from "./invoices";
 import { addDays, dayMs, isoWeek, monday } from "./hr/rules";
 import type { Employee } from "./hr/types";
 import { seedEasytableDemo } from "./easytable";
+import { encrypt } from "./crypto";
+import { statementFromTripletex } from "./pl/tripletex";
+import { computeStatement } from "./pl/compute";
+import { newPlId, putPl, restoqContext, type PlDoc } from "./pl/store";
+import { explainStatement } from "./pl/explain";
+import { putBudget } from "./pl/budget";
+import { demoBudget } from "./tripletex-demo";
 
 const todayOslo = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date());
 const weekday = (iso: string) => new Date(dayMs(iso)).getUTCDay();
@@ -150,7 +157,7 @@ const roundQty = (q: number, unit: string, pack: number) => {
 };
 const roundStock = (q: number, unit: string) => (unit === "kg" ? Math.round(Math.max(0, q) * 10) / 10 : Math.round(Math.max(0, q)));
 
-export type DemoResult = { items: number; suppliers: number; orders: number; counts: number; waste: number; invoices: number; employees: number; salesDays: number; bookings: boolean };
+export type DemoResult = { items: number; suppliers: number; orders: number; counts: number; waste: number; invoices: number; employees: number; salesDays: number; bookings: boolean; accounting: boolean };
 
 // Andel av ukens omsetning per ukedag (søndag = 0)
 const DAY_SHARE = [0.11, 0.09, 0.1, 0.12, 0.15, 0.2, 0.23];
@@ -186,13 +193,14 @@ async function seedSalesAndHours(orgId: number, today: string, weeks: { from: st
   const start = addDays(today, -400), end = addDays(today, 42);
   const posDays: Record<string, object> = {};
   const hourDays: Record<string, number> = {}, hourAt: Record<string, string> = {};
-  const netOf: Record<string, number> = {};
+  const netOf: Record<string, number> = {}, planOf: Record<string, number> = {};
   for (let d = start; d <= end; d = addDays(d, 1)) {
     const wd = weekday(d);
     const planned = Math.round(weekSales(monday(d)) * DAY_SHARE[wd]);
     // Planlagte timer: grunnbemanning + omtrent én time per 1 100 kr ventet omsetning
     hourDays[d] = Math.round((14 + planned / 1100) * jitter(0.06) * 4) * 15;
     hourAt[d] = "2999-01-01T00:00:00.000Z"; // aldri «gammel», så appen prøver ikke å hente fra Planday
+    planOf[d] = Math.round(planned / 100) * 100;
     if (d > today) continue;
     // I dag: kassen har bare tatt imot en del av dagen
     const share = d === today ? 0.55 : 1;
@@ -214,6 +222,27 @@ async function seedSalesAndHours(orgId: number, today: string, weeks: { from: st
     [orgId, col, id, JSON.stringify(data), byId],
   );
   if (!realPos) await upsert("pos", "katria", { demo: true, days: posDays, lastRun: nowIso, lastOk: nowIso, lastError: null });
+  // Omsetningsplan (budsjett per dag) som fra Planday, til budsjettlinjen i grafen. Bare uten ekte Planday-kobling.
+  const hasPlanday = (await p.query("SELECT 1 FROM integrations WHERE org_id = $1 AND provider = 'planday'", [orgId])).rowCount;
+  const pdCur = await cur("config", "planday");
+  if (!hasPlanday && (!pdCur || pdCur.demo)) {
+    const pd: Record<string, { plan: number; actual?: number }> = {};
+    for (const [d, plan] of Object.entries(planOf)) pd[d] = netOf[d] != null && d < today ? { plan, actual: netOf[d] } : { plan };
+    await upsert("config", "planday", { demo: true, from: start, to: end, days: pd, syncedAt: nowIso, histFrom: start });
+  }
+  // Dagsnotater som forklarer utslag i omsetningen
+  const notesCur = await cur("notes", "days");
+  if (!notesCur || notesCur.demo || !Object.keys(notesCur.days ?? {}).length) {
+    const notes: Record<string, object> = {};
+    const note = (n: number, text: string, tags: string[]) => { const d = addDays(today, -n); notes[d] = { text, tags, by: "Ingrid Solberg", at: new Date(dayMs(d) + 23 * 3600_000).toISOString() }; };
+    note(2, "Julebord for Fjellvik Eiendom, 34 gjester i selskapsrommet.", ["selskap"]);
+    note(6, "Kraftig snøfall hele ettermiddagen, mange avbestillinger til kvelden.", ["vær"]);
+    note(9, "To kokker syke, kortere meny på kvelden.", ["fravær", "vikar"]);
+    note(16, "Kassen var nede i en time ved lunsj, noe salg tatt manuelt.", ["teknisk feil"]);
+    note(23, "Julemarked på torget, mye gjennomgang.", ["arrangement"]);
+    note(37, "Vinsmaking med 28 gjester, egen meny.", ["arrangement", "selskap"]);
+    await upsert("notes", "days", { demo: true, days: notes });
+  }
   if (!realHrs) await upsert("hours", "days", { demo: true, days: hourDays, at: hourAt });
   return { days: realPos ? 0 : Object.keys(posDays).length };
 }
@@ -386,12 +415,76 @@ export async function seedDemo(orgId: number, by: { id: number | null; label: st
 
   // Omsetning (kassen) og timer (vakter) per dag, så Oversikt og Økonomi har tall. Bare når kunden ikke har ekte tall.
   const sales = await seedSalesAndHours(orgId, today, weeks, by.id);
+  // Vær som hos stedet demoen er kopiert fra (samme by), simulert regnskap (Tripletex) med P/L, balanse og budsjett
+  await copyWeatherForDemo(orgId).catch((e) => console.error("demovær feilet", e));
+  let accounting = false;
+  try { accounting = await seedAccountingDemo(orgId, today, by); } catch (e) { console.error("demoregnskap feilet", e); }
   // Fiktive bookinger (Easytable) og bookingmodulen slått på
   let bookings = false;
   try { bookings = await seedEasytableDemo(orgId); } catch (e) { console.error("demobookinger feilet", e); }
 
   await audit(by.label, "lastet inn demodata", `${items.length} varer, ${orders.length} bestillinger, ${sales.days} dager med omsetning`, orgId);
-  return { items: items.length, suppliers: SUPPLIERS.length, orders: orders.length, counts: counts.length, waste: waste.length, invoices: nInv, employees: EMPLOYEES.length, salesDays: sales.days, bookings };
+  return { items: items.length, suppliers: SUPPLIERS.length, orders: orders.length, counts: counts.length, waste: waste.length, invoices: nInv, employees: EMPLOYEES.length, salesDays: sales.days, bookings, accounting };
+}
+
+const DEMO_BY = "Restoq demo";
+
+/** Stedet demoen er kopiert fra (config/demo), ellers About Contrasts */
+async function demoSource(orgId: number): Promise<number | null> {
+  const p = await db();
+  const from = (await p.query("SELECT data FROM docs WHERE org_id = $1 AND col = 'config' AND id = 'demo'", [orgId])).rows[0]?.data?.from;
+  if (from) return Number(from);
+  const r = (await p.query("SELECT id FROM orgs WHERE name ILIKE 'About Contrasts%' AND archived_at IS NULL AND id <> $1 ORDER BY id LIMIT 1", [orgId])).rows[0];
+  return r ? Number(r.id) : null;
+}
+
+/** Været (målt vær, sted og værvarsel) kopieres fra stedet demoen er laget fra, så værikonene i grafene og ved klokka vises */
+async function copyWeatherForDemo(orgId: number) {
+  const from = await demoSource(orgId);
+  if (!from) return;
+  const p = await db();
+  const r = (await p.query("SELECT data FROM docs WHERE org_id = $1 AND col = 'weather' AND id = 'days'", [from])).rows[0]?.data;
+  if (!r?.days) return;
+  // Stedet merkes som nytt, så værvarselet hentes for de samme koordinatene uten oppslag på org.nr.
+  const data = { ...r, place: r.place ? { ...r.place, at: new Date().toISOString() } : r.place, forecast: undefined, demoFrom: from };
+  await p.query(
+    `INSERT INTO docs (org_id, col, id, data, updated_at) VALUES ($1, 'weather', 'days', $2, now())
+     ON CONFLICT (org_id, col, id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`, [orgId, JSON.stringify(data)]);
+}
+
+/**
+ * Simulert regnskap: kobler demokunden til det simulerte Tripletex (tripletex-demo.ts), leser inn resultatregnskapet
+ * per måned for i fjor og i år (P/L), og legger inn budsjett for i år og neste år. Forklaringen fra Claude lages i
+ * bakgrunnen. Kunder med en ekte Tripletex-kobling røres ikke.
+ */
+async function seedAccountingDemo(orgId: number, today: string, by: { id: number | null; label: string }) {
+  const p = await db();
+  const cur = (await p.query("SELECT info FROM integrations WHERE org_id = $1 AND provider = 'tripletex'", [orgId])).rows[0];
+  if (cur && !cur.info?.demo) return false;
+  const name = String((await p.query("SELECT name FROM orgs WHERE id = $1", [orgId])).rows[0]?.name ?? "Demo");
+  const info = { demo: true, tokenType: "demo", env: "prod", companyId: null, companyName: `${name} (simulert regnskap)`, employee: null, connectedAt: new Date().toISOString() };
+  await p.query(
+    `INSERT INTO integrations (org_id, provider, secret, info) VALUES ($1, 'tripletex', $2, $3)
+     ON CONFLICT (org_id, provider) DO UPDATE SET secret = EXCLUDED.secret, info = EXCLUDED.info, session_token = NULL, session_expires = NULL`,
+    [orgId, encrypt("demo"), JSON.stringify(info)]);
+  await p.query("DELETE FROM docs WHERE org_id = $1 AND col = 'pl' AND data->>'by' = $2", [orgId, DEMO_BY]);
+  const y = Number(today.slice(0, 4));
+  const statement = await statementFromTripletex(orgId, `${y - 1}-01`, today.slice(0, 7), name);
+  const calc = computeStatement(statement);
+  const id = newPlId();
+  const doc: PlDoc = { at: new Date().toISOString(), by: DEMO_BY, name: `P/L ${statement.periods[0].label} – ${statement.periods[statement.periods.length - 1].label}`, source: { type: "tripletex", from: `${y - 1}-01`, to: today.slice(0, 7) }, statement, calc, explanation: null, explainedAt: null, stale: false, qa: [] };
+  await putPl(orgId, id, doc, by.id ?? 0);
+  for (const [year, sales, cost, comment] of [[y, 1.06, 1.04, "Budsjett for i år: 6 % salgsvekst og 4 % kostnadsvekst mot i fjor."], [y + 1, 1.05, 1.035, "Budsjett for neste år: 5 % salgsvekst, 3,5 % lønns- og prisvekst."]] as const) {
+    await putBudget(orgId, { year, lines: await demoBudget(orgId, year, sales, cost), source: "manuell", comment, assumptions: ["Sesong som i fjor, med travel desember (julebord) og rolig januar og juli.", "Husleie og faste kostnader justert for prisvekst.", "Varekost og lønn følger salget."], input: { growth: Math.round((sales - 1) * 1000) / 10, costGrowth: Math.round((cost - 1) * 1000) / 10 }, updatedAt: new Date().toISOString(), updatedBy: DEMO_BY }, by.id ?? 0);
+  }
+  // Forklaringen fra Claude tar et par minutter: lages i bakgrunnen og lagres når den er ferdig
+  void (async () => {
+    try {
+      const explanation = await explainStatement(statement, calc, await restoqContext(orgId, statement), "nb");
+      await putPl(orgId, id, { ...doc, explanation, explainedAt: new Date().toISOString(), explanationLang: "nb" }, by.id ?? 0);
+    } catch (e) { console.error("demoforklaring feilet", e); }
+  })();
+  return true;
 }
 
 /** Kopierer logo, farger og forsidebilde fra en annen kunde (f.eks. About Contrasts) til demokunden, med demokundens navn. */
@@ -399,6 +492,7 @@ export async function copyBrand(fromOrgId: number, toOrgId: number, name: string
   const p = await db();
   const b = (await p.query("SELECT data FROM docs WHERE org_id = $1 AND col = 'config' AND id = 'brand'", [fromOrgId])).rows[0]?.data;
   if (b) await putDoc(toOrgId, "config", "brand", { ...b, name, tagline: b.tagline ?? "", website: "" }, byId);
+  await putDoc(toOrgId, "config", "demo", { from: fromOrgId }, byId);
   await p.query(
     "INSERT INTO files (org_id, id, name, mime, size, data, created_by) SELECT $2, id, name, mime, size, data, $3 FROM files WHERE org_id = $1 AND id = 'brand-hero' ON CONFLICT (org_id, id) DO UPDATE SET data = EXCLUDED.data, mime = EXCLUDED.mime, size = EXCLUDED.size",
     [fromOrgId, toOrgId, byId],

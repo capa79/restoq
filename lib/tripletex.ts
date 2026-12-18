@@ -4,6 +4,7 @@
 // Alternativt kan kunden lime inn et JWT/API-token (Selskap → API-tokens, «tlxr_…»), se isTripletexJwt().
 // Øktnøkkel: PUT /token/session/:create?consumerToken&employeeToken&expirationDate,
 // brukes som passord i Basic Auth med brukernavn 0. Gjelder til midnatt på utløpsdatoen.
+import { demoTripletex, DemoTripletexError } from "./tripletex-demo";
 import { db } from "./db";
 import { decrypt, encrypt } from "./crypto";
 import { guardWrite } from "./write-guard";
@@ -139,6 +140,8 @@ async function sessionFor(orgId: number): Promise<Sess> {
   const p = await db();
   const r = (await p.query("SELECT secret, info, session_token, session_expires FROM integrations WHERE org_id = $1 AND provider = 'tripletex'", [orgId])).rows[0];
   if (!r) throw new TripletexError("Regnskap er ikke koblet til. Leder kobler til under Innstillinger → Regnskap.");
+  // Demokunden: simulert regnskap (tripletex-demo.ts), ingen kall til Tripletex
+  if (r.info?.demo) return { token: "demo", base: `demo:${orgId}` };
   const secret = decrypt(r.secret);
   const ctx = ctxFromInfo(r.info);
   if (isTripletexJwt(secret)) {
@@ -157,6 +160,10 @@ async function sessionFor(orgId: number): Promise<Sess> {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function rawCall(sess: Sess, method: string, path: string, body?: BodyInit, headers: Record<string, string> = {}): Promise<any> {
+  if (sess.base.startsWith("demo:")) {
+    try { return await demoTripletex(Number(sess.base.slice(5)), method, path); }
+    catch (e) { throw new TripletexError(e instanceof Error ? e.message : "Feil i det simulerte regnskapet.", e instanceof DemoTripletexError ? e.status : 400); }
+  }
   const res = await fetch(`${sess.base}${path}`, {
     method,
     headers: { Authorization: "Basic " + Buffer.from(`0:${sess.token}`).toString("base64"), Accept: "application/json", ...headers },
@@ -227,6 +234,7 @@ export async function addSupplierPayment(orgId: number, ttxId: number, opts: { p
 /** Henter rått innhold (PDF, bilde, EHF-XML) fra Tripletex. */
 export async function ttxBinary(orgId: number, path: string): Promise<{ data: Buffer; mime: string }> {
   const sess = await sessionFor(orgId);
+  if (sess.base.startsWith("demo:")) throw new TripletexError("Det simulerte regnskapet for demokunden har ingen vedlegg.", 404);
   const res = await fetch(`${sess.base}${path}`, { headers: { Authorization: "Basic " + Buffer.from(`0:${sess.token}`).toString("base64"), Accept: "*/*" }, signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new TripletexError(`Tripletex: HTTP ${res.status}`, res.status);
   const buf = Buffer.from(await res.arrayBuffer());
