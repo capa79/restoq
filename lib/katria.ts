@@ -47,11 +47,43 @@ export function parseKatriaText(text: string): Omit<KatriaDay, "fetchedAt"> | nu
 
 const LABELS: Record<string, string[]> = { Today: ["Today", "I dag"], Yesterday: ["Yesterday", "I går"] };
 async function clickText(page: Page, text: string) {
-  const names = LABELS[text] ?? [text];
-  // Vent til knappen finnes (dashbordet lastes etter innlogging)
-  await page.waitForFunction((n) => [...document.querySelectorAll("button")].some((x) => n.includes(x.textContent?.trim() || "")), { timeout: 45_000 }, names).catch(() => {});
-  const ok = await page.evaluate((n) => { const b = [...document.querySelectorAll("button")].find((x) => n.includes(x.textContent?.trim() || "")); if (b) { (b as HTMLButtonElement).click(); return true; } return false; }, names);
-  if (!ok) { const t = await page.evaluate(() => `${location.pathname}: ${document.body.innerText.replace(/\s+/g, " ").slice(0, 160)}`); throw new Error(`Fant ikke knappen «${text}» i Katria (${t}).`); }
+  const names = (LABELS[text] ?? [text]).map((x) => x.toLowerCase());
+  // Katria har byttet mellom knapper, faner og en nedtrekksliste for perioden. Vi leter etter et klikkbart element med
+  // nøyaktig den teksten; finnes det ikke, åpnes periodevelgeren (elementet etter «PERIOD») og valget søkes i listen.
+  const find = (n: string[]) => {
+    const norm = (x: Element) => (x.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const sel = 'button, [role="tab"], [role="button"], [role="option"], [role="menuitem"], [role="radio"], mat-option, mat-button-toggle, li, a, label, option';
+    const hit = [...document.querySelectorAll(sel)].find((x) => n.includes(norm(x)) && (x as HTMLElement).offsetParent !== null)
+      || [...document.querySelectorAll("span, div")].find((x) => x.children.length === 0 && n.includes(norm(x)) && (x as HTMLElement).offsetParent !== null && !!x.closest(sel + ', [class*="toggle"], [class*="tab"], [class*="chip"], [class*="option"], [class*="period"]'));
+    if (!hit) return false;
+    const opt = hit.closest("option") as HTMLOptionElement | null;
+    if (opt && opt.parentElement instanceof HTMLSelectElement) { opt.parentElement.value = opt.value; opt.parentElement.dispatchEvent(new Event("change", { bubbles: true })); return true; }
+    ((hit.closest('button, [role="tab"], [role="button"], [role="option"], [role="menuitem"], mat-option, a, label') || hit) as HTMLElement).click();
+    return true;
+  };
+  await page.waitForFunction(() => /Net sales|No sales recorded|PERIOD/i.test(document.body.innerText), { timeout: 45_000 }).catch(() => {});
+  let ok = await page.evaluate(find, names);
+  if (!ok) {
+    // Åpne periodevelgeren: det første klikkbare elementet etter teksten «PERIOD»/«Periode»
+    const opened = await page.evaluate(() => {
+      const all = [...document.querySelectorAll("*")];
+      const lab = all.find((x) => x.children.length === 0 && /^(period|periode)$/i.test((x.textContent || "").trim()));
+      if (!lab) return false;
+      const after = all.slice(all.indexOf(lab) + 1).find((x) => x.matches('button, [role="button"], [role="combobox"], mat-select, select, [aria-haspopup], [class*="select"], [class*="dropdown"]'));
+      if (!after) return false;
+      (after as HTMLElement).click();
+      after.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      return true;
+    });
+    if (opened) { await new Promise((r) => setTimeout(r, 1200)); ok = await page.evaluate(find, names); }
+  }
+  if (!ok) {
+    const t = await page.evaluate(() => {
+      const ctl = [...document.querySelectorAll('button, [role="tab"], [role="button"], [role="combobox"], select, mat-select, [aria-haspopup]')].map((x) => (x.textContent || "").replace(/\s+/g, " ").trim().slice(0, 25)).filter(Boolean).slice(0, 25).join(" | ");
+      return `${location.pathname}; kontroller: ${ctl}`;
+    });
+    throw new Error(`Fant ikke perioden «${text}» i Katria (${t.slice(0, 400)}).`);
+  }
 }
 async function readPeriod(page: Page, label: "Today" | "Yesterday") {
   const before = await page.evaluate(() => (/Showing[^\n]*/.exec(document.body.innerText) || [""])[0]);
