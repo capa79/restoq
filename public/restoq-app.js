@@ -619,6 +619,9 @@ const D_TOUR = [
   {sel: '[data-dtour="supsearch"]', t: 'Leverandørkartoteket', x: 'Søk på leverandør, vare, varenummer, kategori, org.nr., sted eller kontaktperson. Søker du på en vare, vises leverandørene som har den. Filtrer på faktura- eller kontantleverandører (kort, utlegg, kontant). På mobil kan du sveipe en leverandør til venstre for å slette den, eller bruke «Slett leverandør» under Rediger. Velg liste eller kort, og huk av «Mangler info» for å finne leverandører uten org.nr. eller kontonummer.'},
   {sel: '#supNew', t: 'Ny leverandør', x: 'Snarvei til å legge inn en leverandør for hånd. «Rediger» på hver leverandør endrer kontaktinfo, kontonummer, leveringsdager, ledetid og gebyrer.'},
   {sel: '.vt-nav', t: 'Varer og varetelling', x: '«Varer og beholdning» er sortimentet med beregnet beholdning. «Varetelling» er der dere teller lageret, helst siste dag i måneden.'},
+  {sel: '#cSheet', t: 'Last ned telleliste', x: 'Velg Excel, PDF eller CSV, og eventuelt ett lager. Under en telling kan du ta med det som allerede er talt, eller bare det som gjenstår.'},
+  {sel: '#cPause', t: 'Sett på pause', x: 'Lagrer det som er talt, så du eller en kollega kan fortsette senere. «Avbryt telling» sletter tellingen.'},
+  {sel: '#cResume', t: 'Fortsett telling', x: 'Tellingen står på pause. Fortsett der du slapp, eller avbryt den.'},
   {sel: '#vNew1', t: 'Ny vare', x: 'Legg inn en vare for hånd. «Importer varer» henter fra Excel/CSV eller faktura. En vare slettes fra varedetaljene.'},
   {sel: '[data-dtour="itemadd"]', t: 'Legg til varer', x: 'Alle måtene å legge inn varer på: skriv inn selv, les fra faktura, hent fra Tripletex eller importer en vareliste.'},
   {sel: '[data-dtour="vlist"]', t: 'Varekartoteket', x: 'Søk på vare, varenummer, leverandør, kategori eller lagertype, og filtrer på status. «Finnes hos flere leverandører» og «Billigere hos annen leverandør» viser varer dere kan kjøpe billigere et annet sted. Velg liste eller kort, og trykk på en vare for detaljer.'},
@@ -2281,18 +2284,84 @@ function confirmOut(it, after){
     try { await setSortiment(it.id, true); if (after) after(); toast('Varen er tatt ut av sortimentet.'); render(); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); }
   });
 }
+/** Last ned telleliste som CSV, Excel eller PDF (utskrift). work: pågående/pauset telling – da kan det som er talt, tas med. */
+function countSheetModal(items, work){
+  const L = (work && work.lines) || {};
+  const nCounted = items.filter(i => L[i.id] && L[i.id].q != null && L[i.id].q !== '').length;
+  modal(`<h3>Last ned telleliste</h3>
+    <div class="f"><span>Format</span><div class="chips" id="csFmt"><button type="button" class="chip on" data-fmt="xlsx">Excel</button><button type="button" class="chip" data-fmt="pdf">PDF</button><button type="button" class="chip" data-fmt="csv">CSV</button></div><span class="small muted" id="csHint" style="font-weight:400"></span></div>
+    <label class="f">Lager<select id="csStore"><option value="">Alle lager</option>${STORES.map(s => `<option value="${s}">${s}</option>`).join('')}</select></label>
+    ${work ? `<div class="grid" style="gap:6px"><label class="row small" style="gap:8px"><input type="checkbox" id="csFill" ${nCounted ? 'checked' : ''}> <span>Ta med antall som allerede er talt (${nCounted})</span></label><label class="row small" style="gap:8px"><input type="checkbox" id="csOpen"> <span>Bare varer som ikke er talt ennå</span></label></div>` : ''}
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="csGo">Last ned</button></div>`, m => {
+    let fmt = 'xlsx';
+    const hints = {xlsx: 'Excel-ark med egne kolonner for antall og utløpsdato. Kan skrives ut eller fylles ut og importeres igjen.', pdf: 'Åpner utskrift. Velg «Lagre som PDF» eller skriv ut direkte.', csv: 'Enkel tekstfil som kan åpnes i Excel, Numbers eller Google Regneark.'};
+    const hint = () => { m.querySelector('#csHint').textContent = hints[fmt]; };
+    hint();
+    m.querySelectorAll('[data-fmt]').forEach(b => b.onclick = () => { fmt = b.dataset.fmt; m.querySelectorAll('[data-fmt]').forEach(x => x.classList.toggle('on', x === b)); hint(); });
+    m.querySelector('#csGo').onclick = async () => {
+      const st = m.querySelector('#csStore').value; const fill = !!m.querySelector('#csFill')?.checked; const onlyOpen = !!m.querySelector('#csOpen')?.checked;
+      const isC = i => L[i.id] && L[i.id].q != null && L[i.id].q !== '';
+      const list = items.filter(i => (!st || i.stor === st) && (!onlyOpen || !isC(i))).sort((a,b) => STORES.indexOf(a.stor)-STORES.indexOf(b.stor) || (a.cat||'').localeCompare(b.cat||'','nb') || a.name.localeCompare(b.name,'nb'));
+      if (!list.length){ toast('Ingen varer å ta med.'); return; }
+      const head = ['Lager','Kategori','Leverandør','Varenr','Vare','Enhet','Antall','Tidligste utløpsdato'];
+      const rows = list.map(i => [i.stor || '', i.cat || '', supNm(i.sup), i.no || '', i.name, i.unit || '', fill && isC(i) ? Number(L[i.id].q) : '', fill && L[i.id]?.exp ? L[i.id].exp : '']);
+      const d = (work && work.date) || C.today;
+      const base = `telleliste-${d}${st ? '-' + st.toLowerCase() : ''}`;
+      const title = `Telleliste ${fmtDL(d)}${st ? ' · ' + st : ''}`;
+      if (fmt === 'csv'){ download(base + '.csv', csv([head, ...rows])); closeModal(); return; }
+      if (fmt === 'pdf'){ printCountSheet(title, head, rows); closeModal(); return; }
+      if (!MODE_API){ download(base + '.csv', csv([head, ...rows])); toast('Excel krever innlogging på restoq.no. Lastet ned som CSV.'); closeModal(); return; }
+      const go = m.querySelector('#csGo'); go.disabled = true; go.textContent = 'Lager Excel-fil …';
+      try {
+        const res = await fetch('/api/telleliste/xlsx', {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify({title, head, rows})});
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Kunne ikke lage Excel-filen.');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = base + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        closeModal();
+      } catch(e){ go.disabled = false; go.textContent = 'Last ned'; toast(e.message || 'Kunne ikke lage Excel-filen.'); }
+    };
+  });
+}
+/** Telleliste som utskrift/PDF: egen side i en usynlig ramme, med tomme felt å skrive i. */
+function printCountSheet(title, head, rows){
+  const e = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let prev = null;
+  const body = rows.map(r => { const g = r[0] !== prev ? `<tr class="g"><td colspan="${head.length}">${e(r[0] || 'Uten lager')}</td></tr>` : ''; prev = r[0]; return g + `<tr>${r.map((v, i) => `<td class="${i >= 6 ? 'w' : ''}">${e(v)}</td>`).join('')}</tr>`; }).join('');
+  const html = `<!DOCTYPE html><html lang="nb"><head><meta charset="utf-8"><title>${e(title)}</title><style>
+    @page{size:A4 landscape;margin:12mm} body{font:10pt/1.3 Arial,Helvetica,sans-serif;color:#000;margin:0}
+    h1{font-size:15pt;margin:0 0 2mm} .sub{font-size:9pt;color:#555;margin-bottom:4mm}
+    table{width:100%;border-collapse:collapse} th{background:#141A18;color:#fff;text-align:left;padding:2mm;font-size:9pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    td{padding:1.6mm 2mm;border-bottom:.2mm solid #ccc;vertical-align:top} td.w{border:.3mm solid #777;min-width:22mm;height:7mm}
+    tr.g td{background:#eee;font-weight:bold;border:none;padding-top:3mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    thead{display:table-header-group} tr{page-break-inside:avoid}
+    .sign{margin-top:8mm;display:flex;gap:20mm;font-size:9pt} .sign div{border-top:.3mm solid #000;padding-top:1mm;width:70mm}
+  </style></head><body><h1>${e(title)}</h1><div class="sub">${rows.length} varer · Tell i enheten som står på varen. Skriv 0 hvis varen er tom.</div>
+    <table><thead><tr>${head.map(h => `<th>${e(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>
+    <div class="sign"><div>Talt av</div><div>Dato og signatur</div></div></body></html>`;
+  const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(fr);
+  const doc = fr.contentWindow.document; doc.open(); doc.write(html); doc.close();
+  setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch(_){} setTimeout(() => fr.remove(), 60000); }, 300);
+}
 function vTelling(){
   const allItems = getItems();
   const out = allItems.filter(i => i.discontinued);
   const items = allItems.filter(i => !i.discontinued);
   const draft = S.counts.find(c => c.status === 'pågår');
+  const paused = draft ? null : S.counts.find(c => c.status === 'pause');
   const done = S.counts.filter(c => c.status === 'fullført').sort((a,b) => a.date < b.date ? 1 : -1);
   let h = `<div><h2>Varetelling</h2><div class="muted">Tell én gang i måneden, siste dag etter stenging. Gå hylle for hylle: kjøl, frys, tørrvare.</div></div>` + roNote();
-  if (!draft){
+  if (!draft && paused){
+    countWork = null;
+    const nP = items.filter(i => paused.lines && paused.lines[i.id] && paused.lines[i.id].q != null && paused.lines[i.id].q !== '').length;
+    h += `<div class="card grid" style="gap:10px;border-color:var(--amber)"><div class="row between"><div><h3>Telling ${fmtDL(paused.date)} er satt på pause</h3><div class="small muted"><b>${nP}</b> <span>av</span> ${items.length} <span>varer er talt. Alt er lagret. Fortsett der du slapp, eller avbryt tellingen.</span>${paused.pausedBy ? ' · <span>satt på pause av</span> <span translate="no">' + esc(paused.pausedBy) + '</span>' : ''}</div></div>
+      <div class="row"><button class="btn danger" id="cAbort" ${ro()}>Avbryt telling</button><button class="btn primary lg" id="cResume" ${ro()}>Fortsett telling</button></div></div>
+      <div class="progress"><span style="width:${items.length ? nP/items.length*100 : 0}%"></span></div></div>
+      <div class="row"><button class="btn" id="cSheet">Last ned telleliste</button><span class="small muted">CSV, Excel eller PDF – sortert kjøl → frys → tørr, med kolonner å skrive i.</span></div>`;
+  } else if (!draft){
     countWork = null;
     h += `<div class="card grid g2" style="align-items:end"><div><h3>Start ny telling</h3><div class="small muted">${done[0] ? 'Forrige telling: '+fmtDL(done[0].date) : 'Dette blir første telling. Faktisk forbruk beregnes fra og med andre telling.'}</div></div>
       <div class="row" style="flex-wrap:nowrap"><label class="f" style="flex:1">Tellingsdato<input type="date" id="cDate" value="${C.today}"></label><button class="btn primary lg" id="cStart" ${ro()}>Start telling</button></div></div>
-      <div class="row"><button class="btn" id="cSheet">Last ned telleliste (for utskrift)</button><span class="small muted">Fil sortert kjøl → frys → tørr, med kolonner å skrive i.</span></div>
+      <div class="row"><button class="btn" id="cSheet">Last ned telleliste</button><span class="small muted">CSV, Excel eller PDF – sortert kjøl → frys → tørr, med kolonner å skrive i.</span></div>
       <div class="row"><button class="btn" id="cImport" ${ro()}>Importer beholdning fra Excel/CSV</button><span class="small muted">Lagerbeholdning fra et annet system eller en utfylt telleliste (.xlsx, .ods eller .csv). Du ser over før noe lagres.</span></div>`;
   } else {
     if (!countWork || countWork.id !== draft.id || (!countDirty && !countSaving)) countWork = JSON.parse(JSON.stringify(draft));
@@ -2312,7 +2381,7 @@ function vTelling(){
     const theoAny = items.some(i => isCounted(i) && tq(i) != null);
     const diffV = val - theoCounted;
     h += `<div class="card"><div class="row between"><div><h3>Telling ${fmtDL(countWork.date)}</h3><div class="small muted">Lagres automatisk mens du teller · ${countSaving ? 'lagrer …' : countDirty ? 'endringer venter' : 'alt er lagret'}</div></div>
-      <div class="row"><span class="num"><b>${nDone}</b> av ${items.length} talt · ${kr(val)}</span><button class="btn sm ${UI.cClean ? 'primary' : ''}" id="cClean" ${ro()} title="Ta varer som ikke lenger føres, ut av sortimentet">${UI.cClean ? 'Ferdig med å rydde' : 'Rydd i sortimentet'}</button><button class="btn sm" id="cImport" ${ro()}>Importer fra Excel/CSV</button><button class="btn danger sm" id="cDiscard" ${ro()}>Forkast</button></div></div>
+      <div class="row"><span class="num"><b>${nDone}</b> av ${items.length} talt · ${kr(val)}</span><button class="btn sm ${UI.cClean ? 'primary' : ''}" id="cClean" ${ro()} title="Ta varer som ikke lenger føres, ut av sortimentet">${UI.cClean ? 'Ferdig med å rydde' : 'Rydd i sortimentet'}</button><button class="btn sm" id="cImport" ${ro()}>Importer fra Excel/CSV</button><button class="btn sm" id="cSheet">Last ned telleliste</button><button class="btn sm" id="cPause" ${ro()} title="Lagrer det som er talt, så du kan fortsette senere">Sett på pause</button><button class="btn danger sm" id="cDiscard" ${ro()}>Avbryt telling</button></div></div>
       <div class="progress" style="margin-top:10px"><span style="width:${nDone/items.length*100}%"></span></div>
       ${hasTheo ? `<div class="grid g3 cvals" style="margin-top:12px"><div><div class="small muted">Teoretisk verdi (talte varer)</div><div class="num big2">${theoAny ? kr(theoCounted) : '–'}</div></div><div><div class="small muted">Faktisk verdi (talt)</div><div class="num big2">${kr(val)}</div></div><div><div class="small muted">Avvik</div><div class="num big2 ${theoAny && diffV < -0.5 ? 'neg' : theoAny && diffV > 0.5 ? 'pos' : ''}">${theoAny ? `${diffV > 0 ? '+' : ''}${kr(diffV)}${theoCounted ? ` <span class="small">(${diffV > 0 ? '+' : ''}${nf1.format(diffV / theoCounted * 100)} %)</span>` : ''}` : '–'}</div></div></div>` : '<div class="small muted" style="margin-top:8px">Teoretisk verdi vises fra og med andre telling.</div>'}</div>`;
     h += `<div class="row between"><div class="chips">${[...STORES,'Alle'].map(s => { const arr = s==='Alle'?items:byStore(s); const d = arr.filter(isCounted).length; return `<button class="chip ${UI.cStore===s&&!sq?'on':''}" data-cs="${s}">${s} <span class="num muted">${d}/${arr.length}</span></button>`; }).join('')}
@@ -2330,7 +2399,9 @@ function vTelling(){
     h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Tidligere tellinger</h3></div><table><thead><tr><th>Dato</th><th class="n">Varer talt</th><th class="n">Teoretisk verdi</th><th class="n">Faktisk verdi</th><th class="n">Avvik</th><th>Signert av</th><th></th></tr></thead><tbody>${done.map((c,ix) => { const its = getItems(); const n = its.filter(i => c.lines[i.id] && c.lines[i.id].q != null && c.lines[i.id].q !== '').length; const v = its.reduce((s,i) => s + (c.lines[i.id] && c.lines[i.id].q ? c.lines[i.id].q*(i.price||0) : 0), 0); return `<tr><td>${fmtDL(c.date)}</td><td class="n">${n}</td><td class="n">${c.signed && c.signed.theoValue != null ? kr(c.signed.theoValue) : '–'}</td><td class="n">${kr(c.signed && c.signed.actualValue != null ? c.signed.actualValue : v)}</td><td class="n">${c.signed && c.signed.theoValue != null ? `<span class="${c.signed.diff < -0.5 ? 'neg' : c.signed.diff > 0.5 ? 'pos' : ''}">${c.signed.diff > 0 ? '+' : ''}${kr(c.signed.diff)}</span>` : '–'}</td><td class="small">${c.signed ? `<button class="linkbtn" data-csig="${esc(c.id)}"><span translate="no">${esc(c.signed.name)}</span> · ${fmtD(c.signed.at.slice(0,10))}</button>` : '<span class="muted">Ikke signert</span>'}</td><td class="n">${ix===0&&!draft?`<button class="btn sm" data-reopen="${c.id}" ${roM()} title="Bare administrator kan endre en fullført telling">Åpne for retting</button>`:''}<button class="btn sm" data-cdl="${c.id}">Last ned</button></td></tr>`; }).join('')}</tbody></table></div>`;
   }
   $('#view').innerHTML = h;
-  const sheetBtn = $('#cSheet'); if (sheetBtn) sheetBtn.onclick = () => download(`telleliste-${C.today}.csv`, csv([['Lager','Kategori','Leverandør','Varenr','Vare','Enhet','Antall','Tidligste utløpsdato'], ...[...items].sort((a,b)=>STORES.indexOf(a.stor)-STORES.indexOf(b.stor)||a.cat.localeCompare(b.cat,'nb')||a.name.localeCompare(b.name,'nb')).map(i => [i.stor,i.cat,i.sup,i.no,i.name,i.unit,'',''])]));
+  const sheetBtn = $('#cSheet'); if (sheetBtn) sheetBtn.onclick = () => { if (draft) flushCount(); countSheetModal(items, draft ? countWork : paused); };
+  const cr = $('#cResume'); if (cr) cr.onclick = async () => { const {pausedAt, pausedBy, ...rest} = paused; await store.put('counts', paused.id, {...rest, status: 'pågår'}); toast('Tellingen fortsetter der du slapp.'); render(); };
+  const ca = $('#cAbort'); if (ca) ca.onclick = () => confirmBox('Avbryte tellingen?', 'Alt som er talt i denne tellingen slettes. Tidligere tellinger påvirkes ikke.', 'Avbryt telling', async () => { await store.del('counts', paused.id); toast('Tellingen er avbrutt.'); render(); });
   const st = $('#cStart'); if (st) st.onclick = async () => { const d = $('#cDate').value || C.today; const id = uid(); await store.put('counts', id, {date:d, status:'pågår', lines:{}, ts:Date.now()}); toast('Tellingen er startet. Begynn med kjøl.'); };
   document.querySelectorAll('[data-reopen]').forEach(b => b.onclick = () => confirmBox('Åpne siste telling for retting?', 'Tellingen blir «pågår» igjen til du fullfører og signerer den på nytt. Signaturen fjernes. Beregningene bruker forrige telling så lenge.', 'Åpne', async () => { const c = JSON.parse(JSON.stringify(S.counts.find(x => x.id === b.dataset.reopen))); const id = c.id; delete c.id; c.status = 'pågår'; delete c.signed; await store.put('counts', id, c); }));
   document.querySelectorAll('[data-cdl]').forEach(b => b.onclick = () => { const c = S.counts.find(x => x.id === b.dataset.cdl); const sg = c.signed; download(`telling-${c.date}.csv`, csv([['Lager','Leverandør','Varenr','Vare','Enhet','Teoretisk antall','Talt antall','Avvik antall','Utløpsdato','Pris','Teoretisk verdi','Faktisk verdi','Avvik verdi'], ...getItems().map(i => { const l = c.lines[i.id] || {}; const pr = l.p ?? i.price; const t = l.t; return [i.stor,i.sup,i.no,i.name,i.unit,t ?? '',l.q??'',t != null && l.q != null && l.q !== '' ? Math.round((l.q - t)*100)/100 : '',l.exp||'',pr,t != null ? Math.round(t*pr) : '',l.q?Math.round(l.q*pr):'',t != null && l.q != null && l.q !== '' ? Math.round((l.q - t)*pr) : '']; }), [], ...(sg ? [['Signert av', sg.name], ['Rolle', sg.role || ''], ['Innlogget bruker', sg.by || ''], ['Tidspunkt', sg.at], ['Teoretisk verdi', sg.theoValue ?? ''], ['Faktisk verdi', sg.actualValue], ['Avvik', sg.diff ?? '']] : [['Ikke signert']])])); });
@@ -2350,7 +2421,8 @@ function vTelling(){
   $('#cClean').onclick = () => { UI.cClean = !UI.cClean; flushCount(); render(); };
   document.querySelectorAll('[data-cout]').forEach(b => b.onclick = () => { const it = items.find(i => i.id === b.dataset.cout); if (!it) return; flushCount(); confirmOut(it, () => { if (L[it.id]){ delete L[it.id]; queueCountSave(); } }); });
   document.querySelectorAll('[data-cin]').forEach(b => b.onclick = async () => { try { await setSortiment(b.dataset.cin, false); toast('Varen er tatt inn i sortimentet igjen.'); render(); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); } });
-  $('#cDiscard').onclick = () => confirmBox('Forkaste tellingen?', 'Alt du har talt i denne tellingen slettes. Tidligere tellinger påvirkes ikke.', 'Forkast', async () => { clearTimeout(countSaveTimer); countDirty = false; await store.del('counts', draft.id); countWork = null; });
+  $('#cPause').onclick = async () => { clearTimeout(countSaveTimer); const w = JSON.parse(JSON.stringify(countWork)); countDirty = false; countWork = null; await store.put('counts', draft.id, {...w, status: 'pause', pausedAt: Date.now(), pausedBy: S.me?.name || ''}); toast('Tellingen er satt på pause. Alt du har talt, er lagret.'); render(); };
+  $('#cDiscard').onclick = () => confirmBox('Avbryte tellingen?', 'Alt du har talt i denne tellingen slettes. Tidligere tellinger påvirkes ikke.', 'Avbryt telling', async () => { clearTimeout(countSaveTimer); countDirty = false; await store.del('counts', draft.id); countWork = null; });
   $('#cFinish').onclick = () => finishCount(draft, done[0], items);
 }
 /* ---- Revisjon av leverandører og priser (AI) ---- */
@@ -2952,7 +3024,8 @@ function vVarerSide(){
   const tab = UI.vTab === 'telling' ? 'telling' : 'varer';
   if (tab === 'telling') vTelling(); else vVarer();
   const draft = S.counts.find(c => c.status === 'pågår');
-  const nav = `<div class="chips vt-nav" role="tablist" aria-label="Varer" style="margin-bottom:4px"><button class="chip ${tab==='varer'?'on':''}" role="tab" aria-selected="${tab==='varer'}" data-vtab="varer">Varer og beholdning</button><button class="chip ${tab==='telling'?'on':''}" role="tab" aria-selected="${tab==='telling'}" data-vtab="telling">Varetelling${draft ? ' <span class="pill p-tell" style="margin-left:4px">pågår</span>' : ''}</button></div>`;
+  const pausedC = !draft && S.counts.some(c => c.status === 'pause');
+  const nav = `<div class="chips vt-nav" role="tablist" aria-label="Varer" style="margin-bottom:4px"><button class="chip ${tab==='varer'?'on':''}" role="tab" aria-selected="${tab==='varer'}" data-vtab="varer">Varer og beholdning</button><button class="chip ${tab==='telling'?'on':''}" role="tab" aria-selected="${tab==='telling'}" data-vtab="telling">Varetelling${draft ? ' <span class="pill p-tell" style="margin-left:4px">pågår</span>' : pausedC ? ' <span class="pill p-snart" style="margin-left:4px">pause</span>' : ''}</button></div>`;
   $('#view').insertAdjacentHTML('afterbegin', nav);
   document.querySelectorAll('[data-vtab]').forEach(b => b.onclick = () => { UI.vTab = b.dataset.vtab; $('#main').scrollTop = 0; render(); });
 }
