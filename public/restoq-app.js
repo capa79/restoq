@@ -1653,9 +1653,6 @@ function aheadCardHtml(o){
     }
   }
   items.sort((a, b) => a.d.localeCompare(b.d));
-  // Alvorlige avvik fra Restoq-innsikt (selve kortet ligger nederst)
-  const sig = (typeof INS_SIG !== 'undefined' && INS_SIG) || [], bad = sig.filter(s => s.sev === 'kritisk' || s.sev === 'advarsel');
-  const insLine = bad.length ? `<button class="ah-ins" data-insjump>⚠️ <b>${bad.length} <span>avvik krever oppmerksomhet</span></b> <span class="muted">· ${esc(bad[0].title)}${bad.length > 1 ? ' …' : ''}</span></button>` : '';
   // Kompakt: to uker som en kalenderstripe med ikoner per dag; detaljene for én dag vises når man trykker på den
   const byDay = {}; items.forEach(x => (byDay[x.d] = byDay[x.d] || []).push(x));
   const sel = UI.aheadDay && byDay[UI.aheadDay] ? UI.aheadDay : null;
@@ -1668,7 +1665,7 @@ function aheadCardHtml(o){
   }
   const det = sel ? `<div class="ah-det"><b>${cap(WDL[pd(sel).getDay()])} ${fmtD(sel)}</b>${byDay[sel].map(x => `<div class="ah-line"><span aria-hidden="true">${x.ico}</span> <span>${x.txt}</span></div>`).join('')}</div>` : '';
   const sum = [['md', 'merkedag', 'merkedager'], ['wx', 'værvarsel', 'værvarsler'], ['bk', 'dag med store selskaper', 'dager med store selskaper'], ['st', 'dag med skjev bemanning', 'dager med skjev bemanning']].map(([k, one, many]) => { const n = items.filter(x => x.cls === k).length; return n ? `${n} <span>${n === 1 ? one : many}</span>` : ''; }).filter(Boolean).join(' · ');
-  return `<div class="card grid home-card home-wide ahead" style="gap:10px"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h3>Neste 14 dager</h3><div class="small muted">${sum || '<span>Ingenting spesielt</span>'}${items.length ? ' · <span>trykk på en dag for detaljer</span>' : ''}</div></div>${insLine}</div>
+  return `<div class="card grid home-card home-wide ahead" style="gap:10px"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h3>Neste 14 dager</h3><div class="small muted">${sum || '<span>Ingenting spesielt</span>'}${items.length ? ' · <span>trykk på en dag for detaljer</span>' : ''}</div></div></div>
     <div class="ah-grid">${cells.join('')}</div>${det}</div>`;
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-aheadday]'); if (!b) return; e.preventDefault(); UI.aheadDay = UI.aheadDay === b.dataset.aheadday ? null : b.dataset.aheadday; render(); });
@@ -1789,8 +1786,7 @@ function vHome(){
   if (dispoOn) h += calHtml();
   // Været i detalj (varselet står også i stripa ved klokka)
   if (MODE_API) h += weatherCardHtml();
-  // Restoq-innsikt nederst inntil videre (alvorlige avvik vises også i «Fremover»)
-  h += insH;
+  // Restoq-innsikt vises ikke på Oversikt (den ligger på Økonomi); insH regnes likevel ut for stjernene på nøkkeltallene
   $('#view').innerHTML = h;
   if (dispoOn) bindCal();
   bindKf($('#view'));
