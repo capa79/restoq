@@ -759,3 +759,4 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 .qh-pop .qhp-s b{display:block;margin-bottom:2px}
 .qh-pop .muted{color:rgba(255,255,255,.8)!important}
 @media (max-width:560px){.qh{top:6px;right:6px;width:18px;height:18px;line-height:15px;font-size:11px}}
+.wrap.greet{margin:0 auto 16px}
