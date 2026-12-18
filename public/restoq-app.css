@@ -691,3 +691,51 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 .cc-rev{position:relative}
 .cc-bud{position:absolute;left:14%;right:14%;height:0;border-top:2px dashed var(--ink);opacity:.55;pointer-events:auto}
 .cc-bud-k{display:inline-block;width:16px;height:0;border-top:2px dashed var(--ink);opacity:.55;vertical-align:middle}
+/* Plan mot faktisk (Omsetning og timer) */
+.oh-head .segsm[data-pltour="planfaktisk"]{flex:0 0 auto}
+.pf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.pf-panel{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.pf-panel .lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.pf-svg{display:block;width:100%;height:auto;font-family:inherit}
+.pf-gl{stroke:var(--line);stroke-width:1}
+.pf-base{stroke:var(--muted);stroke-opacity:.5}
+.pf-ax{font-size:11px;fill:var(--muted)}
+.pf-d{font-size:12.5px;font-weight:600;fill:var(--ink)}
+.pf-lbl{font-size:12.5px;font-weight:700;fill:var(--ink)}
+.pf-pct{font-size:12px;font-weight:700;fill:var(--muted)}
+.pf-pct.pos,.pf-svg .pos{fill:var(--green)}
+.pf-pct.pf-warn{fill:var(--amber)}
+.pf-pct tspan{font-weight:500}
+.pf-tdy{fill:var(--ink);fill-opacity:.045}
+.pf-plan{fill:var(--grey-bg);stroke:var(--muted);stroke-opacity:.45;stroke-width:1}
+.pf-plan.fut{fill:var(--surface);stroke-dasharray:4 3}
+.pf-act{fill:var(--ink)}
+.pf-hact{fill:#2E7D5B}
+.pf-lp{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:6 4}
+.pf-la{fill:none;stroke:var(--ink);stroke-width:2.5}
+.pf-dot{fill:var(--ink)}
+.pf-area{fill:var(--green);fill-opacity:.13}
+.pf-area.neg{fill:var(--amber)}
+.pf-now{stroke:var(--muted);stroke-dasharray:3 3}
+.pf-k{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px}
+.pf-k-plan{background:var(--grey-bg);border:1px solid var(--line)}.pf-k-act{background:var(--ink)}.pf-k-hact{background:#2E7D5B}.pf-k-fut{border:1px dashed var(--muted)}
+.pf-k-la{height:3px;width:16px;background:var(--ink);vertical-align:middle}.pf-k-lp{height:0;width:16px;border-top:2px dashed var(--muted);border-radius:0;vertical-align:middle}
+.pf-warn{color:var(--amber)}
+.pf-tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.pf-t{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.pf-t caption{text-align:left;padding-bottom:6px}
+.pf-t th,.pf-t td{padding:8px 10px;text-align:right;white-space:nowrap;border-top:1px solid var(--line)}
+.pf-t thead th{border-top:0;font-size:13px}
+.pf-t tbody th{text-align:left;font-weight:600}
+.pf-t .pf-dt{display:block;font-size:11px;font-weight:400;color:var(--muted)}
+.pf-t .pf-today{text-decoration:underline;text-underline-offset:3px}
+.pf-t .pf-sum{background:var(--surface2);font-weight:700}
+.pf-t .pf-grp th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding-top:14px;border-top:0}
+.pf-t .pf-b td{font-weight:600}
+.pf-t .pf-m th,.pf-t .pf-m td{font-weight:400;color:var(--muted)}
+.pf-t .pf-m td .pos,.pf-t .pf-m td .pf-warn{font-weight:400}
+.pf-t tbody th{position:sticky;left:0;background:var(--surface)}
+@media (max-width:640px){.pf-t{font-size:13px}.pf-t th,.pf-t td{padding:7px 8px}}
+.pf-t th{text-transform:none;letter-spacing:normal;color:var(--ink)}
+.pf-t thead th .pf-dt,.pf-t .pf-m th{color:var(--muted)}
+.pf-t .pf-grp th{text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
