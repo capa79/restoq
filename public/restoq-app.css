@@ -810,3 +810,5 @@ select.paypick.p-cash{background-color:var(--amber-bg);color:var(--amber)}
 .vcard{cursor:pointer}
 .vcard:hover{border-color:var(--ink)}
 
+.ctimer{display:flex;align-items:baseline;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface2)}
+.ctimer b{font-size:18px;font-variant-numeric:tabular-nums}
