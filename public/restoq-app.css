@@ -784,3 +784,18 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 .sup-hits{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .chip.sm{padding:2px 8px;font-size:12px;min-height:0}
 .pill.p-inv{background:var(--grey-bg);color:var(--ink)} .pill.p-cash{background:var(--amber-bg);color:var(--amber)}
+/* Sveip til venstre for å slette (leverandører) */
+.swipe-wrap{position:relative;overflow:hidden;border-radius:var(--r)}
+.swipe-wrap>.swipe-body{position:relative;z-index:1;transform:translateX(var(--sx,0));transition:transform .2s ease;touch-action:pan-y}
+.swipe-wrap.swiping>.swipe-body{transition:none}
+.swipe-wrap>.swipe-act{position:absolute;top:0;right:0;bottom:0;width:96px;border:0;border-radius:0 var(--r) var(--r) 0;background:var(--red);color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+:root[data-theme="dark"] .swipe-wrap>.swipe-act{color:#1a0b0a}
+tr.swipe-row{touch-action:pan-y}
+.swipe-only{display:none}
+tr.swipe-row.swiped .swipe-only{display:inline-flex}
+tr.swipe-row.swiped td{background:var(--red-bg)}
+
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .swipe-wrap>.swipe-act{color:#1a0b0a}}
+.swipe-wrap{display:grid}
+.swipe-wrap>.swipe-body{height:100%;margin:0}
+.swipe-wrap:not(.swiped):not(.swiping)>.swipe-act{visibility:hidden}
