@@ -4052,7 +4052,7 @@ function vBooking(){
     return;
   }
   // Har det gått mer enn en time siden siste henting, hentes dagstallene på nytt (én gang per økt)
-  if (!UI.etAuto && (!et.lastSync || Date.now() - new Date(et.lastSync) > 60 * 6e4)){ UI.etAuto = true; api('POST', '/api/easytable/sync', {}).then(r => { S.integrations.easytable = r; if (view === 'booking') render(); }).catch(() => {}); }
+  if (!UI.etAuto && (!et.lastSync || Date.now() - new Date(et.lastSync) > 60 * 6e4 || (et.days || []).some(d => d.noshow === undefined))){ UI.etAuto = true; api('POST', '/api/easytable/sync', {}).then(r => { S.integrations.easytable = r; if (view === 'booking') render(); }).catch(() => {}); }
   const today = C.today; const days = (et.days || []).filter(d => d.d >= today);
   const sum = (arr, k) => arr.reduce((t, d) => t + (d[k] || 0), 0);
   const w1 = days.slice(0, 7), w2 = days.slice(7, 14);
@@ -4060,7 +4060,12 @@ function vBooking(){
   const max = Math.max(1, ...days.slice(0, 14).map(d => d.guests));
   if (et.error) h += `<div class="note warn"><div><b>Siste henting feilet:</b> <span>${esc(et.error)}</span></div></div>`;
   // Nøkkeltall øverst
-  h += `<div class="grid g3"><div class="tile"><span class="lbl">Gjester neste 7 dager</span><span class="big">${nf0.format(sum(w1, 'guests'))}</span><span class="small muted">${nf0.format(sum(w1, 'bookings'))} bookinger</span></div>
+  // No-show: bookinger som ikke møtte (status «Ikke møtt» i Easytable), siste 14 dager til og med i dag
+  const past = (et.days || []).filter(d => d.d <= today && d.d >= addDays(today, -14));
+  const ns = sum(past, 'noshow'), nsG = sum(past, 'noshowGuests'), nsBase = sum(past, 'bookings') + ns;
+  const nsPct = nsBase ? ns / nsBase * 100 : 0;
+  const nsTile = `<div class="tile ${ns ? 'amber' : ''}"><span class="lbl">No-show</span>${qh('<span>Bookinger merket «Ikke møtt» i Easytable de siste 14 dagene, til og med i dag. Andelen regnes av alle bookinger som ikke ble avbestilt.</span>', '<span>Easytable</span>')}<span class="big">${nf0.format(ns)}</span><span class="small muted">${nf0.format(nsG)} <span>gjester</span> · ${nsPct.toLocaleString('nb-NO', {maximumFractionDigits: 1})} % <span>siste 14 dager</span></span></div>`;
+  h += `<div class="grid g4">${nsTile}<div class="tile"><span class="lbl">Gjester neste 7 dager</span><span class="big">${nf0.format(sum(w1, 'guests'))}</span><span class="small muted">${nf0.format(sum(w1, 'bookings'))} bookinger</span></div>
     <div class="tile"><span class="lbl">Uka etter</span><span class="big">${nf0.format(sum(w2, 'guests'))}</span><span class="small muted">${nf0.format(sum(w2, 'bookings'))} bookinger</span></div>
     <div class="tile ${big.length ? 'amber' : ''}"><span class="lbl">Store selskaper (${et.largeParty || 8}+)</span><span class="big">${nf0.format(sum(days, 'large'))}</span><span class="small muted">neste 4 uker</span></div></div>`;
   if (big.length) h += `<div class="note info"><div><b>Store selskaper:</b> ${big.map(d => `<span>${fmtDL(d.d)}</span> (${d.large} × ${d.largest}${d.large > 1 ? '+' : ''} <span>pers.</span>)`).join(' · ')}</div></div>`;
