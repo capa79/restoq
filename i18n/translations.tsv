@@ -3426,3 +3426,14 @@ Last opp avtalen og velg signert dato. Restoq registrerer da søndagsavtalen i a
 Takk!	Thank you!	Danke!	Dziękujemy!	¡Gracias!
 Signeringen er registrert. Når begge parter har signert, får arbeidsgiveren det signerte dokumentet. Du kan be arbeidsgiveren om en kopi.	Your signature is registered. When both parties have signed, the employer receives the signed document. You can ask the employer for a copy.	Die Unterschrift ist erfasst. Wenn beide unterschrieben haben, erhält der Arbeitgeber das unterschriebene Dokument. Sie können eine Kopie anfordern.	Podpis został zarejestrowany. Gdy obie strony podpiszą, pracodawca otrzyma podpisany dokument. Możesz poprosić o kopię.	La firma está registrada. Cuando ambas partes hayan firmado, el empleador recibe el documento firmado. Puedes pedirle una copia.
 Du kan lukke denne siden.	You can close this page.	Sie können diese Seite schließen.	Możesz zamknąć tę stronę.	Puedes cerrar esta página.
+ikke målt ennå	not measured yet	noch nicht gemessen	jeszcze nie zmierzono	aún no medido
+mangler	missing	fehlt	brak	falta
+uke	week	Woche	tydzień	semana
+I fjor	Last year	Vorjahr	Rok temu	El año pasado
+snitt maks	avg. max	Ø max	śr. maks.	máx. medio
+Målt vær krever en klient-ID fra MET (FROST_CLIENT_ID i Render).	Measured weather requires a client ID from MET (FROST_CLIENT_ID in Render).	Gemessenes Wetter erfordert eine Client-ID von MET (FROST_CLIENT_ID in Render).	Zmierzona pogoda wymaga identyfikatora klienta MET (FROST_CLIENT_ID w Render).	El tiempo medido requiere un ID de cliente de MET (FROST_CLIENT_ID en Render).
+Henter målt vær …	Fetching measured weather …	Gemessenes Wetter wird geladen …	Pobieranie zmierzonej pogody …	Obteniendo el tiempo medido …
+Data fra Meteorologisk institutt (MET Norge, CC BY 4.0) – samme kilde som yr.no.	Data from the Norwegian Meteorological Institute (MET Norway, CC BY 4.0) – the same source as yr.no.	Daten des Norwegischen Meteorologischen Instituts (MET Norway, CC BY 4.0) – dieselbe Quelle wie yr.no.	Dane Norweskiego Instytutu Meteorologicznego (MET Norway, CC BY 4.0) – to samo źródło co yr.no.	Datos del Instituto Meteorológico de Noruega (MET Norway, CC BY 4.0), la misma fuente que yr.no.
+Varsel for	Forecast for	Vorhersage für	Prognoza dla	Previsión para
+Målt vær fra målestasjonen	Measured weather from the station	Gemessenes Wetter von der Station	Zmierzona pogoda ze stacji	Tiempo medido en la estación
+Været i fjor står under datoen	Last year's weather is shown under the date	Das Wetter des Vorjahres steht unter dem Datum	Pogoda sprzed roku jest pod datą	El tiempo del año pasado aparece bajo la fecha

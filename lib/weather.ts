@@ -5,7 +5,9 @@
 // Enhetsregisteret → koordinater fra Kartverkets adresse-API → nærmeste målestasjon med nedbør.
 import { db } from "./db";
 
-export type WeatherDay = { rain: number | null; temp: number | null; tmax: number | null };
+export type WeatherDay = { rain: number | null; temp: number | null; tmax: number | null;
+  /** Fra samme stasjon når den måler det (ikke alle gjør): laveste temperatur, skydekke i oktas (0–8), soltimer, sterkeste vind (m/s), snødybde (cm) */
+  tmin?: number | null; cloud?: number | null; sun?: number | null; wind?: number | null; snow?: number | null };
 export type WeatherDoc = {
   days: Record<string, WeatherDay>;
   place?: { address: string; lat: number; lon: number; station: string; stationName: string; distanceKm: number | null; at: string };
@@ -17,11 +19,20 @@ export type WeatherDoc = {
   forecastError?: string | null;
   /** Org.nr. som stedet ble slått opp med – endres det på kunden, hentes alt på nytt med en gang */
   orgnr?: string;
+  /** Første dag som er hentet bakover i tid (historikk) */
+  histFrom?: string;
 };
 export type ForecastDay = { date: string; tmax: number | null; tmin: number | null; rain: number; wind: number | null; symbol: string | null };
 const COL = "weather", ID = "days";
 const FROST = "https://frost.met.no";
 const ELEMENTS = ["sum(precipitation_amount P1D)", "mean(air_temperature P1D)", "max(air_temperature P1D)"];
+// Hentes i en egen forespørsel: stasjonen måler ikke nødvendigvis alt, og da skal nedbør og temperatur likevel komme med
+const EXTRA: Record<string, keyof WeatherDay> = {
+  "min(air_temperature P1D)": "tmin", "mean(cloud_area_fraction P1D)": "cloud", "sum(duration_of_sunshine P1D)": "sun",
+  "max(wind_speed P1D)": "wind", "surface_snow_thickness": "snow",
+};
+/** Hvor langt bakover historikken hentes første gang: to hele år pluss inneværende (for sammenligning med samme uke i fjor) */
+const HIST_DAYS = 800;
 
 export const weatherConfigured = () => Boolean(process.env.FROST_CLIENT_ID);
 const frostAuth = () => "Basic " + Buffer.from(`${process.env.FROST_CLIENT_ID}:`).toString("base64");
@@ -70,10 +81,15 @@ async function frost(path: string) {
   return r.json();
 }
 /** Nærmeste målestasjon som måler nedbør per døgn */
+/** Nærmeste målestasjon som måler både nedbør og temperatur per døgn (ellers den nærmeste med nedbør) */
 async function nearestStation(lat: number, lon: number) {
-  const q = new URLSearchParams({ types: "SensorSystem", geometry: `nearest(POINT(${lon} ${lat}))`, nearestmaxcount: "5", elements: ELEMENTS[0], validtime: "now" });
-  const j = await frost(`/sources/v0.jsonld?${q}`);
-  const s = (j?.data ?? [])[0];
+  const near = async (el: string) => {
+    const q = new URLSearchParams({ types: "SensorSystem", geometry: `nearest(POINT(${lon} ${lat}))`, nearestmaxcount: "15", elements: el, validtime: "now" });
+    return ((await frost(`/sources/v0.jsonld?${q}`))?.data ?? []) as { id: string; shortName?: string; name?: string; distance?: number }[];
+  };
+  const [rain, temp] = await Promise.all([near(ELEMENTS[0]), near(ELEMENTS[2])]);
+  const withTemp = new Set(temp.map((x) => String(x.id)));
+  const s = rain.find((x) => withTemp.has(String(x.id))) ?? rain[0];
   return s ? { id: String(s.id), name: String(s.shortName || s.name || s.id), distanceKm: typeof s.distance === "number" ? Math.round(s.distance * 10) / 10 : null } : null;
 }
 
@@ -178,22 +194,44 @@ export async function syncWeather(orgId: number, days = 10): Promise<{ days: num
       if (!st) throw new Error("Fant ingen målestasjon i nærheten.");
       doc.place = { address: addrText(addr), lat: pt.lat, lon: pt.lon, station: st.id, stationName: st.name, distanceKm: st.distanceKm, at: new Date().toISOString() };
     }
-    const to = new Date(); const from = new Date(Date.now() - days * 864e5);
     const ymd = (d: Date) => d.toISOString().slice(0, 10);
-    const q = new URLSearchParams({ sources: doc.place.station, referencetime: `${ymd(from)}/${ymd(to)}`, elements: ELEMENTS.join(","), timeoffsets: "default", levels: "default" });
-    const j = await frost(`/observations/v0.jsonld?${q}`);
+    const add = (d: string, n: number) => ymd(new Date(Date.parse(d + "T00:00:00Z") + n * 864e5));
+    const today = ymd(new Date());
+    // Første gang (eller når historikken mangler): hent bakover HIST_DAYS dager, i biter på ett år
+    const histTarget = add(today, -HIST_DAYS);
+    const ranges: [string, string][] = [];
+    if (!doc.histFrom || doc.histFrom > histTarget) {
+      const stop = doc.histFrom && doc.histFrom > histTarget ? doc.histFrom : add(today, -days);
+      for (let f = histTarget; f < stop; f = add(f, 365)) ranges.push([f, add(f, 365) < stop ? add(f, 365) : stop]);
+    }
+    ranges.push([add(today, -days), add(today, 1)]);
     let n = 0;
-    for (const row of (j?.data ?? []) as { referenceTime: string; observations: { elementId: string; value: number }[] }[]) {
+    const put = (row: { referenceTime: string; observations: { elementId: string; value: number }[] }, extra: boolean) => {
       // Døgnverdiene gjelder døgnet som starter på referansetidspunktet (06 UTC for nedbør); datoen brukes som dag
       const day = String(row.referenceTime).slice(0, 10);
       const cur: WeatherDay = doc.days[day] ?? { rain: null, temp: null, tmax: null };
       for (const o of row.observations ?? []) {
-        if (o.elementId === ELEMENTS[0]) cur.rain = o.value;
-        else if (o.elementId === ELEMENTS[1]) cur.temp = o.value;
-        else if (o.elementId === ELEMENTS[2]) cur.tmax = o.value;
+        if (!extra) {
+          if (o.elementId === ELEMENTS[0]) cur.rain = o.value;
+          else if (o.elementId === ELEMENTS[1]) cur.temp = o.value;
+          else if (o.elementId === ELEMENTS[2]) cur.tmax = o.value;
+        } else if (EXTRA[o.elementId]) (cur as Record<string, unknown>)[EXTRA[o.elementId]] = o.value;
       }
-      doc.days[day] = cur; n++;
+      doc.days[day] = cur;
+      return day;
+    };
+    for (const [f, t] of ranges) {
+      const q = new URLSearchParams({ sources: doc.place.station, referencetime: `${f}/${t}`, elements: ELEMENTS.join(","), timeoffsets: "default", levels: "default" });
+      const j = await frost(`/observations/v0.jsonld?${q}`);
+      for (const row of (j?.data ?? [])) { put(row, false); n++; }
+      // Tilleggsverdier: feil her (stasjonen måler ikke det) skal ikke stoppe hentingen
+      try {
+        const qx = new URLSearchParams({ sources: doc.place.station, referencetime: `${f}/${t}`, elements: Object.keys(EXTRA).join(","), timeoffsets: "default", levels: "default" });
+        const jx = await frost(`/observations/v0.jsonld?${qx}`);
+        for (const row of (jx?.data ?? [])) put(row, true);
+      } catch { /* ingen tilleggsverdier for stasjonen */ }
     }
+    if (!doc.histFrom || doc.histFrom > histTarget) doc.histFrom = histTarget;
     doc.lastOk = new Date().toISOString(); doc.lastError = null;
     await putDoc(orgId, doc);
     return { days: n, station: doc.place.stationName };
