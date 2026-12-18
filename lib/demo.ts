@@ -5,6 +5,7 @@ import { db, audit } from "./db";
 import { createInvoice, putDoc, getDoc, type Invoice } from "./invoices";
 import { addDays, dayMs, isoWeek, monday } from "./hr/rules";
 import type { Employee } from "./hr/types";
+import { seedEasytableDemo } from "./easytable";
 
 const todayOslo = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date());
 const weekday = (iso: string) => new Date(dayMs(iso)).getUTCDay();
@@ -149,7 +150,73 @@ const roundQty = (q: number, unit: string, pack: number) => {
 };
 const roundStock = (q: number, unit: string) => (unit === "kg" ? Math.round(Math.max(0, q) * 10) / 10 : Math.round(Math.max(0, q)));
 
-export type DemoResult = { items: number; suppliers: number; orders: number; counts: number; waste: number; invoices: number; employees: number };
+export type DemoResult = { items: number; suppliers: number; orders: number; counts: number; waste: number; invoices: number; employees: number; salesDays: number; bookings: boolean };
+
+// Andel av ukens omsetning per ukedag (søndag = 0)
+const DAY_SHARE = [0.11, 0.09, 0.1, 0.12, 0.15, 0.2, 0.23];
+// Sesong per måned (januar = 0): stille januar og juli, travel desember (julebord)
+const SEASON = [0.82, 0.9, 0.97, 1.0, 1.04, 1.02, 0.8, 0.92, 1.0, 1.02, 1.06, 1.24];
+
+/**
+ * Fiktiv omsetning per dag fra kassen (docs pos/katria) for 13 måneder bakover, og planlagte timer per dag (docs hours/days)
+ * fra samme tid til seks uker fram. De siste 13 ukene følger ukesalget i demoen. Begge merkes demo: true; har kunden
+ * ekte tall (dokumenter uten merket), røres de ikke.
+ */
+async function seedSalesAndHours(orgId: number, today: string, weeks: { from: string; sales: number }[], byId: number | null) {
+  const p = await db();
+  const cur = async (col: string, id: string) => (await p.query("SELECT data FROM docs WHERE org_id = $1 AND col = $2 AND id = $3", [orgId, col, id])).rows[0]?.data as { demo?: boolean; days?: object } | undefined;
+  const pos = await cur("pos", "katria"), hrs = await cur("hours", "days");
+  const realPos = pos && !pos.demo && Object.keys(pos.days ?? {}).length > 0;
+  const realHrs = hrs && !hrs.demo && Object.keys(hrs.days ?? {}).length > 0;
+  if (realPos && realHrs) return { days: 0 };
+
+  const rand = rng(Number(today.replace(/-/g, "")) + 7);
+  const jitter = (a: number) => 1 + (rand() * 2 - 1) * a;
+  const weekOf = new Map(weeks.map((w) => [w.from, w.sales]));
+  const avgWeek = weeks.reduce((s, w) => s + w.sales, 0) / Math.max(1, weeks.length);
+  const recentSeason = SEASON[Number(today.slice(5, 7)) - 1];
+  // Ukesalg for en vilkårlig uke: kjent uke fra demoen, ellers nivået i dag justert for sesong og 7 % vekst siste år
+  const weekSales = (mon: string) => {
+    const known = weekOf.get(mon);
+    if (known != null) return known;
+    const ageYears = (dayMs(today) - dayMs(mon)) / (365 * 864e5);
+    return (avgWeek / recentSeason) * SEASON[Number(mon.slice(5, 7)) - 1] * Math.pow(1 / 1.07, Math.max(0, ageYears));
+  };
+  const nowIso = new Date().toISOString();
+  const start = addDays(today, -400), end = addDays(today, 42);
+  const posDays: Record<string, object> = {};
+  const hourDays: Record<string, number> = {}, hourAt: Record<string, string> = {};
+  const netOf: Record<string, number> = {};
+  for (let d = start; d <= end; d = addDays(d, 1)) {
+    const wd = weekday(d);
+    const planned = Math.round(weekSales(monday(d)) * DAY_SHARE[wd]);
+    // Planlagte timer: grunnbemanning + omtrent én time per 1 100 kr ventet omsetning
+    hourDays[d] = Math.round((14 + planned / 1100) * jitter(0.06) * 4) * 15;
+    hourAt[d] = "2999-01-01T00:00:00.000Z"; // aldri «gammel», så appen prøver ikke å hente fra Planday
+    if (d > today) continue;
+    // I dag: kassen har bare tatt imot en del av dagen
+    const share = d === today ? 0.55 : 1;
+    const net = Math.round(planned * jitter(0.09) * share);
+    netOf[d] = net;
+    const guests = Math.round(net / (395 * jitter(0.05)));
+    const tickets = Math.max(1, Math.round(guests / 2.2));
+    const discounts = Math.round(net * 0.012 * jitter(0.5));
+    const vat = Math.round(net * 0.2);
+    posDays[d] = { date: d, net, gross: net + vat, discounts, vat, tickets, guests, netLastYear: null, ticketsLastYear: null, fetchedAt: nowIso };
+  }
+  for (const [d, v] of Object.entries(posDays) as [string, { netLastYear: number | null; ticketsLastYear: number | null; tickets: number }][]) {
+    const ly = netOf[addDays(d, -364)];
+    if (ly != null) { v.netLastYear = ly; v.ticketsLastYear = Math.round(v.tickets / 1.07); }
+  }
+  const upsert = (col: string, id: string, data: object) => p.query(
+    `INSERT INTO docs (org_id, col, id, data, updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, now())
+     ON CONFLICT (org_id, col, id) DO UPDATE SET data = EXCLUDED.data, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [orgId, col, id, JSON.stringify(data), byId],
+  );
+  if (!realPos) await upsert("pos", "katria", { demo: true, days: posDays, lastRun: nowIso, lastOk: nowIso, lastError: null });
+  if (!realHrs) await upsert("hours", "days", { demo: true, days: hourDays, at: hourAt });
+  return { days: realPos ? 0 : Object.keys(posDays).length };
+}
 
 /** Sletter kundens lager-, innkjøps- og fakturadata og demo-ansatte, og legger inn en fiktiv demo. Logo/farger og brukere beholdes. */
 export async function seedDemo(orgId: number, by: { id: number | null; label: string }): Promise<DemoResult> {
@@ -317,8 +384,14 @@ export async function seedDemo(orgId: number, by: { id: number | null; label: st
     );
   }
 
-  await audit(by.label, "lastet inn demodata", `${items.length} varer, ${orders.length} bestillinger`, orgId);
-  return { items: items.length, suppliers: SUPPLIERS.length, orders: orders.length, counts: counts.length, waste: waste.length, invoices: nInv, employees: EMPLOYEES.length };
+  // Omsetning (kassen) og timer (vakter) per dag, så Oversikt og Økonomi har tall. Bare når kunden ikke har ekte tall.
+  const sales = await seedSalesAndHours(orgId, today, weeks, by.id);
+  // Fiktive bookinger (Easytable) og bookingmodulen slått på
+  let bookings = false;
+  try { bookings = await seedEasytableDemo(orgId); } catch (e) { console.error("demobookinger feilet", e); }
+
+  await audit(by.label, "lastet inn demodata", `${items.length} varer, ${orders.length} bestillinger, ${sales.days} dager med omsetning`, orgId);
+  return { items: items.length, suppliers: SUPPLIERS.length, orders: orders.length, counts: counts.length, waste: waste.length, invoices: nInv, employees: EMPLOYEES.length, salesDays: sales.days, bookings };
 }
 
 /** Kopierer logo, farger og forsidebilde fra en annen kunde (f.eks. About Contrasts) til demokunden, med demokundens navn. */
