@@ -1,3 +1,4 @@
+import { mailEnabled } from "@/lib/mail";
 import { easytableStatus } from "@/lib/easytable";
 import { canUseEasytable } from "@/lib/modules";
 import { db } from "@/lib/db";
@@ -31,5 +32,5 @@ export async function GET(req: Request) {
     // Easytable (bookingsystem): bare for dem som har tilgang til modulen. Bare dagstall – ingen gjesteopplysninger.
     ...((await canUseEasytable(u)) ? { easytable: await easytableStatus(u.org_id!) } : {}),
   };
-  return json({ docs: out, integrations, me: { name: u.name, email: u.email, role: u.role, canManage: canManage(u), canWrite: u.perms.restoq === "write", perms: u.perms, org: u.org_name }, features: { readInvoice: invoiceReaderEnabled() } });
+  return json({ docs: out, integrations, me: { name: u.name, email: u.email, role: u.role, canManage: canManage(u), canWrite: u.perms.restoq === "write", perms: u.perms, org: u.org_name }, features: { readInvoice: invoiceReaderEnabled(), mail: mailEnabled() } });
 }

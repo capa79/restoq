@@ -627,7 +627,7 @@ const D_TOUR = [
   {sel: '[data-dtour="vlist"]', t: 'Varekartoteket', x: 'Søk på vare, varenummer, leverandør, kategori eller lagertype, og filtrer på status. «Finnes hos flere leverandører» og «Billigere hos annen leverandør» viser varer dere kan kjøpe billigere et annet sted. Velg liste eller kort, og trykk på en vare for detaljer.'},
   {sel: '[data-dtour="osup"]', t: 'Velg leverandør', x: 'Én bestilling per leverandør. Tallet viser hvor mange varer som har forslag.'},
   {sel: '[data-dtour="ofilter"]', t: 'Hva vil du bestille?', x: 'Velg lagertype (kjøl, frys, tørr) og kategori. Bestillingen tar bare med varene du ser.'},
-  {sel: '[data-dtour="ofoot"]', t: 'Fullfør bestillingen', x: 'Kopier eller last ned lista til leverandøren, og lagre som bestilt. Da regnes den med i beholdningen og i varemottaket.'},
+  {sel: '[data-dtour="ofoot"]', t: 'Fullfør bestillingen', x: '«Send bestilling» sender bestillingen på e-post fra Restoq (PDF og Excel vedlagt), åpner nettbutikken med lista kopiert, viser lista for telefonbestilling, eller laster ned PDF, Excel eller CSV. Bestillingen lagres som bestilt og regnes med i beholdningen og varemottaket. Hvordan hver leverandør tar imot bestillinger, velger du under Leverandører.'},
   {sel: '.kv-nav', t: 'Varemottak og kontroll', x: 'Varemottak: sjekk varene og pakkseddelen mot bestillingen når de kommer. Faktura: fakturaen matches mot bestilling og mottak, og avvik vises.'},
   {sel: '[data-dtour="wnew"]', t: 'Ny avskrivning', x: 'Registrer alt som kastes eller tas ut: brekkasje, utgått, R&D, personalmat og annet. Det trekkes fra lageret.'},
 ];
@@ -2164,6 +2164,67 @@ const greet = () => { const h = new Date().getHours(); return h < 10 ? 'morgen' 
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 /* ================= BESTILL ================= */
+/** Send bestillingen: e-post fra Restoq (PDF + Excel vedlagt), nettbutikk, telefon, eller last ned. */
+function sendOrderModal({code, s, delivery, lines, total, saveOrder}){
+  const via = supOrderVia(s);
+  const payload = () => ({venue: S.me?.org || '', supplier: s.name, customerNo: s.customerNo || '', orderDate: C.today, deliveryDate: delivery, note: (document.getElementById('soNote') || {}).value || '', lines: lines.map(x => ({no: x.r.no, name: x.r.name, qty: x.qty, unit: x.r.unit, price: x.r.price || 0}))});
+  const txt = () => `Bestilling – ${s.name}\nØnsket levering: ${fmtDL(delivery)}${s.customerNo ? '\nKundenummer: ' + s.customerNo : ''}\n\n` + lines.map(x => `${x.r.no}\t${x.r.name}\t${nf1.format(x.qty)} ${x.r.unit}`).join('\n') + `\n\nSum ca. ${kr(total)} eks. mva`;
+  const mailOn = MODE_API && !!S.features?.mail;
+  const tab = (v, l) => `<button type="button" class="chip ${via === v ? 'on' : ''}" data-sotab="${v}">${l}</button>`;
+  modal(`<h3>Send bestilling til <span translate="no">${esc(s.name)}</span></h3>
+    <div class="small muted">${lines.length} varer · ${kr(total)} · levering ${fmtDL(delivery)}</div>
+    <div class="chips" role="tablist">${tab('epost', 'E-post')}${tab('nettbutikk', 'Nettbutikk')}${tab('telefon', 'Telefon')}${tab('fil', 'Last ned fil')}</div>
+    <div id="soBody"></div>
+    <label class="row small" style="gap:8px"><input type="checkbox" id="soSave" ${S.canWrite ? 'checked' : 'disabled'}> <span>Lagre som bestilt (varene blir «åpne ordre» til de er mottatt)</span></label>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Lukk</button></div>`, m => {
+    let cur = via; let saved = false;
+    const done = async (sent, msg) => { if (m.querySelector('#soSave').checked && !saved){ saved = true; await saveOrder(sent); } closeModal(); toast(msg); render(); };
+    const fileDl = async fmt => {
+      const base = `bestilling-${code}-${delivery}`;
+      if (fmt === 'csv' || !MODE_API){ download(base + '.csv', csv([['Varenr','Vare','Antall','Enhet','Pris/enhet','Sum'], ...lines.map(x => [x.r.no, x.r.name, x.qty, x.r.unit, x.r.price, Math.round(x.qty*x.r.price)])])); if (fmt !== 'csv') toast('PDF og Excel krever innlogging på restoq.no. Lastet ned som CSV.'); return true; }
+      const res = await fetch(`/api/bestilling/fil?format=${fmt}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify(payload())});
+      if (!res.ok){ toast((await res.json().catch(() => ({}))).error || 'Kunne ikke lage filen.'); return false; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = `${base}.${fmt}`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); return true;
+    };
+    const draw = () => {
+      m.querySelectorAll('[data-sotab]').forEach(b => b.classList.toggle('on', b.dataset.sotab === cur));
+      const B = m.querySelector('#soBody');
+      if (cur === 'epost'){
+        B.innerHTML = mailOn ? `<div class="grid" style="gap:10px"><label class="f">Til (leverandørens bestillingsadresse)<input id="soTo" type="email" value="${esc(s.email || '')}" placeholder="ordre@leverandor.no"></label>
+          <label class="f">Merknad til leverandøren (valgfritt)<textarea id="soNote" rows="2" placeholder="F.eks. lever bakdøren før kl. 10"></textarea></label>
+          <label class="row small" style="gap:8px"><input type="checkbox" id="soCc" checked> <span>Send kopi til meg</span> <span class="muted" translate="no">(${esc(S.me?.email || '')})</span></label>
+          <div class="small muted">Restoq sender bestillingen med PDF og Excel vedlagt. Svar fra leverandøren går til deg.</div>
+          <div class="row" style="justify-content:flex-end"><button class="btn primary" id="soMail">Send e-post</button></div></div>`
+          : `<div class="note info small"><div>${MODE_API ? 'E-post direkte fra Restoq er ikke slått på ennå.' : 'E-post fra Restoq krever innlogging på restoq.no.'} Last ned PDF og legg den ved en e-post${s.email ? ` til <b translate="no">${esc(s.email)}</b>` : ''}.</div></div>
+          <div class="row"><button class="btn" data-sofmt="pdf">Last ned PDF</button>${s.email ? `<a class="btn" href="mailto:${esc(s.email)}?subject=${encodeURIComponent('Bestilling – levering ' + fmtDL(delivery))}&body=${encodeURIComponent(txt())}">Åpne i e-postprogrammet</a>` : ''}</div>`;
+      } else if (cur === 'nettbutikk'){
+        B.innerHTML = `<div class="grid" style="gap:10px"><div class="small muted">Restoq kopierer varelisten (varenr, vare og antall) og åpner nettbutikken. Legg inn varene der og fullfør bestillingen hos leverandøren.</div>
+          ${s.shopUrl ? '' : `<div class="note warn small"><div>Adressen til nettbutikken mangler. Legg den inn under Leverandører → Rediger → «Bestilling sendes via».</div></div>`}
+          <div class="row" style="justify-content:flex-end"><button class="btn" id="soCopyOnly">Bare kopier listen</button>${s.shopUrl ? '<button class="btn primary" id="soShop">Kopier og åpne nettbutikken</button>' : ''}</div></div>`;
+      } else if (cur === 'telefon'){
+        const ph = s.phone || (s.contacts || []).find(k => k.phone)?.phone || '';
+        B.innerHTML = `<div class="grid" style="gap:10px">${ph ? `<a class="btn primary lg" href="tel:${esc(ph)}">Ring <span translate="no">${esc(ph)}</span></a>` : '<div class="note warn small"><div>Telefonnummer mangler på leverandøren.</div></div>'}
+          <div class="tblwrap" style="max-height:260px"><table><tbody>${lines.map(x => `<tr><td class="small" translate="no">${esc(x.r.no)}</td><td translate="no">${esc(x.r.name)}</td><td class="n"><b>${q(x.qty)}</b> ${esc(x.r.unit)}</td></tr>`).join('')}</tbody></table></div>
+          <div class="row" style="justify-content:flex-end"><button class="btn primary" id="soPhoneDone">Bestilt på telefon</button></div></div>`;
+      } else {
+        B.innerHTML = `<div class="grid" style="gap:10px"><div class="small muted">Last ned bestillingen og send den slik leverandøren ønsker.</div><div class="row"><button class="btn" data-sofmt="pdf">PDF</button><button class="btn" data-sofmt="xlsx">Excel</button><button class="btn" data-sofmt="csv">CSV</button></div></div>`;
+      }
+      B.querySelectorAll('[data-sofmt]').forEach(b => b.onclick = async () => { b.disabled = true; const ok = await fileDl(b.dataset.sofmt); b.disabled = false; if (ok && m.querySelector('#soSave').checked && !saved){ saved = true; await saveOrder({sentVia: 'fil', sentAt: Date.now()}); toast('Filen er lastet ned, og bestillingen er lagret som bestilt.'); render(); } });
+      const sm = B.querySelector('#soMail'); if (sm) sm.onclick = async () => {
+        const to = B.querySelector('#soTo').value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)){ toast('Skriv inn en gyldig e-postadresse.'); return; }
+        sm.disabled = true; sm.textContent = 'Sender …';
+        try { await api('POST', '/api/bestilling/send', {...payload(), to, copyMe: B.querySelector('#soCc').checked}); await done({sentVia: 'epost', sentTo: to, sentAt: Date.now(), sentBy: S.me?.name || ''}, `Bestillingen er sendt til ${to}.`); }
+        catch(e){ sm.disabled = false; sm.textContent = 'Send e-post'; toast(e.message || 'E-posten ble ikke sendt.'); }
+      };
+      const copy = async () => { try { await navigator.clipboard.writeText(txt()); return true; } catch(_){ showText('Kopier bestillingen', txt()); return false; } };
+      const co = B.querySelector('#soCopyOnly'); if (co) co.onclick = async () => { if (await copy()) toast('Varelisten er kopiert.'); };
+      const sh = B.querySelector('#soShop'); if (sh) sh.onclick = async () => { await copy(); window.open(s.shopUrl, '_blank', 'noopener'); toast('Listen er kopiert. Lim inn eller legg inn varene i nettbutikken.'); if (m.querySelector('#soSave').checked && !saved){ saved = true; await saveOrder({sentVia: 'nettbutikk', sentAt: Date.now()}); render(); } };
+      const pd = B.querySelector('#soPhoneDone'); if (pd) pd.onclick = () => done({sentVia: 'telefon', sentAt: Date.now()}, 'Bestillingen er lagret som bestilt på telefon.');
+    };
+    m.querySelectorAll('[data-sotab]').forEach(b => b.onclick = () => { cur = b.dataset.sotab; draw(); });
+    draw();
+  });
+}
 function vBestill(){
   const set = SET();
   if (!realSupCodes(set).length){ $('#view').innerHTML = `<h2>Bestilling</h2><div class="card empty">Ingen leverandører er satt opp ennå. ${S.canManage ? '<button class="btn primary" data-go="oppsett">Legg til leverandør</button>' : 'Be leder legge inn leverandørene under Innstillinger.'}</div>`; return; }
@@ -2207,7 +2268,7 @@ function vBestill(){
       <td class="n">${v ? kr(v*(r.price||0)) : '–'}</td></tr>`; }).join('') : `<tr><td colspan="8"><div class="empty">${sq ? 'Ingen treff.' : 'Ingen forslag for '+code+' akkurat nå. Velg «Alle varer» for å legge til noe manuelt.'}</div></td></tr>`;
   h += `</tbody></table></div></div>`;
   h += `<div class="sticky-foot" data-dtour="ofoot"><div class="footbar"><div><div class="small muted">${code} · levering ${fmtDL(UI.delivery)}</div><div style="font-family:var(--display);font-weight:700;font-size:20px">${chosen.length} varer · ${kr(total)}</div></div><div style="flex:1"></div>
-      <button class="btn" id="ordReset">Tilbakestill til forslag</button><button class="btn" id="ordCopy" ${chosen.length?'':'disabled'}>Kopier liste</button><button class="btn" id="ordDl" ${chosen.length?'':'disabled'}>Last ned</button><button class="btn primary lg" id="ordSave" ${chosen.length&&S.canWrite?'':'disabled'}>Lagre som bestilt</button></div></div>`;
+      <button class="btn" id="ordReset">Tilbakestill til forslag</button><button class="btn" id="ordCopy" ${chosen.length?'':'disabled'}>Kopier liste</button><button class="btn" id="ordSave" ${chosen.length&&S.canWrite?'':'disabled'}>Lagre som bestilt</button><button class="btn primary lg" id="ordSend" ${chosen.length?'':'disabled'}>Send bestilling</button></div></div>`;
   $('#view').innerHTML = h;
   document.querySelectorAll('.seg [data-sup]').forEach(b => b.onclick = () => { UI.sup = b.dataset.sup; UI.delivery = null; render(); });
   document.querySelectorAll('[data-supmatch]').forEach(b => b.onclick = () => supMatchModal());
@@ -2222,7 +2283,8 @@ function vBestill(){
   $('#ordReset').onclick = () => { UI.draft[code] = {}; saveDraft(); render(); };
   const lines = () => chosen.map(r => ({r, qty: qtyOf(r)}));
   $('#ordCopy').onclick = async () => { const txt = `Bestilling – ${s.name}\nØnsket levering: ${fmtDL(UI.delivery)}\n\n` + lines().map(x => `${x.r.no}\t${x.r.name}\t${nf1.format(x.qty)} ${x.r.unit}`).join('\n') + `\n\nSum ca. ${kr(total)} eks. mva`; try { await navigator.clipboard.writeText(txt); toast('Bestillingen er kopiert. Lim inn i e-post eller nettbutikk.'); } catch(e){ showText('Kopier bestillingen', txt); } };
-  $('#ordDl').onclick = () => download(`bestilling-${code}-${UI.delivery}.csv`, csv([['Varenr','Vare','Antall','Enhet','Pris/enhet','Sum'], ...lines().map(x => [x.r.no, x.r.name, x.qty, x.r.unit, x.r.price, Math.round(x.qty*x.r.price)])]));
+  const saveOrder = async (sent) => { const id = uid(); await store.put('orders', id, {sup:code, orderDate:C.today, deliveryDate:UI.delivery, status:'bestilt', lines:lines().map(x => ({id:x.r.id, qty:x.qty, price:x.r.price})), total, ts:Date.now(), ...(sent || {})}); UI.draft[code] = {}; saveDraft(); };
+  $('#ordSend').onclick = () => sendOrderModal({code, s, delivery: UI.delivery, lines: lines(), total, saveOrder});
   $('#ordSave').onclick = () => confirmBox(`Lagre bestilling til ${s.name}?`, `${chosen.length} varer for ${kr(total)} med levering ${fmtDL(UI.delivery)}. Husk å sende bestillingen til leverandøren som vanlig (nettbutikk, e-post eller telefon). Varene teller som «åpne ordre» til de er registrert mottatt.`, 'Lagre som bestilt', async () => {
     const id = uid();
     await store.put('orders', id, {sup:code, orderDate:C.today, deliveryDate:UI.delivery, status:'bestilt', lines:lines().map(x => ({id:x.r.id, qty:x.qty, price:x.r.price})), total, ts:Date.now()});
@@ -2241,7 +2303,7 @@ function vMottak(){
   if (!open.length) h += `<div class="card empty">Ingen åpne bestillinger. Bestillinger du lagrer under «Bestill» dukker opp her.</div>`;
   open.forEach(o => {
     const late = o.deliveryDate < C.today, isOpen = openOrderId === o.id;
-    h += `<div class="card" style="${late?'border-left:5px solid var(--amber)':''}"><div class="row between"><div><h3>${esc(set.suppliers[o.sup]?.name || o.sup)}</h3><div class="small muted">Bestilt ${fmtDL(o.orderDate)} · forventet ${fmtDL(o.deliveryDate)}${late?' · <b style="color:var(--amber)">forsinket / ikke registrert</b>':''} · ${o.lines.length} varer · ${kr(o.total)}</div></div>
+    h += `<div class="card" style="${late?'border-left:5px solid var(--amber)':''}"><div class="row between"><div><h3>${esc(set.suppliers[o.sup]?.name || o.sup)}</h3><div class="small muted">Bestilt ${fmtDL(o.orderDate)}${o.sentVia === 'epost' ? ` · <span>sendt på e-post til</span> <span translate="no">${esc(o.sentTo || '')}</span>` : o.sentVia === 'nettbutikk' ? ' · <span>via nettbutikk</span>' : o.sentVia === 'telefon' ? ' · <span>på telefon</span>' : ''} · forventet ${fmtDL(o.deliveryDate)}${late?' · <b style="color:var(--amber)">forsinket / ikke registrert</b>':''} · ${o.lines.length} varer · ${kr(o.total)}</div></div>
       <button class="btn ${isOpen?'':'primary'}" data-open="${o.id}">${isOpen?'Lukk':'Ta imot varer'}</button></div>`;
     if (isOpen){
       h += `<div class="tblwrap" style="margin-top:12px"><table><thead><tr><th>Vare</th><th class="n">Bestilt</th><th>Mottatt</th></tr></thead><tbody>${o.lines.map((l,i) => { const it = items[l.id] || {name:l.id, unit:''}; const rv = l.recv != null ? l.recv : l.qty; return `<tr><td><div class="iname">${esc(it.name)}</div><div class="isub">Varenr ${esc(it.no||'')} · ${esc(it.unit)}</div></td><td class="n">${q(l.qty)}</td><td><div class="stepper"><button data-rs="-1" data-i="${i}" ${ro()}>−</button><input id="rv-${o.id}-${i}" inputmode="decimal" data-rv="${i}" value="${nf1.format(rv).replace(/\s/g,'')}" style="${rv!==l.qty?'color:var(--amber)':''}" ${ro()}><button data-rs="1" data-i="${i}" ${ro()}>+</button></div></td></tr>`; }).join('')}</tbody></table></div>
@@ -5055,6 +5117,9 @@ const kontoOk = v => { const d = String(v||'').replace(/\D/g,''); return d.lengt
 const fmtKonto = v => { const d = String(v||'').replace(/\D/g,''); return d.length === 11 ? `${d.slice(0,4)}.${d.slice(4,6)}.${d.slice(6)}` : String(v||''); };
 const fmtOrg = v => { const d = String(v||'').replace(/\D/g,''); return d.length === 9 ? `${d.slice(0,3)} ${d.slice(3,6)} ${d.slice(6)}` : String(v||''); };
 /** Betalingsmåte: faktura (standard) eller kontantleverandør – betalt med kort, utlegg eller kontant */
+/** Hvordan bestillinger sendes til leverandøren */
+const SUP_ORDER = [['epost','E-post'],['nettbutikk','Nettbutikk'],['telefon','Telefon']];
+const supOrderVia = s => SUP_ORDER.some(p => p[0] === s?.orderVia) ? s.orderVia : (s?.shopUrl ? 'nettbutikk' : 'epost');
 const SUP_PAY = [['faktura','Faktura'],['kort','Kort'],['utlegg','Utlegg'],['kontant','Kontant']];
 const supPay = s => SUP_PAY.some(p => p[0] === s?.pay) ? s.pay : 'faktura';
 const isCashSup = s => supPay(s) !== 'faktura';
@@ -5075,6 +5140,7 @@ function supplierForm(s, opts = {}){
   const html = `<div class="supform grid" style="gap:12px">
     <div class="grid g3">${isNew ? `<label class="f">Kode (2–4 tegn)<input class="sf-code" maxlength="4" value="${esc(opts.suggestCode||'')}" placeholder="f.eks. ASKO"></label>` : ''}<label class="f" style="${isNew?'':'grid-column:span 2'}">Navn<input class="sf-name" value="${esc(s.name||'')}"></label><label class="f">Org.nr.<input class="sf-orgnr" inputmode="numeric" value="${esc(fmtOrg(s.orgnr))}" placeholder="9 siffer – henter navn og adresse"><span class="small sf-orgchk"></span><span class="small sf-brreg"></span></label></div>
     <div class="f sf-paybox"><span>Betaling</span><div class="chips sf-pay" role="radiogroup" aria-label="Betaling">${SUP_PAY.map(([v, l]) => `<button type="button" class="chip ${supPay(s) === v ? 'on' : ''}" data-pay="${v}" role="radio" aria-checked="${supPay(s) === v}">${l}</button>`).join('')}</div><span class="small muted" style="font-weight:400">Faktura = fakturaleverandør. Kort, utlegg og kontant = kontantleverandør, trenger ikke kontonummer.</span></div>
+    <div class="f sf-paybox"><span>Bestilling sendes via</span><div class="chips sf-ovia" role="radiogroup" aria-label="Bestilling sendes via">${SUP_ORDER.map(([v, l]) => `<button type="button" class="chip ${supOrderVia(s) === v ? 'on' : ''}" data-ovia="${v}" role="radio" aria-checked="${supOrderVia(s) === v}">${l}</button>`).join('')}</div><label class="f sf-shopbox" style="font-weight:600;${supOrderVia(s) === 'nettbutikk' ? '' : 'display:none'}">Adresse til nettbutikken<input class="sf-shop" inputmode="url" placeholder="https://…" value="${esc(s.shopUrl||'')}"></label><span class="small muted" style="font-weight:400">E-post: Restoq sender bestillingen som PDF og Excel til leverandørens bestillingsadresse. Nettbutikk: Restoq åpner nettbutikken og kopierer varelisten.</span></div>
     <div class="grid g3"><label class="f" style="grid-column:span 1">Adresse<input class="sf-address" value="${esc(s.address||'')}"></label><label class="f">Postnr.<input class="sf-zip" inputmode="numeric" value="${esc(s.zip||'')}"></label><label class="f">Sted<input class="sf-city" value="${esc(s.city||'')}"></label></div>
     <div class="grid g3"><label class="f">Kontonummer<input class="sf-bank" inputmode="numeric" value="${esc(fmtKonto(s.bank))}" placeholder="1234.56.78901"><span class="small sf-bankchk"></span></label><label class="f">IBAN (utenlandsk)<input class="sf-iban" value="${esc(s.iban||'')}"></label><label class="f">BIC/SWIFT<input class="sf-bic" value="${esc(s.bic||'')}"></label></div>
     <div class="grid g4"><label class="f">E-post (bestilling)<input class="sf-email" inputmode="email" value="${esc(s.email||'')}"></label><label class="f">Telefon<input class="sf-phone" inputmode="tel" value="${esc(s.phone||'')}"></label><label class="f">Nettside<input class="sf-web" value="${esc(s.web||'')}"></label><label class="f">Vårt kundenummer<input class="sf-cust" value="${esc(s.customerNo||'')}"></label></div>
@@ -5086,6 +5152,7 @@ function supplierForm(s, opts = {}){
   </div>`;
   const bind = m => {
     const f = c => m.querySelector(c);
+    m.querySelectorAll('.sf-ovia .chip').forEach(b => b.onclick = () => { m.querySelectorAll('.sf-ovia .chip').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); m.querySelector('.sf-shopbox').style.display = b.dataset.ovia === 'nettbutikk' ? '' : 'none'; });
     m.querySelectorAll('.sf-pay .chip').forEach(b => b.onclick = () => { m.querySelectorAll('.sf-pay .chip').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); });
     const chk = (inp, out, ok, label) => { const v = inp.value.replace(/\D/g,''); out.textContent = !v ? '' : ok(v) ? '✓ gyldig' : `✗ ugyldig ${label} (kontrollsiffer stemmer ikke)`; out.style.color = ok(v) ? 'var(--green)' : 'var(--red)'; out.style.fontWeight = '600'; };
     const oc = () => chk(f('.sf-orgnr'), f('.sf-orgchk'), orgnrOk, 'org.nr.'), bc = () => chk(f('.sf-bank'), f('.sf-bankchk'), kontoOk, 'kontonummer');
@@ -5116,7 +5183,7 @@ function supplierForm(s, opts = {}){
     return () => {
       const g = c => (f(c)?.value || '').trim();
       const days = [...wd].sort((a,b)=>((a+6)%7)-((b+6)%7));
-      const out = {...s, name: g('.sf-name'), orgnr: g('.sf-orgnr').replace(/\D/g,''), address: g('.sf-address'), zip: g('.sf-zip'), city: g('.sf-city'), bank: g('.sf-bank').replace(/\D/g,''), iban: g('.sf-iban').replace(/\s/g,'').toUpperCase(), bic: g('.sf-bic').toUpperCase(), email: g('.sf-email'), phone: g('.sf-phone'), web: g('.sf-web'), customerNo: g('.sf-cust'), pay: (m.querySelector('.sf-pay .chip.on') || {}).dataset?.pay || 'faktura',
+      const out = {...s, name: g('.sf-name'), orgnr: g('.sf-orgnr').replace(/\D/g,''), address: g('.sf-address'), zip: g('.sf-zip'), city: g('.sf-city'), bank: g('.sf-bank').replace(/\D/g,''), iban: g('.sf-iban').replace(/\s/g,'').toUpperCase(), bic: g('.sf-bic').toUpperCase(), email: g('.sf-email'), phone: g('.sf-phone'), web: g('.sf-web'), customerNo: g('.sf-cust'), pay: (m.querySelector('.sf-pay .chip.on') || {}).dataset?.pay || 'faktura', orderVia: (m.querySelector('.sf-ovia .chip.on') || {}).dataset?.ovia || 'epost', shopUrl: (m.querySelector('.sf-shop') || {}).value?.trim() || '',
         contacts: [...m.querySelectorAll('.sf-contact')].map(r => ({name: r.querySelector('.sf-cn').value.trim(), role: r.querySelector('.sf-cr').value.trim(), phone: r.querySelector('.sf-cp').value.trim(), email: r.querySelector('.sf-ce').value.trim()})).filter(c => c.name || c.phone || c.email),
         charges: [...m.querySelectorAll('.sf-charge')].map(r => { const old = r.dataset.ci !== '' ? (s.charges || [])[+r.dataset.ci] || {} : {}; const kind = r.querySelector('.sf-chk').value, name = r.querySelector('.sf-chn').value.trim(); return {...old, kind, name, key: chargeKey(kind, name), last: num(r.querySelector('.sf-cha').value)}; }).filter(c => c.name || c.last != null),
         wd: days, days: days.length ? days.map(d => WDL[d]).join(', ') : (s.days || 'Etter avtale'), interval: days.length ? Math.round(7 / days.length * 10) / 10 : (s.interval || 7), lead: num(g('.sf-lead')) ?? 1, safety: num(g('.sf-safety')) ?? 2, notes: g('.sf-notes'), fees: s.fees || ''};
