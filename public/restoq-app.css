@@ -666,3 +666,25 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 .cc.dense .md{display:block;width:6px;height:6px;padding:0;margin:3px auto 0;font-size:0;border-radius:50%}
 @media (max-width:640px){.oh-tiles{grid-template-columns:repeat(2,minmax(0,1fr))!important}.oh-card .perbar{justify-content:flex-start}}
 @media (max-width:560px){.cc{--cr:150px;--ch:72px;--cl:30px}.cc .rw-gl i{left:-32px;width:28px;font-size:10px}.cc-cols{gap:2px}.cc .rw-b{width:28%}.cc-eff{font-size:10px}}
+/* Dispo og lager (Oversikt): handlinger øverst, «I dag» til venstre, perioden til høyre */
+.dl-act{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:10px;background:var(--amber-bg);border:1px solid color-mix(in srgb,var(--amber) 30%,transparent)}
+.dl-ico{display:flex;color:var(--amber)}
+.dl-at{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.dl-at b{font-size:14px}.dl-at>span{font-size:12.5px;color:color-mix(in srgb,var(--amber) 70%,var(--ink))}
+.dl-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}.dl-grid.one{grid-template-columns:minmax(0,1fr)}
+.dl-today{display:flex;flex-direction:column;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.dl-today>.row{padding-bottom:8px}
+.dl-ok{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--green)}
+.dl-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer;width:100%}
+.dl-row:hover .dl-rl b{text-decoration:underline}
+.dl-rl{display:flex;flex-direction:column;min-width:0}.dl-rl b{font-size:14px;font-weight:600}.dl-rl>span{font-size:12px;color:var(--muted)}
+.dl-n{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
+.dl-n.red{color:var(--red)}.dl-n.amber{color:var(--amber)}.dl-n.blue{color:var(--blue)}
+.vl-embed .vl-ctrl{margin:0}
+.vl-low{color:var(--amber);font-weight:600}
+.vl-bar{position:relative;display:block;height:8px;border-radius:99px;background:var(--grey-bg);margin:6px 0 16px}
+.vl-bar i{display:block;height:100%;border-radius:99px;background:var(--green)}.vl-bar i.over{background:var(--red)}.vl-bar i.low{background:var(--amber)}
+.vl-bar b{position:absolute;top:-4px;width:2px;height:16px;margin-left:-1px;background:var(--ink)}
+.vl-bar em{position:absolute;top:12px;transform:translateX(-50%);font-style:normal;font-size:10.5px;color:var(--muted);white-space:nowrap}
+@media (max-width:900px){.dl-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.dl-act{flex-wrap:wrap}.dl-act .btn{margin-left:28px}}
+.dl-act .btn{background:var(--ink);color:var(--surface);border-color:var(--ink);white-space:nowrap}.dl-act .btn:hover{opacity:.9}

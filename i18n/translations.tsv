@@ -3527,3 +3527,23 @@ Omsetning: netto salg (eks. mva) fra kassen (Katria), ellers Planday.	Revenue: n
 Timer: planlagte vakter med ansatt i Planday (stiplet = planlagt fram i tid, pauser er ikke trukket fra).	Hours: planned shifts with an employee in Planday (dashed = planned ahead, breaks not deducted).	Stunden: geplante Schichten mit Mitarbeiter in Planday (gestrichelt = geplant, Pausen nicht abgezogen).	Godziny: zaplanowane zmiany z pracownikiem w Planday (przerywane = zaplanowane, bez odliczenia przerw).	Horas: turnos planificados con empleado en Planday (discontinuo = planificado, sin descontar pausas).
 Effektivitet: omsetning delt på arbeidstimer, bare for hele dager med begge deler – tallet står under hver dag.	Efficiency: revenue divided by working hours, only for full days with both – the figure is shown under each day.	Effizienz: Umsatz geteilt durch Arbeitsstunden, nur für ganze Tage mit beidem – die Zahl steht unter jedem Tag.	Efektywność: obrót podzielony przez godziny pracy, tylko dla pełnych dni z obiema wartościami – liczba pod każdym dniem.	Eficiencia: ventas divididas entre horas trabajadas, solo días completos con ambos datos; la cifra aparece bajo cada día.
 Henter timene fra Planday …	Fetching hours from Planday …	Stunden werden aus Planday geladen …	Pobieranie godzin z Planday …	Obteniendo horas de Planday …
+Dispo og lager	Dispo and stock	Dispo und Lager	Dispo i magazyn	Dispo y almacén
+Ingen varetelling ennå. Lagerverdi og bestillingsforslag bygger på tellingene.	No stock count yet. Stock value and order suggestions are based on the counts.	Noch keine Inventur. Lagerwert und Bestellvorschläge beruhen auf den Inventuren.	Brak liczenia. Wartość magazynu i propozycje zamówień opierają się na liczeniach.	Aún no hay recuento. El valor del almacén y las sugerencias de pedido se basan en los recuentos.
+Siste telling var	Last count was	Letzte Inventur war	Ostatnie liczenie było	El último recuento fue
+Lagerverdi og bestillingsforslag bygger på den.	Stock value and order suggestions are based on it.	Lagerwert und Bestellvorschläge beruhen darauf.	Wartość magazynu i propozycje zamówień opierają się na nim.	El valor del almacén y las sugerencias se basan en él.
+fakturaer venter på kontroll	invoices awaiting review	Rechnungen warten auf Prüfung	faktur czeka na kontrolę	facturas pendientes de revisión
+faktura venter på kontroll	invoice awaiting review	Rechnung wartet auf Prüfung	faktura czeka na kontrolę	factura pendiente de revisión
+Varekost og avskrivning er ufullstendige til de er godkjent.	Cost of goods and write-offs are incomplete until they are approved.	Wareneinsatz und Abschreibungen sind bis zur Freigabe unvollständig.	Koszt towarów i odpisy są niepełne do czasu zatwierdzenia.	El coste de mercancías y las bajas están incompletos hasta su aprobación.
+Kontroller	Review	Prüfen	Sprawdź	Revisar
+bestillinger skulle vært levert	orders should have been delivered	Bestellungen hätten geliefert werden sollen	zamówienia powinny być dostarczone	pedidos debían haberse entregado
+bestilling skulle vært levert	order should have been delivered	Bestellung hätte geliefert werden sollen	zamówienie powinno być dostarczone	pedido debía haberse entregado
+Registrer varemottaket eller følg opp leverandøren.	Register the goods receipt or follow up with the supplier.	Wareneingang erfassen oder beim Lieferanten nachfragen.	Zarejestruj przyjęcie towaru lub skontaktuj się z dostawcą.	Registra la recepción o haz seguimiento con el proveedor.
+Ingenting å bestille	Nothing to order	Nichts zu bestellen	Nic do zamówienia	Nada que pedir
+varer under bestillingspunktet	items below reorder point	Artikel unter Bestellpunkt	pozycje poniżej punktu zamówienia	artículos bajo el punto de pedido
+varer som må bestilles innen få dager	items to order within a few days	Artikel, die bald bestellt werden müssen	pozycje do zamówienia w ciągu kilku dni	artículos a pedir en pocos días
+åpne bestillinger	open orders	offene Bestellungen	otwarte zamówienia	pedidos abiertos
+varer nær utløpsdato	items near expiry	Artikel nahe Ablaufdatum	pozycje bliskie terminu	artículos próximos a caducar
+Trolig for lavt	Probably too low	Wahrscheinlich zu niedrig	Prawdopodobnie za nisko	Probablemente demasiado bajo
+fakturaer er ikke godkjent	invoices not approved	Rechnungen nicht freigegeben	faktury niezatwierdzone	facturas no aprobadas
+faktura er ikke godkjent	invoice not approved	Rechnung nicht freigegeben	faktura niezatwierdzona	factura no aprobada
+mål	target	Ziel	cel	objetivo
