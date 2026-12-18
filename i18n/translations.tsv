@@ -3516,3 +3516,14 @@ Ingenting spesielt	Nothing special	Nichts Besonderes	Nic szczególnego	Nada espe
 selsk.	parties	Gruppen	grupy	grupos
 mange t	many h	viele Std.	dużo godz.	muchas h
 få t	few h	wenige Std.	mało godz.	pocas h
+Omsetning og timer	Revenue and hours	Umsatz und Stunden	Obrót i godziny	Ventas y horas
+Omsetning hittil	Revenue to date	Umsatz bisher	Obrót do dziś	Ventas hasta hoy
+Effektivitet	Efficiency	Effizienz	Efektywność	Eficiencia
+omsetning per arbeidstime	revenue per working hour	Umsatz pro Arbeitsstunde	obrót na godzinę pracy	ventas por hora trabajada
+mangler sammenligning	no comparison	kein Vergleich	brak porównania	sin comparación
+Effektivitet (kr per time)	Efficiency (NOK per hour)	Effizienz (NOK pro Stunde)	Efektywność (NOK na godzinę)	Eficiencia (NOK por hora)
+Dagsnotat	Day note	Tagesnotiz	Notatka dzienna	Nota del día
+Omsetning: netto salg (eks. mva) fra kassen (Katria), ellers Planday.	Revenue: net sales (excl. VAT) from the POS (Katria), otherwise Planday.	Umsatz: Nettoumsatz (ohne MwSt.) aus der Kasse (Katria), sonst Planday.	Obrót: sprzedaż netto (bez VAT) z kasy (Katria), w przeciwnym razie Planday.	Ventas: ventas netas (sin IVA) del TPV (Katria), si no Planday.
+Timer: planlagte vakter med ansatt i Planday (stiplet = planlagt fram i tid, pauser er ikke trukket fra).	Hours: planned shifts with an employee in Planday (dashed = planned ahead, breaks not deducted).	Stunden: geplante Schichten mit Mitarbeiter in Planday (gestrichelt = geplant, Pausen nicht abgezogen).	Godziny: zaplanowane zmiany z pracownikiem w Planday (przerywane = zaplanowane, bez odliczenia przerw).	Horas: turnos planificados con empleado en Planday (discontinuo = planificado, sin descontar pausas).
+Effektivitet: omsetning delt på arbeidstimer, bare for hele dager med begge deler – tallet står under hver dag.	Efficiency: revenue divided by working hours, only for full days with both – the figure is shown under each day.	Effizienz: Umsatz geteilt durch Arbeitsstunden, nur für ganze Tage mit beidem – die Zahl steht unter jedem Tag.	Efektywność: obrót podzielony przez godziny pracy, tylko dla pełnych dni z obiema wartościami – liczba pod każdym dniem.	Eficiencia: ventas divididas entre horas trabajadas, solo días completos con ambos datos; la cifra aparece bajo cada día.
+Henter timene fra Planday …	Fetching hours from Planday …	Stunden werden aus Planday geladen …	Pobieranie godzin z Planday …	Obteniendo horas de Planday …
