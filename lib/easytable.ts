@@ -23,8 +23,10 @@ export class EasytableError extends Error {
   constructor(message: string, public status?: number) { super(message); }
 }
 
-export type EtDay = { d: string; bookings: number; guests: number; lunch: number; dinner: number; large: number; largest: number; noshow: number; noshowGuests: number };
-type Info = { connectedAt?: string; lastSync?: string | null; lastError?: string | null; days?: EtDay[]; ownKey?: boolean };
+export type EtDay = { d: string; bookings: number; guests: number; lunch: number; dinner: number; large: number; largest: number; noshow: number; noshowGuests: number;
+  /** Avbestilt (ikke no-show), walk-ins og nettbookinger blant bookingene som gjelder */
+  cancelled: number; cancelledGuests: number; walkin: number; walkinGuests: number; web: number };
+type Info = { connectedAt?: string; lastSync?: string | null; lastError?: string | null; days?: EtDay[]; ownKey?: boolean; seatsLunch?: number; seatsDinner?: number };
 type Secret = { apiKey?: string; placeToken: string };
 
 const envKey = () => (process.env.EASYTABLE_API_KEY ?? "").trim();
@@ -56,7 +58,7 @@ async function call(sec: Secret, path: string, query: Record<string, string>) {
   throw new EasytableError(`Easytable svarte ${r.status}${why ? `: ${why}` : ""}.`, r.status);
 }
 
-type RawBooking = { date?: string; arrival?: string; persons?: number; status?: string | number; walkin?: boolean };
+type RawBooking = { date?: string; arrival?: string; persons?: number; status?: string | number; walkin?: boolean; webBooking?: boolean };
 const CANCELLED = /cancel|annul|avbest|afbest|slett|delet|no.?show|rejected|declined/i;
 /** Easytable: status 1 = aktiv, 2 = avbestilt, 3 = ikke møtt (no-show). Tekst godtas også. */
 const STATUS_TXT: Record<string, string> = { "1": "Aktiv", "2": "Avbestilt", "3": "Ikke møtt" };
@@ -100,7 +102,7 @@ async function fetchDays(sec: Secret, from: string, to: string): Promise<EtDay[]
     else throw e;
   }
   const byDay = new Map<string, EtDay>();
-  for (let d = from; d <= to; d = addDays(d, 1)) byDay.set(d, { d, bookings: 0, guests: 0, lunch: 0, dinner: 0, large: 0, largest: 0, noshow: 0, noshowGuests: 0 });
+  for (let d = from; d <= to; d = addDays(d, 1)) byDay.set(d, { d, bookings: 0, guests: 0, lunch: 0, dinner: 0, large: 0, largest: 0, noshow: 0, noshowGuests: 0, cancelled: 0, cancelledGuests: 0, walkin: 0, walkinGuests: 0, web: 0 });
   for (const raw of etList(j)) {
     const b = lc(raw) as RawBooking;
     const d = etDate(b.date);
@@ -108,7 +110,8 @@ async function fetchDays(sec: Secret, from: string, to: string): Promise<EtDay[]
     if (!day) continue;
     const n = Math.max(0, Math.round(Number(b.persons) || 0));
     if (isNoShow(b.status)) { day.noshow += 1; day.noshowGuests += n; continue; }
-    if (isCancelled(b.status)) continue;
+    if (isCancelled(b.status)) { day.cancelled += 1; day.cancelledGuests += n; continue; }
+    if (b.walkin) { day.walkin += 1; day.walkinGuests += n; } else if (b.webBooking) day.web += 1;
     const hour = Number(String(b.arrival ?? "").slice(0, 2));
     day.bookings += 1;
     day.guests += n;
@@ -232,7 +235,19 @@ export async function easytableStatus(orgId: number) {
     error: info.lastError ?? null,
     days: info.days ?? [],
     largeParty: LARGE_PARTY,
+    seatsLunch: info.seatsLunch ?? null,
+    seatsDinner: info.seatsDinner ?? null,
   };
+}
+
+/** Antall plasser til lunsj og kveld (for belegg). 0 eller tomt = ikke satt. */
+export async function setEasytableSeats(orgId: number, seatsLunch: number | null, seatsDinner: number | null) {
+  const ok = (n: number | null) => (n == null || !Number.isFinite(n) || n <= 0 ? null : Math.min(5000, Math.round(n)));
+  const r = await (await db()).query(
+    "UPDATE integrations SET info = info || $2::jsonb WHERE org_id = $1 AND provider = 'easytable'",
+    [orgId, JSON.stringify({ seatsLunch: ok(seatsLunch), seatsDinner: ok(seatsDinner) })]
+  );
+  if (!r.rowCount) throw new EasytableError("Easytable er ikke koblet til.");
 }
 
 export async function disconnectEasytable(orgId: number) {

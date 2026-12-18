@@ -1,7 +1,7 @@
 import { audit } from "@/lib/db";
 import { apiUser, canManage, json } from "@/lib/api-auth";
 import { canUseEasytable, easytableEnabled } from "@/lib/modules";
-import { connectEasytable, disconnectEasytable, easytableStatus } from "@/lib/easytable";
+import { connectEasytable, disconnectEasytable, easytableStatus, setEasytableSeats } from "@/lib/easytable";
 
 // Easytable (bookingsystem): tilleggsmodul. Status kan leses av alle med tilgang til modulen; bare administrator kobler til og fra.
 export async function GET(req: Request) {
@@ -25,6 +25,21 @@ export async function POST(req: Request) {
     return json(await easytableStatus(u.org_id!));
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "Kunne ikke koble til Easytable." }, 400);
+  }
+}
+/** Antall plasser til lunsj og kveld, brukt til belegg på Booking (bare administrator) */
+export async function PATCH(req: Request) {
+  const u = await apiUser(req, true);
+  if (u instanceof Response) return u;
+  if (!canManage(u)) return json({ error: "Bare administrator kan endre antall plasser." }, 403);
+  const b = await req.json().catch(() => ({}));
+  const num = (v: unknown) => (v === "" || v == null ? null : Number(v));
+  try {
+    await setEasytableSeats(u.org_id!, num(b.seatsLunch), num(b.seatsDinner));
+    await audit(u.email, "endret antall plasser (Easytable)", "", u.org_id);
+    return json(await easytableStatus(u.org_id!));
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : "Kunne ikke lagre." }, 400);
   }
 }
 export async function DELETE(req: Request) {

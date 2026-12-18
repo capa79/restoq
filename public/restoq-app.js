@@ -4052,7 +4052,7 @@ function vBooking(){
     return;
   }
   // Har det gått mer enn en time siden siste henting, hentes dagstallene på nytt (én gang per økt)
-  if (!UI.etAuto && (!et.lastSync || Date.now() - new Date(et.lastSync) > 60 * 6e4 || (et.days || []).some(d => d.noshow === undefined))){ UI.etAuto = true; api('POST', '/api/easytable/sync', {}).then(r => { S.integrations.easytable = r; if (view === 'booking') render(); }).catch(() => {}); }
+  if (!UI.etAuto && (!et.lastSync || Date.now() - new Date(et.lastSync) > 60 * 6e4 || (et.days || []).some(d => d.noshow === undefined || d.cancelled === undefined))){ UI.etAuto = true; api('POST', '/api/easytable/sync', {}).then(r => { S.integrations.easytable = r; if (view === 'booking') render(); }).catch(() => {}); }
   const today = C.today; const days = (et.days || []).filter(d => d.d >= today);
   const sum = (arr, k) => arr.reduce((t, d) => t + (d[k] || 0), 0);
   const w1 = days.slice(0, 7), w2 = days.slice(7, 14);
@@ -4068,6 +4068,26 @@ function vBooking(){
   h += `<div class="grid g4">${nsTile}<div class="tile"><span class="lbl">Gjester neste 7 dager</span><span class="big">${nf0.format(sum(w1, 'guests'))}</span><span class="small muted">${nf0.format(sum(w1, 'bookings'))} bookinger</span></div>
     <div class="tile"><span class="lbl">Uka etter</span><span class="big">${nf0.format(sum(w2, 'guests'))}</span><span class="small muted">${nf0.format(sum(w2, 'bookings'))} bookinger</span></div>
     <div class="tile ${big.length ? 'amber' : ''}"><span class="lbl">Store selskaper (${et.largeParty || 8}+)</span><span class="big">${nf0.format(sum(days, 'large'))}</span><span class="small muted">neste 4 uker</span></div></div>`;
+
+  // Rad 2: avbestillinger, walk-ins og nettbookinger (siste 14 dager) og belegg mot antall plasser (neste 7 dager)
+  const pct = (a, b) => b ? (a / b * 100).toLocaleString('nb-NO', {maximumFractionDigits: 0}) + ' %' : '–';
+  const cx = sum(past, 'cancelled'), cxG = sum(past, 'cancelledGuests'), cxBase = sum(past, 'bookings') + ns + cx;
+  const wi = sum(past, 'walkin'), wiG = sum(past, 'walkinGuests'), pG = sum(past, 'guests');
+  const pre = sum(past, 'bookings') - wi, web = sum(past, 'web');
+  const sL = +et.seatsLunch || 0, sD = +et.seatsDinner || 0;
+  const capL = sL * w1.length, capD = sD * w1.length;
+  const bel = (g, cap) => cap ? g / cap * 100 : 0;
+  const belD = bel(sum(w1, 'dinner'), capD), belL = bel(sum(w1, 'lunch'), capL);
+  const belMain = sD ? belD : belL;
+  const belCls = !sL && !sD ? '' : belMain >= 90 ? 'green' : belMain < 40 ? 'amber' : 'blue';
+  const fmtP = v => v.toLocaleString('nb-NO', {maximumFractionDigits: 0}) + ' %';
+  h += `<div class="grid g4">
+    <div class="tile ${cxBase && cx / cxBase > 0.1 ? 'amber' : ''}"><span class="lbl">Avbestillinger</span>${qh('<span>Bookinger med status «Avbestilt» i Easytable for dager de siste 14 dagene, til og med i dag. No-show er ikke med. Andelen regnes av alle bookinger for de samme dagene, også avbestilte og no-show.</span>', '<span>Easytable</span>')}<span class="big">${nf0.format(cx)}</span><span class="small muted">${nf0.format(cxG)} <span>gjester</span> · ${pct(cx, cxBase)} <span>siste 14 dager</span></span></div>
+    <div class="tile"><span class="lbl">Walk-ins</span>${qh('<span>Andelen av gjestene de siste 14 dagene som kom uten booking (registrert som walk-in i Easytable). Gir et bilde av hvor mange flere enn de bookede som kan komme.</span>', '<span>Easytable</span>')}<span class="big">${pct(wiG, pG)}</span><span class="small muted">${nf0.format(wiG)} <span>av</span> ${nf0.format(pG)} <span>gjester</span> · <span>siste 14 dager</span></span></div>
+    <div class="tile"><span class="lbl">Nettbookinger</span>${qh('<span>Andelen av bookingene de siste 14 dagene (uten walk-ins) som gjesten selv la inn på nett. Resten er lagt inn av dere, for eksempel etter telefon eller e-post.</span>', '<span>Easytable</span>')}<span class="big">${pct(web, pre)}</span><span class="small muted">${nf0.format(web)} <span>av</span> ${nf0.format(pre)} <span>bookinger</span> · <span>siste 14 dager</span></span></div>
+    <div class="tile ${belCls}" ${!sL && !sD && S.canManage ? 'id="etSeats2"' : ''}><span class="lbl">Belegg neste 7 dager</span>${qh('<span>Bookede gjester til lunsj (før kl. 15) og kveld de neste 7 dagene, delt på antall plasser per sitting × 7. Walk-ins kommer i tillegg. Antall plasser legges inn under Innstillinger → Easytable.</span>', '<span>Easytable og antall plasser</span>')}${!sL && !sD
+      ? `<span class="big">–</span><span class="small muted">${S.canManage ? '<span>Trykk for å legge inn antall plasser</span>' : '<span>Administratoren legger inn antall plasser</span>'}</span>`
+      : `<span class="big">${fmtP(belMain)}</span><span class="small muted">${sD ? `<span>Kveld</span> ${fmtP(belD)}${sL ? ` · <span>lunsj</span> ${fmtP(belL)}` : ''}` : '<span>Lunsj</span>'}</span>`}</div></div>`;
   if (big.length) h += `<div class="note info"><div><b>Store selskaper:</b> ${big.map(d => `<span>${fmtDL(d.d)}</span> (${d.large} × ${d.largest}${d.large > 1 ? '+' : ''} <span>pers.</span>)`).join(' · ')}</div></div>`;
 
   // Bookingene for valgt periode (dag, uke, måned eller intervall) slik de vises i Easytable
@@ -4106,10 +4126,11 @@ function vBooking(){
     ${cd && cd.list ? `<div class="bk-wrap">${mode === 'bord' ? etBoardHtml(shown) : etListHtml(shown, per !== 'dag', q ? 'Ingen gjester med det navnet i perioden.' : (per === 'dag' ? '' : 'Ingen bookinger i perioden.'))}</div>` : ''}
     <div class="small muted">Navn og notater hentes direkte fra Easytable når du åpner perioden, og lagres ikke i Restoq. Telefon og e-post vises ikke.</div></div>`;
 
-  h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Neste 14 dager</h3><div class="small muted">Trykk på en dag for å se bookingene.</div></div><table><thead><tr><th>Dag</th><th class="n">Gjester</th><th class="n">Lunsj</th><th class="n">Kveld</th><th class="n">Bookinger</th><th style="width:35%"></th></tr></thead><tbody>${days.slice(0, 14).map(d => `<tr class="click${d.d === today ? ' today' : ''}${d.d === day ? ' sel' : ''}" data-bkd="${d.d}" tabindex="0"><td>${fmtDL(d.d)}</td><td class="n"><b>${nf0.format(d.guests)}</b></td><td class="n">${nf0.format(d.lunch)}</td><td class="n">${nf0.format(d.dinner)}</td><td class="n">${nf0.format(d.bookings)}${d.large ? ` <span class="pill p-snart">${d.large} stort</span>` : ''}</td><td><div class="bar"><span style="width:${d.guests / max * 100}%;background:var(--blue)"></span></div></td></tr>`).join('')}</tbody></table></div>`;
+  h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Neste 14 dager</h3><div class="small muted">Trykk på en dag for å se bookingene.</div></div><table><thead><tr><th>Dag</th><th class="n">Gjester</th><th class="n">Lunsj</th><th class="n">Kveld</th><th class="n">Bookinger</th>${sL || sD ? '<th class="n">Belegg</th>' : ''}<th style="width:30%"></th></tr></thead><tbody>${days.slice(0, 14).map(d => `<tr class="click${d.d === today ? ' today' : ''}${d.d === day ? ' sel' : ''}" data-bkd="${d.d}" tabindex="0"><td>${fmtDL(d.d)}</td><td class="n"><b>${nf0.format(d.guests)}</b></td><td class="n">${nf0.format(d.lunch)}</td><td class="n">${nf0.format(d.dinner)}</td><td class="n">${nf0.format(d.bookings)}${d.large ? ` <span class="pill p-snart">${d.large} stort</span>` : ''}</td>${sL || sD ? `<td class="n">${[sL ? ['L', bel(d.lunch, sL)] : null, sD ? ['K', bel(d.dinner, sD)] : null].filter(Boolean).map(([k, v]) => `<span class="pill ${v >= 90 ? 'p-ok' : v >= 60 ? 'p-tell' : 'p-behov'}" title="${k === 'L' ? 'Lunsj' : 'Kveld'}">${k} ${fmtP(v)}</span>`).join(' ')}</td>` : ''}<td><div class="bar"><span style="width:${d.guests / max * 100}%;background:var(--blue)"></span></div></td></tr>`).join('')}</tbody></table></div>`;
   h += `<div class="small muted"><span>Hentes automatisk hver time</span>${et.lastSync ? `<span> · </span><span>sist ${new Date(et.lastSync).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}</span>` : ''}<span> · </span><span>Restoq lagrer bare antall gjester og bookinger per dag.</span></div>`;
   $('#view').innerHTML = h;
   const setDay = d => { UI.bkDay = d; render(); };
+  const es2 = $('#etSeats2'); if (es2) es2.onclick = () => etSeatsForm();
   const step = n => per === 'uke' ? setDay(addDays(day, 7 * n)) : per === 'mnd' ? (() => { const x = pd(mStart(day)); x.setMonth(x.getMonth() + n); setDay(iso(x)); })() : setDay(addDays(day, n));
   const bp = $('#bkPrev'); if (bp) bp.onclick = () => step(-1);
   const bn = $('#bkNext'); if (bn) bn.onclick = () => step(1);
@@ -4579,6 +4600,20 @@ function vaultForm(v){
     };
   });
 }
+/** Antall plasser til lunsj og kveld (for belegg på Booking) */
+function etSeatsForm(){
+  const et = S.integrations.easytable || {};
+  modal(`<form id="seatF" class="grid" style="gap:12px"><h3>Antall plasser</h3>
+    <div class="small muted">Hvor mange gjester dere har plass til per sitting. Brukes til å regne ut belegg på Booking. La feltet stå tomt hvis dere ikke har den sittingen.</div>
+    <div class="grid g2"><label class="f">Lunsj (før kl. 15)<input type="number" name="seatsLunch" min="0" max="5000" inputmode="numeric" value="${et.seatsLunch || ''}"></label><label class="f">Kveld<input type="number" name="seatsDinner" min="0" max="5000" inputmode="numeric" value="${et.seatsDinner || ''}"></label></div>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-close>Avbryt</button><button class="btn primary" type="submit">Lagre</button></div></form>`, m => {
+    m.querySelector('#seatF').onsubmit = async e => {
+      e.preventDefault(); const f = new FormData(e.target); const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
+      try { S.integrations.easytable = await api('PATCH', '/api/easytable', {seatsLunch: f.get('seatsLunch'), seatsDinner: f.get('seatsDinner')}); closeModal(); toast('Antall plasser er lagret.'); render(); }
+      catch(err){ toast(err.message || 'Kunne ikke lagre.'); btn.disabled = false; }
+    };
+  });
+}
 function drawEasytable(){
   const box = $('#etBox'); if (!box) return; const et = S.integrations.easytable || {};
   if (!et.connected){
@@ -4590,7 +4625,9 @@ function drawEasytable(){
     return;
   }
   box.innerHTML = `<div class="note ${et.error ? 'warn' : 'good'}"><div><span>Koblet til Easytable${et.since ? ' siden ' + fmtDL(String(et.since).slice(0, 10)) : ''}.</span>${et.lastSync ? ` <span>Sist hentet ${new Date(et.lastSync).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}.</span>` : ''}${et.error ? ` <b>${esc(et.error)}</b>` : ''}</div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><span class="small"><b>Antall plasser:</b> <span>lunsj</span> ${et.seatsLunch ? nf0.format(et.seatsLunch) : '–'} · <span>kveld</span> ${et.seatsDinner ? nf0.format(et.seatsDinner) : '–'}</span><button class="btn sm" id="etSeats">Endre</button><span class="small muted">Brukes til belegg på Booking.</span></div>
     <div class="row"><button class="btn" id="etNow">Hent nå</button><button class="btn" id="etSee">Se bookinger</button><button class="btn danger" id="etOff">Koble fra</button></div>`;
+  $('#etSeats').onclick = () => etSeatsForm();
   $('#etNow').onclick = async () => { try { S.integrations.easytable = await api('POST', '/api/easytable/sync', {}); toast('Bookingene er hentet.'); render(); } catch(e){ toast(e.message || 'Kunne ikke hente.'); } };
   $('#etSee').onclick = () => go('booking');
   $('#etOff').onclick = () => confirmBox('Koble fra Easytable?', 'Restoq slutter å hente bookinger. Dere kan koble til igjen senere.', 'Koble fra', async () => { try { await api('DELETE', '/api/easytable'); S.integrations.easytable = {available: true, connected: false, serverKey: et.serverKey, days: []}; render(); } catch(e){ toast(e.message || 'Kunne ikke koble fra.'); } });
