@@ -128,9 +128,10 @@ export async function plandayStatus(orgId: number) {
   const p = await db();
   const r = (await p.query("SELECT info FROM integrations WHERE org_id = $1 AND provider = 'planday'", [orgId])).rows[0];
   // Tilgangene i tokenet (fra Planday), så leder ser om f.eks. stempelklokka er med
-  let scopes: string[] | null = null;
-  if (r) { try { scopes = tokenScopes(await access(orgId)); } catch { scopes = null; } }
-  return { available: plandayConfigured(), connected: !!r, info: (r?.info as Info) ?? null, clientId: process.env.PLANDAY_CLIENT_ID ?? null, scopes };
+  // Stempelklokka: prøv å hente gårsdagen (svaret caches i 15 min)
+  let punch: string | null = null;
+  if (r) { const y = iso(new Date(Date.now() - 864e5)); try { punch = (await plandayPunch(orgId, y, y)).state; } catch { punch = null; } }
+  return { available: plandayConfigured(), connected: !!r, info: (r?.info as Info) ?? null, clientId: process.env.PLANDAY_CLIENT_ID ?? null, punch };
 }
 
 export async function setPlandayDepartments(orgId: number, ids: number[]) {
@@ -422,10 +423,7 @@ export async function plandayPunch(orgId: number, from: string, to: string): Pro
   };
   try {
     let tok = await access(orgId);
-    if (!tokenScopes(tok).some((s) => s.startsWith("punchclockshift"))) {
-      // Tokenet sier hvilke tilganger appen har; mangler stempelklokka, prøver vi ikke engang
-      if (tokenScopes(tok).length) { out.state = "noscope"; punchCache.set(key, { at: Date.now(), v: out }); return out; }
-    }
+    // Tokenet fra Planday lister ikke API-tilgangene (bare openid/email), så vi prøver kallet og ser på svaret
     try { await run(tok); }
     catch (e) { if (e instanceof PlandayError && e.status === 401) { tokenCache.delete(orgId); tok = await access(orgId); out.days = {}; out.approved = {}; await run(tok); } else throw e; }
   } catch (e) {
