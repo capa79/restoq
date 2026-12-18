@@ -1372,7 +1372,7 @@ function wxPopHtml(d){
   const w = wxDay(d); if (!w) return '';
   const md = merkedag(d), row = (l, v) => v == null || v === '' ? '' : `<div class="wxp-r"><span>${l}</span><b>${v}</b></div>`;
   const cl = w.cloud != null ? (w.cloud <= 2 ? 'Klart' : w.cloud <= 5 ? 'Delvis skyet' : 'Skyet') + ` (${nf0.format(w.cloud)}/8)` : null;
-  const src = w.obs ? `<span>Målt ved</span> <span class="notranslate">${esc((WX && WX.station && WX.station.name) || 'nærmeste målestasjon')}</span>` : '<span>Varsel fra MET (yr)</span>';
+  const src = w.obs ? `<span>Målt ved</span> <span class="notranslate">${esc((WX && WX.station && WX.station.name) || 'nærmeste målestasjon')}</span>${WX && WX.sky && (w.cloud != null || w.sun != null) ? ` · <span>skydekke og sol:</span> <span class="notranslate">${esc(WX.sky.name)}</span>` : ''}` : '<span>Varsel fra MET (yr)</span>';
   return `<div class="wxp-h"><span class="wxp-e" aria-hidden="true">${w.sym ? w.sym.e : ''}</span><div><b>${cap(WDL[pd(d).getDay()])} ${fmtD(d)}${pd(d).getFullYear()}</b><div class="small muted">${w.sym ? esc(w.sym.t) : ''}</div></div></div>
     ${row('Temperatur', w.tmin != null ? `${wxT(w.tmin)} til ${wxT(w.tmax)}` : wxT(w.tmax))}${row('Nedbør', w.rain != null ? wxMm(w.rain) : null)}${row('Snø', w.snow ? nf0.format(w.snow) + ' cm' : null)}${row('Vind', w.wind != null ? nf1.format(w.wind) + ' m/s' : null)}${row('Sol', w.sun != null ? nf1.format(w.sun) + ' t' : null)}${row('Skydekke', cl)}
     ${md.length ? `<div class="wxp-md">${md.map(m => esc(m.name)).join(', ')}</div>` : ''}<div class="small muted">${src}</div>`;

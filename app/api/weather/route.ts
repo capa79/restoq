@@ -12,9 +12,10 @@ export async function GET(req: Request) {
   const org = u.org_id!;
   let syncError: string | null = null;
   if (weatherConfigured()) {
-    const r = (await (await db()).query("SELECT data->>'lastRun' AS last FROM docs WHERE org_id = $1 AND col = 'weather' AND id = 'days'", [org])).rows[0];
+    const r = (await (await db()).query("SELECT data->>'lastRun' AS last, (data ? 'sky') AS sky FROM docs WHERE org_id = $1 AND col = 'weather' AND id = 'days'", [org])).rows[0];
     const last = r?.last ? Date.parse(r.last) : 0;
-    if (Date.now() - last > 6 * 36e5) {
+    // Også én gang når skydekke-stasjonen ikke er satt opp ennå (lagt til desember 2026)
+    if (Date.now() - last > 6 * 36e5 || (r && !r.sky)) {
       try { await syncWeather(org); } catch (e) { syncError = e instanceof Error ? e.message : String(e); }
     }
   }
@@ -23,6 +24,7 @@ export async function GET(req: Request) {
   return json({
     place,
     station: doc.place ? { name: doc.place.stationName, distanceKm: doc.place.distanceKm } : null,
+    sky: doc.sky && doc.place && doc.sky.station !== doc.place.station ? { name: doc.sky.name, distanceKm: doc.sky.distanceKm } : null,
     forecast: doc.forecast?.days ?? [],
     forecastUpdated: doc.forecast?.updated ?? null,
     forecastError: doc.forecastError ?? null,

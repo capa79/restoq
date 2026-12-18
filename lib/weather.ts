@@ -11,6 +11,9 @@ export type WeatherDay = { rain: number | null; temp: number | null; tmax: numbe
 export type WeatherDoc = {
   days: Record<string, WeatherDay>;
   place?: { address: string; lat: number; lon: number; station: string; stationName: string; distanceKm: number | null; at: string };
+  // Stasjon for skydekke og sol når nedbørsstasjonen ikke måler det (f.eks. Bygdøy); skyFrom = hvor langt bakover den er hentet
+  sky?: { station: string; name: string; distanceKm: number | null; at: string } | null;
+  skyFrom?: string;
   lastRun?: string; lastOk?: string; lastError?: string | null;
   /** Koordinatene til stedet (fra Enhetsregisteret og Kartverket) – trengs for værvarselet og krever ikke Frost */
   geo?: { address: string; lat: number; lon: number; at: string } | null;
@@ -91,6 +94,17 @@ async function nearestStation(lat: number, lon: number) {
   const withTemp = new Set(temp.map((x) => String(x.id)));
   const s = rain.find((x) => withTemp.has(String(x.id))) ?? rain[0];
   return s ? { id: String(s.id), name: String(s.shortName || s.name || s.id), distanceKm: typeof s.distance === "number" ? Math.round(s.distance * 10) / 10 : null } : null;
+}
+
+/** Nærmeste stasjon som måler skydekke (helst) eller soltimer per døgn – til værikonene på tørre dager */
+async function nearestSkyStation(lat: number, lon: number) {
+  const near = async (el: string) => {
+    const q = new URLSearchParams({ types: "SensorSystem", geometry: `nearest(POINT(${lon} ${lat}))`, nearestmaxcount: "5", elements: el, validtime: "now" });
+    try { return ((await frost(`/sources/v0.jsonld?${q}`))?.data ?? []) as { id: string; shortName?: string; name?: string; distance?: number }[]; } catch { return []; }
+  };
+  const [cloud, sun] = await Promise.all([near("mean(cloud_area_fraction P1D)"), near("sum(duration_of_sunshine P1D)")]);
+  const s = cloud[0] ?? sun[0];
+  return s ? { station: String(s.id), name: String(s.shortName || s.name || s.id), distanceKm: typeof s.distance === "number" ? Math.round(s.distance * 10) / 10 : null, at: new Date().toISOString() } : null;
 }
 
 const OSLO_DAY = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" });
@@ -232,6 +246,27 @@ export async function syncWeather(orgId: number, days = 10): Promise<{ days: num
       } catch { /* ingen tilleggsverdier for stasjonen */ }
     }
     if (!doc.histFrom || doc.histFrom > histTarget) doc.histFrom = histTarget;
+    // Skydekke og sol fra nærmeste stasjon som måler det, for dager der nedbørsstasjonen mangler dem
+    try {
+      if (doc.sky === undefined || (doc.sky && Date.now() - new Date(doc.sky.at).getTime() > 30 * 864e5)) { doc.sky = await nearestSkyStation(doc.place.lat, doc.place.lon); doc.skyFrom = undefined; }
+      if (doc.sky && doc.sky.station !== doc.place.station) {
+        const sr: [string, string][] = [];
+        if (!doc.skyFrom || doc.skyFrom > histTarget) { const stop = add(today, -days); for (let f = histTarget; f < stop; f = add(f, 365)) sr.push([f, add(f, 365) < stop ? add(f, 365) : stop]); }
+        sr.push([add(today, -days), add(today, 1)]);
+        for (const [f, t] of sr) {
+          const q = new URLSearchParams({ sources: doc.sky.station, referencetime: `${f}/${t}`, elements: "mean(cloud_area_fraction P1D),sum(duration_of_sunshine P1D)", timeoffsets: "default", levels: "default" });
+          const j = await frost(`/observations/v0.jsonld?${q}`);
+          for (const row of (j?.data ?? []) as { referenceTime: string; observations: { elementId: string; value: number }[] }[]) {
+            const day = String(row.referenceTime).slice(0, 10), cur = doc.days[day]; if (!cur) continue;
+            for (const o of row.observations ?? []) {
+              if (o.elementId.startsWith("mean(cloud") && cur.cloud == null) cur.cloud = o.value;
+              else if (o.elementId.startsWith("sum(duration_of_sunshine") && cur.sun == null) cur.sun = o.value;
+            }
+          }
+        }
+        doc.skyFrom = histTarget;
+      }
+    } catch { /* skydekke er bare til ikonene; feil her skal ikke stoppe hentingen */ }
     doc.lastOk = new Date().toISOString(); doc.lastError = null;
     await putDoc(orgId, doc);
     return { days: n, station: doc.place.stationName };
