@@ -739,3 +739,14 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 .pf-t th{text-transform:none;letter-spacing:normal;color:var(--ink)}
 .pf-t thead th .pf-dt,.pf-t .pf-m th{color:var(--muted)}
 .pf-t .pf-grp th{text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+/* Værdetaljer når pekeren er over et værikon */
+.wx-strip{cursor:default}
+.wxs-d,.rw-sym{cursor:help}
+.wxs-d:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}
+.wx-pop{position:fixed;z-index:200;width:240px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.16);padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:13px;pointer-events:none}
+.wx-pop[hidden]{display:none}
+.wxp-h{display:flex;gap:10px;align-items:center;margin-bottom:2px}
+.wxp-e{font-size:28px;line-height:1}
+.wxp-r{display:flex;justify-content:space-between;gap:10px}
+.wxp-r span{color:var(--muted)}
+.wxp-md{font-weight:600;color:var(--amber)}
