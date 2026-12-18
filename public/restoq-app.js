@@ -481,9 +481,11 @@ function coverBar(r){
 /* Menyen nederst: Oversikt · Dispo · Staff · P/L · Booking.
  * Dispo samler lager og innkjøp; inne i Dispo er det en egen meny (Oversikt · Bestill · Leverandører · Varer · Varekontroll · Avskrivning · Varetelling). */
 const DISPO = [
-  ['dispo','Oversikt'], ['bestill','Bestill'], ['leverandorer','Leverandører'], ['varer','Varer'], ['faktura','Varekontroll'], ['svinn','Avskrivning'], ['telling','Varetelling'],
+  // Rekkefølgen følger varestrømmen: hvem vi kjøper fra → hva vi har → bestilling → mottak og kontroll → avskrivning.
+  // Varetelling ligger som egen fane inne i Varer (#telling åpner den).
+  ['dispo','Oversikt'], ['leverandorer','Leverandører'], ['varer','Varer'], ['bestill','Bestillinger'], ['faktura','Varemottak og kontroll'], ['svinn','Avskrivning'],
 ];
-const DISPO_VIEWS = new Set(DISPO.map(x => x[0]));
+const DISPO_VIEWS = new Set(DISPO.map(x => x[0]).concat('telling'));
 /* Personal: vaktplanen fra Planday og personalmodulen (kontroll mot arbeidsmiljøloven, ansattregister og kontraktsautomat;
  * koden lastes fra /app/personal-modul.js). Administratoren gir hver bruker tilgang til sidene hver for seg (Innstillinger → Brukere).
  * Egen meny inne i Personal når det er flere sider. */
@@ -504,10 +506,12 @@ const TABS = [
 ].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'staff' || (MODE_API && BOOT && BOOT.staff === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] !== 'dispo'));
 /** Varemottak ligger nå som egen fane inne i Varekontroll; gamle lenker til #mottak åpner den. */
 let KTAB0 = null;
+/** Varetelling ligger som egen fane inne i Varer; lenker til #telling åpner den. */
+let VTAB0 = null;
 /** Innstillinger har seksjoner; «oppsett:integrasjoner» åpner riktig seksjon */
 let SETTAB0 = null;
-const viewOf = v => { if (typeof v === 'string' && v.startsWith('oppsett:')){ SETTAB0 = v.slice(8); return 'oppsett'; } if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } if (v === 'staff' && MODE_API && BOOT && !BOOT.staffPlan && PERSONAL.length) return PERSONAL[0][0]; return v; };
-const takeKtab = () => { if (KTAB0){ UI.kTab = KTAB0; KTAB0 = null; } };
+const viewOf = v => { if (typeof v === 'string' && v.startsWith('oppsett:')){ SETTAB0 = v.slice(8); return 'oppsett'; } if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } if (v === 'telling'){ VTAB0 = 'telling'; return 'varer'; } if (v === 'staff' && MODE_API && BOOT && !BOOT.staffPlan && PERSONAL.length) return PERSONAL[0][0]; return v; };
+const takeKtab = () => { if (KTAB0){ UI.kTab = KTAB0; KTAB0 = null; } if (VTAB0){ UI.vTab = VTAB0; VTAB0 = null; } };
 /** Sider brukeren kan åpne: fanene + innstillinger o.l. (ikke uten Restoq-tilgang) */
 const allowedView = v => TABS.some(t => t[0] === v) || PERSONAL.some(t => t[0] === v) || (!NO_RESTOQ && !PL_ONLY && (DISPO_VIEWS.has(v) || ['oppsett', 'komigang', 'revisjon'].includes(v)));
 const firstView = () => (TABS[0] && TABS[0][0]) || 'oversikt';
@@ -526,6 +530,7 @@ const UI = { sup:'SG', delivery:null, draft:{}, showAll:false, ordSearch:'',
 try { UI.oh = localStorage.getItem('restoq.oh') || 'graf'; UI.ohPf = localStorage.getItem('restoq.ohpf') || 'diagram'; } catch(_){ UI.oh = 'graf'; UI.ohPf = 'diagram'; }
 try { const d = JSON.parse(localStorage.getItem('ac-dispo-draft')); if (d) UI.draft = d; } catch(e){}
 const saveDraft = () => { try { localStorage.setItem('ac-dispo-draft', JSON.stringify(UI.draft)); } catch(e){} };
+takeKtab(); // fane fra adressen ved oppstart (#mottak, #telling)
 
 let C = null; // siste beregning
 function render(){
@@ -540,7 +545,7 @@ function render(){
   renderTabs(nB);
   greetBar();
   const ae = document.activeElement; const keep = ae && ae.id ? {id:ae.id, s:ae.selectionStart, e:ae.selectionEnd} : null;
-  ({hrkontroll: () => hrView('kontroll'), hransatte: () => hrView('ansatte'), hrkontrakt: () => hrView('kontrakt'), oversikt:vHome, dispo:vDispo, bestill:vBestill, mottak:vVarekontroll, telling:vTelling, booking:vBooking, staff:vStaff, svinn:vSvinn, varer:vVarer, faktura:vVarekontroll, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vHome)();
+  ({hrkontroll: () => hrView('kontroll'), hransatte: () => hrView('ansatte'), hrkontrakt: () => hrView('kontrakt'), oversikt:vHome, dispo:vDispo, bestill:vBestill, mottak:vVarekontroll, telling:vVarerSide, booking:vBooking, staff:vStaff, svinn:vSvinn, varer:vVarerSide, faktura:vVarekontroll, oppsett:vOppsett, leverandorer:vLeverandorer, komigang:vKomigang, revisjon:vRevisjon, pl:() => (typeof vPL === 'function' ? vPL() : ($('#view').innerHTML = '<div class="empty">Laster P/L …</div>'))}[view] || vHome)();
   if (keep){ const el = document.getElementById(keep.id); if (el && el !== document.activeElement){ el.focus(); try { if (keep.s != null) el.setSelectionRange(keep.s, keep.e); } catch(e){} } }
 }
 const nInv = () => S.invoices.filter(i => ['kontroll','avvik'].includes(i.status)).length;
@@ -605,7 +610,7 @@ function calHtml(){
   const stMin = {}; if (sd && sd.data) for (const x of sd.data.shifts || []) if (x.employeeId) stMin[x.date] = (stMin[x.date] || 0) + x.minutes;
   const effOf = (rev, m) => m ? rev / (m / 60) : null;
   const weekNo = d => { const t = pd(d); const x = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - dn + 3); const fy = new Date(Date.UTC(x.getUTCFullYear(), 0, 4)); return 1 + Math.round(((x - fy) / 864e5 - 3 + ((fy.getUTCDay() + 6) % 7)) / 7); };
-  let h = `<div class="card cal"><div class="row between"><div><h3>Kalender</h3><div class="small muted">Bestillingsfrister og leveranser${hasRev || connected ? ', og omsetning fra Planday (plan og faktisk)' : ''}.</div></div>
+  let h = `<div class="card cal has-qh">${qi('Når dere må bestille og når varene kommer, per leverandør, og omsetning per dag fra Planday når det er koblet til.', 'Bestillingsfristen er leveringsdagen minus leverandørens ledetid. Leveringsdagene hentes fra leverandørene.')}<div class="row between"><div><h3>Kalender</h3><div class="small muted">Bestillingsfrister og leveranser${hasRev || connected ? ', og omsetning fra Planday (plan og faktisk)' : ''}.</div></div>
     <div class="row" style="gap:6px"><button class="btn sm" data-calnav="-1" aria-label="Forrige">‹</button><button class="btn sm" data-calnav="0">I dag</button><button class="btn sm" data-calnav="1" aria-label="Neste">›</button><span class="segsm">${[1, 2, 4].map(n => `<button class="btn sm ${weeks === n ? 'on' : ''}" data-calweeks="${n}">${n === 1 ? '1 uke' : n + ' uker'}</button>`).join('')}</span>${connected ? `<button class="btn sm" id="calSync" title="Hent omsetning og plan fra Planday">↻ Planday</button>` : ''}</div></div>
     <div class="calgrid"><div class="calhead">${[1,2,3,4,5,6,0].map(d => `<div>${cap(WD[d])}</div>`).join('')}</div>`;
   for (let w = 0; w < weeks; w++){
@@ -665,24 +670,24 @@ function vDispo(){
   else if (daysBetween(C.cur.date, today) > 35) h += `<div class="note warn">Siste telling var ${fmtDL(C.cur.date)} (${daysBetween(C.cur.date,today)} dager siden). Tell på nytt så tallene holder seg riktige.&nbsp;<button class="btn sm" data-go="telling">Tell nå</button></div>`;
   if (due.length) h += `<div class="note info">📦 ${due.length} bestilling${due.length>1?'er':''} skulle vært levert innen i dag. Registrer varemottak når varene er sjekket.&nbsp;<button class="btn sm" data-go="mottak">Til varemottak</button></div>`;
   h += `<div class="grid g4">
-    <button class="tile red" data-filter="bestill"><span class="lbl">Bestill nå</span><span class="big">${nB.length}</span><span class="small muted">holder ikke til neste levering</span></button>
-    <button class="tile amber" data-filter="snart"><span class="lbl">Snart</span><span class="big">${nS.length}</span><span class="small muted">tar av sikkerhetslageret</span></button>
-    <button class="tile ${wr.length?'amber':'green'}" data-filter="svinn"><span class="lbl">Svinnrisiko</span><span class="big">${wr.length}</span><span class="small muted">går ut før det brukes opp</span></button>
-    <button class="tile blue" data-go="varer"><span class="lbl">Lagerverdi nå</span><span class="big">${C.cur ? kr(value) : '–'}</span><span class="small muted">${C.cur ? 'beregnet, eks. mva' : 'krever telling'}</span></button>
+    <button class="tile red" data-filter="bestill"><span class="lbl">Bestill nå</span>${qi('Varer som går tom før neste levering kan komme. Trykk for å se dem.', 'Beregnet beholdning (siste telling + mottatt − forbruk − avskrevet, pluss åpne bestillinger) delt på forbruket per dag. Holder den kortere enn leverandørens ledetid + dager mellom leveranser, står varen som «Bestill nå».')}<span class="big">${nB.length}</span><span class="small muted">holder ikke til neste levering</span></button>
+    <button class="tile amber" data-filter="snart"><span class="lbl">Snart</span>${qi('Varer som holder til neste levering, men tar av sikkerhetslageret. Bør med i neste bestilling.', 'Som «Bestill nå», men med leverandørens sikkerhetsdager lagt til: holder varen kortere enn ledetid + dager mellom leveranser + sikkerhetsdager.')}<span class="big">${nS.length}</span><span class="small muted">tar av sikkerhetslageret</span></button>
+    <button class="tile ${wr.length?'amber':'green'}" data-filter="svinn"><span class="lbl">Svinnrisiko</span>${qi('Varer som går ut på dato før de er brukt opp. Bruk dem først, eller bestill mindre neste gang.', 'Tidligste utløpsdato fra varetellingen sammenlignet med hvor lenge beholdningen varer med dagens forbruk.')}<span class="big">${wr.length}</span><span class="small muted">går ut før det brukes opp</span></button>
+    <button class="tile blue" data-go="varer"><span class="lbl">Lagerverdi nå</span>${qi('Hva varelageret er verdt nå, eks. mva.', 'Beregnet beholdning per vare × innkjøpspris, for alle varer. Beholdningen er siste telling + varemottak − forbruk − avskrivninger siden tellingen.')}<span class="big">${C.cur ? kr(value) : '–'}</span><span class="small muted">${C.cur ? 'beregnet, eks. mva' : 'krever telling'}</span></button>
   </div>`;
   h += calHtml();
   // går tom først
   const crit = act.filter(r => r.status==='bestill' || r.status==='snart').sort((a,b) => (a.cover??999)-(b.cover??999)).slice(0,12);
-  h += `<div class="grid g2"><div class="card flush"><div style="padding:14px 16px 6px"><h3>Går tom først</h3><div class="small muted">Beregnet beholdning inkl. åpne bestillinger</div></div>`;
+  h += `<div class="grid g2"><div class="card flush has-qh">${qi('De varene som går tom først, med hvor mye dere har, hvor lenge det holder og forslag til bestilling.', '«Holder» er beregnet beholdning inkl. åpne bestillinger delt på forbruk per dag. Forslaget fyller opp til mållageret: forbruk for bestillingsrytmen + ledetid + sikkerhetsdager (aldri lenger enn holdbarheten), rundet opp til hel pakning.')}<div style="padding:14px 16px 6px"><h3>Går tom først</h3><div class="small muted">Beregnet beholdning inkl. åpne bestillinger</div></div>`;
   h += crit.length ? `<table><thead><tr><th>Vare</th><th class="n">Har</th><th>Holder</th><th class="n">Forslag</th></tr></thead><tbody>${crit.map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub">${r.sup} · ${esc(r.stor)} · tom ca. ${fmtD(r.runsOut)}</div></td><td class="n">${q(r.avail)} ${esc(r.unit)}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap">${coverBar(r)}<span class="tab">${coverTxt(r)}</span></div></td><td class="n"><b>${q(r.sugg)}</b></td></tr>`).join('')}</tbody></table>` : `<div class="empty">${C.cur ? 'Ingen varer er i ferd med å gå tom. 👍' : 'Vises når første telling er ført.'}</div>`;
-  h += `</div><div class="card flush"><div style="padding:14px 16px 6px"><h3>Bruk først (svinnrisiko)</h3><div class="small muted">Eldste pakning går ut før lageret er brukt opp</div></div>`;
+  h += `</div><div class="card flush has-qh">${qi('Varer der eldste pakning går ut før lageret er brukt opp. Bruk dem i dagens rett eller som personalmat.', 'Tidligste utløpsdato fra varetellingen mot hvor mange dager beholdningen varer med dagens forbruk.')}<div style="padding:14px 16px 6px"><h3>Bruk først (svinnrisiko)</h3><div class="small muted">Eldste pakning går ut før lageret er brukt opp</div></div>`;
   h += wr.length ? `<table><thead><tr><th>Vare</th><th class="n">Har</th><th>Går ut</th></tr></thead><tbody>${wr.sort((a,b)=>a.daysToExp-b.daysToExp).map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub">Bruk i dagens rett/personalmat · bestill mindre neste gang</div></td><td class="n">${q(r.stockNow)} ${esc(r.unit)}</td><td><b>${fmtD(r.expiry)}</b> <span class="small muted">(${r.daysToExp} d)</span></td></tr>`).join('')}</tbody></table>` : `<div class="empty">Ingen varer med svinnrisiko. Datoene hentes fra «tidligste utløpsdato» i varetellingen.</div>`;
   h += `</div></div>`;
   h += supRankHtml(set, act, openO);
   if (nT.length && C.cur) h += `<div class="note info">${nT.length} aktive varer mangler telling og står som «Tell». Tell dem neste gang, eller sett dem til «Ved behov» under Varer.</div>`;
   h += auditCardHtml('oversikt'); // revisjon av leverandører nederst på Dispo-siden
   $('#view').innerHTML = h; bindSetupChecklist($('#view'));
-  document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { const f = b.dataset.filter; UI.vStatus = f; UI.vSup=''; UI.vStore=''; UI.vSearch=''; go('varer'); });
+  document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { const f = b.dataset.filter; UI.vStatus = f; UI.vSup=''; UI.vStore=''; UI.vSearch=''; UI.vTab = 'varer'; go('varer'); });
   bindItemRows(); bindCal();
 }
 /** Månedstall fra alle innleste resultatregnskap: «ÅÅÅÅ-MM» → nøkkeltall. Varekostnaden korrigeres for varelager der det finnes. */
@@ -1286,6 +1291,11 @@ function wxHistHtml(){
  *  Hold det til det man må vite. calc og src er HTML vi lager selv (tall og navn er escapet). */
 function qh(calc, src, note){
   const h = `<div class="qhp-s"><b>Beregning</b><div>${calc}</div></div>${src ? `<div class="qhp-s"><b>Kilde</b><div>${src}</div></div>` : ''}${note ? `<div class="qhp-s small muted">${note}</div>` : ''}`;
+  return `<span class="qh" tabindex="0" role="button" aria-label="Forklaring" data-qh="${esc(h)}">?</span>`;
+}
+/** «?» på boksene i Dispo: hva boksen viser og hvordan tallet regnes ut (samme boks som på nøkkeltallene). Tekst i <span> blir oversatt. */
+function qi(what, how){
+  const h = `<div class="qhp-s"><b>Hva viser dette?</b><div><span>${what}</span></div></div>${how ? `<div class="qhp-s"><b>Slik regnes det</b><div><span>${how}</span></div></div>` : ''}`;
   return `<span class="qh" tabindex="0" role="button" aria-label="Forklaring" data-qh="${esc(h)}">?</span>`;
 }
 /** Værdetaljer i en egen boks når pekeren er over et værikon (data-wxd="YYYY-MM-DD") på Oversikt */
@@ -2012,7 +2022,9 @@ function supStats(set){
     const terms = invs.filter(i => i.invoiceDate && i.dueDate).map(i => daysBetween(i.invoiceDate, i.dueDate)).filter(d => d >= 0 && d < 180);
     const payDays = terms.length ? Math.round(terms.reduce((a,b) => a + b, 0) / terms.length) : null;
     const shortRcv = rcv.filter(o => o.lines.some(l => l.recv != null && Math.abs(l.recv - l.qty) > 1e-6)).length;
-    const invDev = invs.filter(i => i.status === 'avvik' || (i.match && (i.match.issues || []).length)).length;
+    // Bare reelle avvik: fakturaer uten bestilling i Restoq eller uten varelinjer er ikke feilleveranser
+    const realIssue = x => !/^Fant ingen bestilling|^Fakturaen har ingen varelinjer/.test(String(x || ''));
+    const invDev = invs.filter(i => i.match && i.match.orderId && (i.match.issues || []).some(realIssue)).length;
     const deliveries = Math.max(rcv.length, invs.length);
     const errors = shortRcv + invDev;
     return {code, name: set.suppliers[code].name.replace(/ (AS|ASA)$/,''), volume, items: C.items.filter(r => r.sup === code && r.active).length,
@@ -2024,7 +2036,7 @@ function supRankHtml(set, act, openO){
   const N = st.length > 6 ? 5 : 3;
   const pct = (a,b) => b > 0 ? ` · ${nf1.format(a / b * 100)} %` : '';
   const row = (x, val, sub) => `<li><button class="rk-row" data-go="leverandorer"><span class="rk-name" translate="no">${esc(x.name)}</span><span class="rk-val">${val}</span>${sub ? `<span class="rk-sub">${sub}</span>` : ''}</button></li>`;
-  const card = (title, hint, list, fmt, empty, tone) => `<div class="card rk ${tone || ''}"><div><h3>${title}</h3><div class="small muted">${hint}</div></div>${list.length ? `<ol class="rk-list">${list.map(x => fmt(x)).join('')}</ol>` : `<div class="small muted">${empty}</div>`}</div>`;
+  const card = (title, hint, list, fmt, empty, tone, help) => `<div class="card rk has-qh ${tone || ''}">${help || ''}<div><h3>${title}</h3><div class="small muted">${hint}</div></div>${list.length ? `<ol class="rk-list">${list.map(x => fmt(x)).join('')}</ol>` : `<div class="small muted">${empty}</div>`}</div>`;
   const hasVol = st.some(x => x.volume > 0);
   const byVol = [...st].filter(x => x.volume > 0).sort((a,b) => b.volume - a.volume);
   const totVol = byVol.reduce((t,x) => t + x.volume, 0);
@@ -2040,12 +2052,12 @@ function supRankHtml(set, act, openO){
   if (urgent.length) h += `<div class="note warn small"><div><b>Må bestilles nå:</b> ${urgent.map(u => `<button class="btn sm" data-go="bestill" data-sup="${esc(u.x.code)}"><span translate="no">${esc(u.x.name)}</span> (${u.n})</button>`).join(' ')}</div></div>`;
   if (openO.length) h += `<div class="small muted">Åpne ordre: ${[...new Set(openO.map(o => o.sup))].map(c => { const os = openO.filter(o => o.sup === c); return `<span translate="no">${esc(set.suppliers[c]?.name?.replace(/ (AS|ASA)$/,'') || c)}</span> ${os.map(o => fmtD(o.deliveryDate)).join(', ')}`; }).join(' · ')}</div>`;
   h += `<div class="grid g3 rk-grid">`;
-  h += card('Høyest volum', 'Innkjøp eks. mva', byVol.slice(0, N), vol, 'Ingen fakturaer eller varemottak i perioden.');
-  h += card('Lavest volum', 'Kandidater til å samle hos andre', hasVol ? lowVol : [], x => row(x, kr(x.volume), `${x.items} varer`), 'Ingen fakturaer eller varemottak i perioden.');
-  h += card('Flest artikler', 'Aktive varer i sortimentet', byItems, x => row(x, `${x.items} varer`, x.volume ? kr(x.volume) : ''), 'Ingen aktive varer.');
-  h += card('Mest gebyrer', 'Frakt, småordre, pant og tillegg på fakturaene', byFees, x => row(x, kr(x.fees), x.volume ? `${nf1.format(x.fees / x.volume * 100)} % av innkjøpet` : ''), 'Ingen gebyrlinjer på fakturaene i perioden.', byFees.length ? 'amber' : '');
-  h += card('Dårligste fakturabetingelser', 'Kortest snittid fra fakturadato til forfall', byTerms, x => row(x, `${x.payDays} dager`, `${x.nTerms} fakturaer`), 'Ingen fakturaer med forfallsdato i perioden.', byTerms.some(x => x.payDays < 14) ? 'amber' : '');
-  h += card('Feilleveranser', 'Avvik i varemottak eller på faktura', byErr, x => row(x, `${x.errors} av ${x.deliveries}`, `${nf0.format(x.errRate * 100)} % av leveransene`), 'Ingen avvik registrert i perioden. 👍', byErr.length ? 'red' : '');
+  h += card('Høyest volum', 'Innkjøp eks. mva', byVol.slice(0, N), vol, 'Ingen fakturaer eller varemottak i perioden.', '', qi('Leverandørene dere kjøper mest fra de siste 90 dagene.', 'Sum av fakturaene eks. mva i perioden. Uten fakturaer brukes mottatte bestillinger (antall × pris).'));
+  h += card('Lavest volum', 'Kandidater til å samle hos andre', hasVol ? lowVol : [], x => row(x, kr(x.volume), `${x.items} varer`), 'Ingen fakturaer eller varemottak i perioden.', '', qi('Leverandørene dere kjøper minst fra. Kandidater til å samle innkjøpet hos færre leverandører, og spare frakt og gebyrer.', 'Samme innkjøpssum som «Høyest volum», sortert fra lavest.'));
+  h += card('Flest artikler', 'Aktive varer i sortimentet', byItems, x => row(x, `${x.items} varer`, x.volume ? kr(x.volume) : ''), 'Ingen aktive varer.', '', qi('Leverandørene med flest aktive varer i sortimentet.', 'Antall aktive varer som er koblet til leverandøren.'));
+  h += card('Mest gebyrer', 'Frakt, småordre, pant og tillegg på fakturaene', byFees, x => row(x, kr(x.fees), x.volume ? `${nf1.format(x.fees / x.volume * 100)} % av innkjøpet` : ''), 'Ingen gebyrlinjer på fakturaene i perioden.', byFees.length ? 'amber' : '', qi('Hvor mye dere betaler i frakt, småordretillegg, pant og andre gebyrer per leverandør.', 'Sum av fakturalinjer som er frakt, gebyr, pant eller tillegg de siste 90 dagene, og andelen av innkjøpet hos leverandøren.'));
+  h += card('Dårligste fakturabetingelser', 'Kortest snittid fra fakturadato til forfall', byTerms, x => row(x, `${x.payDays} dager`, `${x.nTerms} fakturaer`), 'Ingen fakturaer med forfallsdato i perioden.', byTerms.some(x => x.payDays < 14) ? 'amber' : '', qi('Leverandørene som gir kortest betalingsfrist. Under 14 dager er markert.', 'Snitt av dager fra fakturadato til forfall på fakturaene de siste 90 dagene.'));
+  h += card('Feilleveranser', 'Avvik mellom bestilling, varemottak og faktura', byErr, x => row(x, `${x.errors} av ${x.deliveries}`, `${nf0.format(x.errRate * 100)} % av leveransene`), 'Ingen avvik registrert i perioden. 👍', byErr.length ? 'red' : '', qi('Leverandørene med flest leveranser som ikke stemte de siste 90 dagene.', 'En leveranse teller når mottatt antall avviker fra bestilt, eller når fakturaen ikke stemmer med bestilling og mottak (antall, pris over 2 %, beløp over 1 %, gebyrer, ikke bestilte eller ukjente varer). Fakturaer uten bestilling i Restoq telles ikke. Andelen er avvik delt på antall leveranser.'));
   return h + `</div>`;
 }
 const greet = () => { const h = new Date().getHours(); return h < 10 ? 'morgen' : h < 17 ? 'dag' : 'kveld'; };
@@ -2059,7 +2071,14 @@ function vBestill(){
   const code = UI.sup; const s = set.suppliers[code];
   if (!UI.delivery) UI.delivery = nextDelivery(code, C.today);
   const draft = UI.draft[code] || (UI.draft[code] = {});
-  const all = C.items.filter(r => r.sup === code && !r.discontinued);
+  const supAll = C.items.filter(r => r.sup === code && !r.discontinued);
+  // Bestill bare en del av sortimentet, f.eks. bare frys eller bare kjøtt og fisk. Bestillingen tar bare med varene som vises.
+  const storesHere = STORES.filter(st => supAll.some(r => r.stor === st));
+  const catKey = r => { const c = catOf(r); return c.cat || c.group || ''; };
+  const catsHere = [...new Set(supAll.map(catKey).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'nb'));
+  if (UI.oStore && !storesHere.includes(UI.oStore)) UI.oStore = '';
+  if (UI.oCat && !catsHere.includes(UI.oCat)) UI.oCat = '';
+  const all = supAll.filter(r => (!UI.oStore || r.stor === UI.oStore) && (!UI.oCat || catKey(r) === UI.oCat));
   const sq = UI.ordSearch.trim().toLowerCase();
   let rows = all.filter(r => UI.showAll || sq || r.sugg > 0 || draft[r.id] != null);
   if (sq) rows = rows.filter(r => (r.name + ' ' + r.no).toLowerCase().includes(sq));
@@ -2069,7 +2088,7 @@ function vBestill(){
   const chosen = all.filter(r => qtyOf(r) > 0);
   const total = chosen.reduce((a,r) => a + qtyOf(r) * (r.price||0), 0);
   const hr = new Date().getHours();
-  let h = `<div class="row between"><div><h2>Bestilling</h2><div class="muted">Velg leverandør og leveringsdag. Forslagene tar hensyn til lager, åpne ordre, salg og holdbarhet.</div></div></div>`;
+  let h = `<div class="row between"><div><h2>Bestillinger</h2><div class="muted">Velg leverandør, leveringsdag og eventuelt hva du vil bestille (f.eks. bare frys). Forslagene tar hensyn til lager, åpne ordre, salg og holdbarhet.</div></div></div>`;
   h += roNote();
   const nNoSup = C.items.filter(r => isNoSup(r.sup)).length;
   if (nNoSup) h += `<div class="note warn small"><div>${nNoSup} <span>varer har ingen leverandør ennå og kommer ikke med i bestillingsforslagene.</span> ${S.canManage ? '<button class="btn sm" data-supmatch>Koble til leverandør</button>' : ''}</div></div>`;
@@ -2077,6 +2096,7 @@ function vBestill(){
   h += `<div class="card grid g2" style="align-items:end"><label class="f">Ønsket leveringsdato<input type="date" id="ordDel" value="${UI.delivery}"></label>
       <div class="note ${code==='OL'&&hr>=14?'warn':'info'}" style="margin:0"><div><b>${esc(s.days)}.</b> ${esc(s.notes||'')}<br><span class="small">Bestillingsrytme: ${STORES.filter(st => all.some(r => r.stor === st)).map(st => `${esc(st.toLowerCase())} hver ${q(Math.max(s.interval||0, freqFor(set, st)))}. dag`).join(' · ')}</span>${code==='OL'&&hr>=14?'<br><b>Klokka er over 14 – bestilling nå kan gi sen-gebyr.</b>':''}</div></div></div>`;
   if (!C.cur) h += `<div class="note warn">Ingen telling er ført ennå. Forslagene er da et fullt mållager per vare – sjekk hylla før du bestiller.</div>`;
+  if (storesHere.length > 1 || catsHere.length > 1) h += `<div class="card grid" style="gap:8px"><div class="small muted">Hva vil du bestille? Bestillingen tar bare med varene du velger her.</div><div class="row" style="gap:10px;align-items:center">${storesHere.length > 1 ? `<div class="chips" role="group" aria-label="Lagertype"><button class="chip ${!UI.oStore?'on':''}" data-ostore="">Alt</button>${storesHere.map(st => `<button class="chip ${UI.oStore===st?'on':''}" data-ostore="${esc(st)}">${esc(st)}</button>`).join('')}</div>` : ''}${catsHere.length > 1 ? `<select id="oCat" style="width:auto"><option value="">Alle kategorier</option>${catsHere.map(c => `<option value="${esc(c)}" ${UI.oCat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>` : ''}${UI.oStore || UI.oCat ? `<span class="small"><b>${all.length}</b> <span>av</span> ${supAll.length} <span>varer</span></span>` : ''}</div></div>`;
   h += `<div class="row between"><div class="chips"><button class="chip ${!UI.showAll?'on':''}" id="fSugg">Bare forslag</button><button class="chip ${UI.showAll?'on':''}" id="fAll">Alle varer fra <span translate="no">${esc(code)}</span> (${all.length})</button></div>
        <div style="min-width:240px;flex:1;max-width:360px"><input type="search" id="ordSearch" placeholder="Søk vare eller varenummer" value="${esc(UI.ordSearch)}"></div></div>`;
   h += `<div class="card flush"><div class="tblwrap"><table><thead><tr><th>Vare</th><th>Status</th><th class="n">Har nå</th><th>Holder</th><th class="n">Bruk/uke</th><th class="n">Forslag</th><th>Bestill</th><th class="n">Sum</th></tr></thead><tbody>`;
@@ -2092,6 +2112,8 @@ function vBestill(){
   document.querySelectorAll('.seg [data-sup]').forEach(b => b.onclick = () => { UI.sup = b.dataset.sup; UI.delivery = null; render(); });
   document.querySelectorAll('[data-supmatch]').forEach(b => b.onclick = () => supMatchModal());
   $('#ordDel').onchange = e => { UI.delivery = e.target.value; render(); };
+  document.querySelectorAll('[data-ostore]').forEach(b => b.onclick = () => { UI.oStore = b.dataset.ostore; render(); });
+  if ($('#oCat')) $('#oCat').onchange = e => { UI.oCat = e.target.value; render(); };
   $('#fSugg').onclick = () => { UI.showAll = false; render(); };
   $('#fAll').onclick = () => { UI.showAll = true; render(); };
   $('#ordSearch').oninput = e => { UI.ordSearch = e.target.value; render(); };
@@ -2287,7 +2309,7 @@ function auditCardHtml(where){
   const rd = auditReady(); const last = (S.audits || [])[0];
   if (where === 'oversikt' && (!rd.ok || !S.features?.readInvoice)) return '';
   const nDone = last ? Object.keys(last.done || {}).length : 0; const nF = last ? (last.report?.findings || []).length : 0;
-  return `<div class="card grid" style="gap:8px"><div class="row between"><h3>Revisjon av leverandører og priser</h3>${last ? `<span class="small muted"><span>Sist kjørt</span> ${fmtDL(String(last.at).slice(0, 10))}</span>` : ''}</div>
+  return `<div class="card grid has-qh" style="gap:8px">${qi('Claude går gjennom deres egne innkjøpstall og foreslår hvor dere kan spare: leveringsrytme, priser, gebyrer, frakt og svinn.', 'Bygger på bestillinger, fakturaer, varemottak og avskrivninger de siste 120 dagene. Besparelsene er anslag.')}<div class="row between"><h3>Revisjon av leverandører og priser</h3>${last ? `<span class="small muted"><span>Sist kjørt</span> ${fmtDL(String(last.at).slice(0, 10))}</span>` : ''}</div>
     <div class="small muted">Claude går gjennom leverandørene, leveringsdagene, frakt og gebyrer, prisene og samme vare hos andre leverandører, og foreslår hvordan dere kan bestille smartere og billigere. Bygger bare på deres egne tall.</div>
     ${last ? `<div class="small"><b>${last.report?.savings ? `${kr(last.report.savings.monthlyLow)} – ${kr(last.report.savings.monthlyHigh)}` : ''}</b> <span class="muted">anslått besparelse per måned</span> · ${nDone} <span>av</span> ${nF} <span>tiltak gjort</span></div>` : ''}
     ${!rd.ok ? `<div class="note warn small"><div><span>Revisjonen trenger mer data:</span> ${rd.miss.map(esc).join(', ')}.</div></div>` : ''}
@@ -2681,7 +2703,7 @@ function finishCount(draft, prev, items){
       items.forEach(i => { const l = data.lines[i.id]; if (l && l.q != null && l.q !== ''){ const t = C.theo(i.id, data.date); if (t != null) l.t = Math.round(t * 100) / 100; l.p = i.price || 0; } });
       data.status = 'fullført'; data.sales = sales; data.doneTs = Date.now();
       data.signed = {name: m.querySelector('#sgName').value.trim(), role: m.querySelector('#sgRole').value.trim(), by: (S.me && S.me.email) || '', at: new Date().toISOString(), signature: pad.dataUrl(), theoValue: sum.theo, actualValue: sum.act, diff: sum.diff, counted: n, items: items.length};
-      closeModal(); await store.put('counts', id, data); countWork = null; toast('Tellingen er signert og fullført. Beholdning og forslag er oppdatert.'); go('telling');
+      closeModal(); await store.put('counts', id, data); countWork = null; toast('Tellingen er signert og fullført. Beholdning og forslag er oppdatert.'); UI.vTab = 'telling'; go('varer');
     };
   });
 }
@@ -2750,7 +2772,7 @@ function vSvinn(){
   const list = [...S.waste].sort((a,b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts||0)-(a.ts||0));
   const ri = reasonInfo(UI.wReason);
 
-  let h = `<div><h2>Avskrivning</h2><div class="muted">Registrer alt som kastes eller tas ut av lageret, samme dag: brekkasje, utgått dato, bedervet vare, feil i produksjon, personalmat. Det trekkes fra lageret og viser hva som avskrives mest – og hvorfor.</div></div>` + roNote();
+  let h = `<div><h2>Avskrivning</h2><div class="muted">Registrer alt som kastes eller tas ut av lageret, samme dag: brekkasje, utgått dato, bedervet vare, feil i produksjon, R&amp;D (menytesting), personalmat og representasjon. Det trekkes fra lageret og viser hva som avskrives mest – og hvorfor.</div></div>` + roNote();
   h += `<div class="card grid" style="gap:14px"><h3>Ny avskrivning</h3>`;
   h += sel ? `<div class="row between note good" style="margin:0"><div><div class="iname">${esc(sel.name)}</div><div class="isub">${sel.sup} ${esc(sel.no)} · ${esc(sel.unit)} · ${kr(sel.price)}/${esc(sel.unit)}</div></div><button class="btn sm" id="wClear">Bytt vare</button></div>`
     : `<label class="f">Hvilken vare?<input type="search" id="wSearch" placeholder="Skriv navn, f.eks. «melk» eller «vinglass»" value="${esc(UI.wSearch)}" autocomplete="off"></label>${hits.length?`<div class="card flush">${hits.map(i=>`<div class="countrow click" data-pick="${esc(i.id)}" style="grid-template-columns:1fr auto;cursor:pointer"><div><div class="iname">${esc(i.name)}</div><div class="isub">${i.sup} ${esc(i.no)} · ${esc(i.stor)}</div></div><span class="muted">${esc(i.unit)}</span></div>`).join('')}</div>`:sq?`<div class="note warn small" style="margin:0"><div>${items.length ? `Fant ingen vare som passer «<span translate="no">${esc(UI.wSearch.trim())}</span>». Varenavnene står slik de er registrert, ofte på norsk som på fakturaen (f.eks. «EPLE» eller «MELK»). Prøv et annet ord eller varenummeret.` : 'Dere har ingen varer ennå. Legg inn varer under Varer eller med Kom i gang-veiviseren.'}${S.canManage || !MODE_API ? `<div class="row" style="margin-top:8px"><button class="btn sm" id="wNewItem">+ Legg til «<span translate="no">${esc(UI.wSearch.trim())}</span>» som ny vare</button>${items.length ? '' : '<button class="btn sm" data-go="komigang">Kom i gang</button>'}</div>` : ''}</div></div>`:''}`;
@@ -2828,6 +2850,15 @@ function vSvinn(){
   bindItemRows();
 }
 
+/** Varer: varelisten med beholdning, og varetellingen som egen fane */
+function vVarerSide(){
+  const tab = UI.vTab === 'telling' ? 'telling' : 'varer';
+  if (tab === 'telling') vTelling(); else vVarer();
+  const draft = S.counts.find(c => c.status === 'pågår');
+  const nav = `<div class="chips vt-nav" role="tablist" aria-label="Varer" style="margin-bottom:4px"><button class="chip ${tab==='varer'?'on':''}" role="tab" aria-selected="${tab==='varer'}" data-vtab="varer">Varer og beholdning</button><button class="chip ${tab==='telling'?'on':''}" role="tab" aria-selected="${tab==='telling'}" data-vtab="telling">Varetelling${draft ? ' <span class="pill p-tell" style="margin-left:4px">pågår</span>' : ''}</button></div>`;
+  $('#view').insertAdjacentHTML('afterbegin', nav);
+  document.querySelectorAll('[data-vtab]').forEach(b => b.onclick = () => { UI.vTab = b.dataset.vtab; $('#main').scrollTop = 0; render(); });
+}
 function vVarer(){
   const nOut = C.items.filter(r => r.discontinued).length;
   let rows = UI.vStatus === 'utgatt' ? C.items.filter(r => r.discontinued) : C.items.filter(r => !r.discontinued);
@@ -2842,7 +2873,7 @@ function vVarer(){
   const get = r => key==='cover' ? (r.cover ?? 1e9) : key==='name' ? r.name : r[key];
   rows = [...rows].sort((a,b) => { const x = get(a), y = get(b); return (typeof x === 'string' ? x.localeCompare(y,'nb') : x - y) * dir; });
   const th = (k,l,n) => `<th class="sort ${n?'n':''}" data-sort="${k}">${l}${UI.vSort===k?(UI.vDir>0?' ▲':' ▼'):''}</th>`;
-  let h = `<div class="row between"><div><h2>Varer og beholdning</h2><div class="muted">${rows.length} av ${C.items.length} varer · trykk på en vare for detaljer og innstillinger</div></div><div class="row"><a class="btn" href="/restoq-varemal.xlsx" download>Last ned Excel-mal</a><button class="btn primary" id="vNew" ${roM()}>+ Legg inn varer</button></div></div>`;
+  let h = `<div class="row between"><div><h2>Varer og beholdning</h2><div class="muted">${rows.length} av ${C.items.length} varer · trykk på en vare for detaljer og innstillinger</div></div><div class="row"><a class="btn" href="/restoq-varemal.xlsx" download>Last ned Excel-mal</a><button class="btn" id="vNew" ${roM()}>Importer varer</button><button class="btn primary" id="vNew1" ${roM()}>+ Ny vare</button></div></div>`;
   const nNoSupV = C.items.filter(r => isNoSup(r.sup)).length;
   if (nNoSupV) h += `<div class="note warn"><div><b>${nNoSupV} <span>varer uten leverandør.</span></b> <span>Koble dem til riktig leverandør, så kommer de med i bestillingsforslag og fakturakontroll. Restoq foreslår leverandør ut fra fakturaene dere har registrert.</span></div>${S.canManage || !MODE_API ? '<button class="btn primary" data-supmatch>Koble til leverandør</button>' : ''}</div>`;
   h += `<div class="card grid" style="gap:10px"><input type="search" id="vSearch" placeholder="Søk navn, varenummer eller kategori" value="${esc(UI.vSearch)}">
@@ -2863,6 +2894,7 @@ function vVarer(){
   const vc = $('#vCats'); if (vc) vc.onclick = () => categoriesModal(() => render());
   document.querySelectorAll('[data-sort]').forEach(t => t.onclick = () => { const k = t.dataset.sort; if (UI.vSort === k) UI.vDir *= -1; else { UI.vSort = k; UI.vDir = k==='name'||k==='cover' ? 1 : -1; } render(); });
   $('#vNew').onclick = addItemsModal;
+  $('#vNew1').onclick = () => newItemModal();
   bindItemRows();
 }
 function bindItemRows(){ document.querySelectorAll('[data-item]').forEach(el => el.onclick = e => { if (e.target.closest('button,input')) return; itemDrawer(el.dataset.item); }); }
@@ -2925,7 +2957,7 @@ function itemDrawer(id){
       <div class="grid g2"><label class="f">Kategori<select id="iCat" class="sug">${catOptions(catOf(r).group, catOf(r).cat)}</select></label><label class="f">Lager<select id="iStor" class="sug">${storOptions(r.stor)}</select></label></div>
       <label class="row" style="gap:10px;font-weight:600"><input type="checkbox" id="iAct" ${r.active?'checked':''} style="width:22px;height:22px"> Aktiv i planlegging (får bestillingsforslag)</label>
       ${r.discontinued ? `<div class="note warn"><div><b>Ute av sortiment</b>${r.discontinuedAt ? ` <span>siden ${fmtDL(String(r.discontinuedAt).slice(0,10))}</span>` : ''}${r.discontinuedBy ? ` <span translate="no">(${esc(r.discontinuedBy)})</span>` : ''}. <span>Varen telles ikke og får ikke bestillingsforslag.</span></div><button class="btn" id="iIn" ${ro()}>Ta inn i sortimentet igjen</button></div>` : ''}
-      <div class="row" style="justify-content:flex-end">${r.discontinued ? '' : `<button class="btn" id="iOut" ${ro()} title="Varen føres ikke lenger">Ta ut av sortimentet</button>`}${r.custom?`<button class="btn danger" id="iDel" ${roM()}>Fjern vare</button>`:''}<button class="btn primary" id="iSave" ${roM()}>Lagre endringer</button></div></div>`;
+      <div class="row" style="justify-content:flex-end">${r.discontinued ? '' : `<button class="btn" id="iOut" ${ro()} title="Varen føres ikke lenger">Ta ut av sortimentet</button>`}<button class="btn danger" id="iDel" ${roM()}>Slett vare</button><button class="btn primary" id="iSave" ${roM()}>Lagre endringer</button></div></div>`;
   drawer(html, d => {
     const ab = d.querySelector('#iAdj'); if (ab) ab.onclick = () => adjustModal(id);
     bindCatStor(d, '#iCat', '#iStor');
@@ -2940,7 +2972,8 @@ function itemDrawer(id){
     d.querySelectorAll('[data-notsame]').forEach(b => b.onclick = async () => { const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov:{}})); cfg.ov = cfg.ov || {}; const o = cfg.ov[id] || {}; o.notSame = [...new Set([...(o.notSame||[]), b.dataset.notsame])]; cfg.ov[id] = o; ALT_CACHE = null; await saveItemCfg(cfg); closeLayer(); toast('Koblingen er fjernet.'); });
     const io = d.querySelector('#iOut'); if (io) io.onclick = () => confirmOut(r, () => closeLayer());
     const ii = d.querySelector('#iIn'); if (ii) ii.onclick = async () => { try { await setSortiment(id, false); closeLayer(); toast('Varen er tatt inn i sortimentet igjen.'); render(); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); } };
-    const del = d.querySelector('#iDel'); if (del) del.onclick = async () => { const cfg = JSON.parse(JSON.stringify(S.itemcfg)); cfg.ov[id].removed = true; await saveItemCfg(cfg); closeLayer(); };
+    // Slett varelinjen: den forsvinner fra varer, bestilling og telling. Historikk (tellinger, bestillinger, fakturaer) beholdes.
+    const del = d.querySelector('#iDel'); if (del) del.onclick = () => confirmBox('Slette varen?', 'Varen fjernes fra varelisten, bestillingsforslag og varetelling. Tidligere tellinger, bestillinger og fakturaer beholdes. Vil du bare slutte å føre den, bruk «Ta ut av sortimentet» i stedet.', 'Slett', async () => { const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov: {}})); cfg.ov = cfg.ov || {}; cfg.ov[id] = {...(cfg.ov[id] || {id}), removed: true}; await saveItemCfg(cfg); closeLayer(); toast('Varen er slettet.'); render(); });
   });
 }
 /* ---- Restoq-varenummer: varer uten nummer fra leverandøren får RE-000001, RE-000002 … (unikt hos kunden) ---- */
@@ -3886,7 +3919,10 @@ function vVarekontroll(){
   const tab = MODE_API ? (UI.kTab === 'faktura' ? 'faktura' : 'mottak') : 'mottak';
   if (tab === 'mottak') vMottak(); else vFaktura();
   const openO = S.orders.filter(o => o.status === 'bestilt').length;
-  const nav = `<div class="kv-nav"><h2>Varekontroll</h2>${MODE_API ? `<div class="chips" role="tablist" aria-label="Varekontroll"><button class="chip ${tab==='mottak'?'on':''}" role="tab" aria-selected="${tab==='mottak'}" data-ktab="mottak">Varemottak${openO ? ` <span class="num muted">${openO}</span>` : ''}</button><button class="chip ${tab==='faktura'?'on':''}" role="tab" aria-selected="${tab==='faktura'}" data-ktab="faktura">Fakturaer og pakksedler${nInv() ? ` <span class="num muted">${nInv()}</span>` : ''}</button></div>` : ''}</div>`;
+  const nav = `<div class="kv-nav"><h2>Varemottak og kontroll</h2>${MODE_API ? `<div class="chips" role="tablist" aria-label="Varekontroll"><button class="chip ${tab==='mottak'?'on':''}" role="tab" aria-selected="${tab==='mottak'}" data-ktab="mottak">Varemottak${openO ? ` <span class="num muted">${openO}</span>` : ''}</button><button class="chip ${tab==='faktura'?'on':''}" role="tab" aria-selected="${tab==='faktura'}" data-ktab="faktura">Fakturaer og pakksedler${nInv() ? ` <span class="num muted">${nInv()}</span>` : ''}</button></div>` : ''}</div>`;
+  // Flyten: 1) varene og pakkseddelen kontrolleres mot bestillingen ved levering, 2) fakturaen matches mot bestilling og mottak, og avvik vises.
+  const flow = MODE_API ? `<div class="small muted kv-flow"><b>1.</b> <span>Varemottak: kontroller varene og pakkseddelen mot bestillingen når de kommer.</span> <b>2.</b> <span>Faktura: fakturaen matches mot bestilling og mottak, og avvik vises.</span></div>` : '';
+  $('#view').insertAdjacentHTML('afterbegin', flow);
   $('#view').insertAdjacentHTML('afterbegin', nav);
   document.querySelectorAll('[data-ktab]').forEach(b => b.onclick = () => { UI.kTab = b.dataset.ktab; $('#main').scrollTop = 0; render(); });
 }
