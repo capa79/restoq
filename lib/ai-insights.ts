@@ -83,28 +83,36 @@ const SYSTEM = [
 const mtOf = (l: UiLang) => UI_LANGS.find((x) => x.id === l)?.mt ?? "Norwegian Bokmål";
 
 export async function aiInsights(data: unknown, lang: UiLang = "nb"): Promise<InsightResult> {
-  const res = await fetch(`${process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"}/v1/messages`, {
-    method: "POST",
-    headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({
-      model: process.env.RESTOQ_INSIGHT_MODEL || process.env.RESTOQ_AUDIT_MODEL || process.env.RESTOQ_INVOICE_MODEL || "claude-sonnet-5-5",
-      max_tokens: 8000,
-      system: SYSTEM + `\nSkriv all tekst på ${mtOf(lang)}. Feltene likelihood, confidence og link skal alltid bruke verdiene i skjemaet.`,
-      messages: [{ role: "user", content: "Avvikene og tallene bak dem (JSON):\n" + JSON.stringify(data) + "\n\nForklar avvikene og lever svaret med verktøyet save_insights." }],
-      tools: [{ name: "save_insights", description: "Lagre innsikten. Kalles nøyaktig én gang.", input_schema: INSIGHT_SCHEMA, strict: true }],
-      tool_choice: { type: "tool", name: "save_insights" },
-    }),
-    signal: AbortSignal.timeout(180_000),
-  }).catch((e) => { throw new Error(e?.name === "TimeoutError" ? "Analysen tok for lang tid. Prøv igjen." : "Fikk ikke kontakt med Claude. Prøv igjen om litt."); });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    if (/credit balance is too low|purchase credits/i.test(t)) throw new AiCreditError();
-    if (res.status === 429 || res.status === 529) throw new Error("Claude er opptatt akkurat nå. Prøv igjen om litt.");
-    throw new Error(`Analysen feilet (HTTP ${res.status}).`);
+  // Claude Sonnet 5.5 godtar ikke tvungen verktøybruk (tool_choice «tool» ga HTTP 400 – derfor feilet «Forklar med AI»).
+  // tool_choice «auto» + strict, og én ny runde hvis verktøykallet mangler (samme som fakturalesing og P/L).
+  const messages: unknown[] = [{ role: "user", content: "Avvikene og tallene bak dem (JSON):\n" + JSON.stringify(data) + "\n\nForklar avvikene og lever svaret med verktøyet save_insights. Svar bare med verktøykallet." }];
+  let out: InsightResult | undefined;
+  for (let attempt = 0; attempt < 2 && !out; attempt++) {
+    const res = await fetch(`${process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"}/v1/messages`, {
+      method: "POST",
+      headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({
+        model: process.env.RESTOQ_INSIGHT_MODEL || process.env.RESTOQ_AUDIT_MODEL || process.env.RESTOQ_INVOICE_MODEL || "claude-sonnet-5-5",
+        max_tokens: 8000,
+        system: SYSTEM + `\nSkriv all tekst på ${mtOf(lang)}. Feltene likelihood, confidence og link skal alltid bruke verdiene i skjemaet.`,
+        messages,
+        tools: [{ name: "save_insights", description: "Lagre innsikten. Kalles nøyaktig én gang.", input_schema: INSIGHT_SCHEMA, strict: true }],
+        tool_choice: { type: "auto" },
+      }),
+      signal: AbortSignal.timeout(180_000),
+    }).catch((e) => { throw new Error(e?.name === "TimeoutError" ? "Analysen tok for lang tid. Prøv igjen." : "Fikk ikke kontakt med Claude. Prøv igjen om litt."); });
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      if (/credit balance is too low|purchase credits/i.test(t)) throw new AiCreditError();
+      if (res.status === 429 || res.status === 529) throw new Error("Claude er opptatt akkurat nå. Prøv igjen om litt.");
+      console.error("ai-insights", res.status, t.slice(0, 500));
+      throw new Error(`Analysen feilet (HTTP ${res.status}).`);
+    }
+    const j = await res.json();
+    if (j?.stop_reason === "max_tokens") throw new Error("Analysen ble for lang. Prøv igjen.");
+    out = j?.content?.find((c: { type: string }) => c.type === "tool_use")?.input as InsightResult | undefined;
+    if (!out) messages.push({ role: "assistant", content: j?.content ?? [] }, { role: "user", content: "Lever svaret med verktøyet save_insights nå." });
   }
-  const j = await res.json();
-  if (j?.stop_reason === "max_tokens") throw new Error("Analysen ble for lang. Prøv igjen.");
-  const out = j?.content?.find((c: { type: string }) => c.type === "tool_use")?.input as InsightResult | undefined;
   if (!out) throw new Error("Fikk ikke noe svar fra Claude. Prøv igjen.");
   out.insights = (out.insights ?? []).slice(0, 12).map((x) => ({
     ...x,

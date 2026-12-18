@@ -618,3 +618,11 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 @media (max-width:760px){.wx-strip{gap:6px}.wxs-d:nth-child(n+5){display:none}}
 @media (max-width:420px){.wxs-d:nth-child(n+4){display:none}.head-acts{gap:8px}}
 @media (max-width:640px){.head-acts{justify-content:space-between}.head-acts .rq-clock{width:auto;align-items:flex-end}}
+/* Fremover – verdt å se på */
+.ahead .ah-row{display:grid;grid-template-columns:26px 78px 1fr;gap:8px;align-items:baseline;padding:7px 2px;border-top:1px solid var(--line);font-size:14px;text-align:left;background:none;border-left:0;border-right:0;border-bottom:0;color:var(--ink);font:inherit;width:100%}
+.ahead .ah-ico{font-size:16px;text-align:center}
+.ahead .ah-d{font-size:13px;color:var(--muted);white-space:nowrap}
+.ahead .ah-t{min-width:0}
+.ahead .ah-ins{cursor:pointer;background:color-mix(in srgb,var(--amber) 9%,transparent);border-radius:8px;border-top:0}
+.ahead .ah-ins:hover{background:color-mix(in srgb,var(--amber) 15%,transparent)}
+@media (max-width:560px){.ahead .ah-row{grid-template-columns:22px 1fr}.ahead .ah-d{grid-column:2}.ahead .ah-t{grid-column:2}}

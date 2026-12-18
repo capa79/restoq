@@ -852,7 +852,7 @@ function katriaCardHtml(){
     // Hentet før dagen var over (f.eks. sist hentet i går kveld): tallet kan være for lavt
     const early = d < today && x.fetchedAt && new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Oslo'}).format(new Date(x.fetchedAt)) <= d;
     return `<div class="tile ${early ? 'amber' : ''}"><span class="lbl">${d === today ? 'I dag så langt' : d === yd ? 'I går' : fmtD(d)}</span>${early ? `<span class="small" style="color:var(--amber)"><span>Ikke komplett – hentet kl.</span> ${new Date(x.fetchedAt).toLocaleTimeString('nb-NO', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo'})}</span>` : ''}<span class="big">${kr(x.net)}</span><span class="small muted">${x.guests != null ? `${nf0.format(x.guests)} gjester` : ''}${x.tickets != null ? ` · ${nf0.format(x.tickets)} kvitteringer` : ''}</span><span class="small">${x.guests ? `<span>${kr(x.net / x.guests)} per gjest</span>` : ''}${ly != null ? ` · <span class="${ly >= 0 ? 'pos' : 'neg'}">${ly > 0 ? '+' : ''}${nf1.format(ly)} %</span> <span class="muted">mot i fjor</span>` : ''}</span></div>`; };
-  return `<div class="card grid home-card" style="gap:12px"><div class="row between"><h3>Kassen (Katria)</h3><div class="row" style="gap:8px"><span class="small muted">${KATRIA.lastOk ? `hentet ${new Date(KATRIA.lastOk).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}` : ''}</span>${PERMS.admin ? `<button class="btn sm" data-katria-sync title="Hent omsetningen fra kassasystemet nå" ${KATRIA_SYNCING ? 'disabled' : ''}>${KATRIA_SYNCING ? '<span class="spin"></span> Henter …' : '<span aria-hidden="true">↻</span> <span>Hent nå</span>'}</button>` : ''}</div></div>
+  return `<div class="card grid home-card" style="gap:12px"><div class="row between"><div><h3>Omsetning</h3><div class="small muted">i dag og i går, fra kassen (Katria)</div></div><div class="row" style="gap:8px"><span class="small muted">${KATRIA.lastOk ? `hentet ${new Date(KATRIA.lastOk).toLocaleString('nb-NO', {dateStyle: 'short', timeStyle: 'short'})}` : ''}</span>${PERMS.admin ? `<button class="btn sm" data-katria-sync title="Hent omsetningen fra kassasystemet nå" ${KATRIA_SYNCING ? 'disabled' : ''}>${KATRIA_SYNCING ? '<span class="spin"></span> Henter …' : '<span aria-hidden="true">↻</span> <span>Hent nå</span>'}</button>` : ''}</div></div>
     ${KATRIA.lastError ? `<div class="note warn small"><div><b>Siste henting feilet:</b> ${esc(KATRIA.lastError)}</div></div>` : ''}
     ${show.length ? `<div class="grid g2 home-tiles">${show.reverse().map(tile).join('')}</div>` : ''}
     <div class="small muted">${KATRIA.syncing && !KATRIA_SYNCING ? '<span class="spin"></span> <span>Henter ferske tall fra kassen …</span> ' : ''}<span>Netto salg (eks. mva og rabatter) fra kassasystemet. Hentes automatisk hver time og når appen åpnes.</span></div></div>`;
@@ -1518,7 +1518,7 @@ function revPeriodCardHtml(){
     ${tile('Mot ' + cmpName(), `<span class="notranslate">${fmtD(c.from)}${pd(c.from).getFullYear()}–${fmtD(c.to)}${pd(c.to).getFullYear()}</span>`, pctHtml(chg), nBoth ? `${kr(pSum)}${nBoth < nDone ? ` · <span>${nBoth} dager i begge</span>` : ''}` : '<span>mangler tall</span>')}
     ${tile('Snitt per gjest', '<span>netto, fra kassen</span>', gSum ? kr(gRev / gSum) : '–', gSum ? `${nf0.format(gSum)} <span>gjester</span>` : '<span>ingen gjestetall</span>')}
   </div>`;
-  if (!has) return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="omsuke">${perBarHtml()}<h3>Omsetning</h3><div class="muted small">Ingen omsetningstall for perioden. Omsetningen per dag kommer fra kassen (Katria) og Planday.</div></div>`;
+  if (!has) return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="omsuke">${perBarHtml()}<h3>Omsetningsutvikling</h3><div class="muted small">Ingen omsetningstall for perioden. Omsetningen per dag kommer fra kassen (Katria) og Planday.</div></div>`;
   const lyName = UI.per.cmp === 'yoy' ? 'Samme periode i fjor' : cap(cmpName());
   const cols = rows.map(x => {
     const d = x.b.from, w = g === 'dag' ? wxDay(d) : null;
@@ -1533,7 +1533,7 @@ function revPeriodCardHtml(){
   });
   const legend = `<div class="rw-legend small"><span><i class="rw-k rw-cw"></i><span>${esc(r.label)}</span></span><span><i class="rw-k rw-ly"></i><span>${esc(lyName)}</span></span>${g === 'dag' ? '<span class="muted">· <span>Trykk på en dag for å skrive et dagsnotat</span></span>' : ''}</div>`;
   return `<div class="card grid home-card home-wide" style="gap:12px" data-pltour="omsuke">${perBarHtml()}${perStripHtml(H)}
-    <div class="row between"><h3>Omsetning</h3><span class="small muted">${g === 'dag' ? 'per dag' : g === 'uke' ? 'per uke' : 'per måned'}</span></div>
+    <div class="row between"><h3>Omsetningsutvikling</h3><span class="small muted">${g === 'dag' ? 'per dag' : g === 'uke' ? 'per uke' : 'per måned'}</span></div>
     ${tiles}${legend}${barChartHtml(cols, {aria: 'Omsetning per ' + g})}
     ${g === 'dag' ? noteEditorHtml(r) : notesListHtml(r)}
     <div class="small muted"><span>Netto salg (eks. mva) per dag fra kassen (Katria), ellers fra Planday.</span> ${UI.per.cmp === 'yoy' ? (r.mode === 'uke' || r.mode === 'egen' ? '<span>I fjor = samme ukedag 52 uker tilbake.</span>' : '<span>I fjor = samme kalenderperiode i fjor.</span>') : ''} <span>Prosenten sammenligner bare hele dager som finnes i begge periodene.</span></div></div>`;
@@ -1616,6 +1616,51 @@ function benchCardHtml(){
     <div class="bm-grid">${cards}</div>
     <div class="small muted"><span>Våre tall:</span> <span class="notranslate">${esc(b.mine ? b.mine.label : '–')}</span>${b.mine && b.mine.months < 12 ? ' <span>(omsetningen er regnet om til et helt år)</span>' : ''}. <span>De andre: siste årsregnskap i Regnskapsregisteret (Brønnøysundregistrene), bare hele regnskapsår. Varekost og EBITDA finnes ikke i de offentlige tallene og sammenlignes derfor ikke. Marginer sammenlignes i prosentpoeng.</span> <span>Oppdatert</span> ${new Date(b.at).toLocaleDateString('nb-NO')}.</div>`);
 }
+/* ================= FREMOVER – VERDT Å SE PÅ (øverst på Oversikt) =================
+ * For ledelsen: det som kommer de neste 14 dagene og som kan kreve en beslutning – merkedager (med omsetningen samme
+ * dag i fjor og budsjettet), værvarsler, store selskaper, bemanning mot omsetningsbudsjettet og alvorlige avvik. */
+function aheadCardHtml(o){
+  const today = C.today, end = addDays(today, 13), items = [];
+  const revOn = MODE_API && (PERMS.admin || o.plOn);
+  const pdd = (S.planday && S.planday.days) || {};
+  // Merkedager, med i fjor (samme ukedag 52 uker tilbake) og budsjett fra Planday
+  for (let d = today; d <= end; d = addDays(d, 1)){
+    const m = merkedag(d); if (!m.length) continue;
+    const ly = revOn ? dayRev(addDays(d, -364)) : null, plan = revOn && pdd[d] && pdd[d].plan != null ? pdd[d].plan : null;
+    const extra = [ly ? `<span>i fjor</span> ${kr(ly.v)}` : '', plan != null ? `<span>budsjett</span> ${kr(plan)}` : ''].filter(Boolean).join(' · ');
+    items.push({d, ico: m.some(x => x.kind === 'hd') ? '🎌' : '📅', cls: 'md', txt: `<b>${esc(m.map(x => x.name).join(', '))}</b>${extra ? ` <span class="muted">· ${extra}</span>` : ''}`});
+  }
+  // Vær de neste sju dagene
+  if (WX && WX.forecast) (WX.forecast || []).filter(f => f.date >= today && f.date <= addDays(today, 6)).forEach(f => {
+    const t = []; if (f.rain >= 5) t.push(`${nf1.format(f.rain)} mm <span>nedbør</span>`); if (f.wind != null && f.wind >= 14) t.push(`<span>sterk vind</span> (${nf0.format(f.wind)} m/s)`); if (f.tmax != null && f.tmax <= -8) t.push(`<span>kaldt</span> (${wxT(f.tmax)})`);
+    if (t.length) items.push({d: f.date, ico: (wxSym(f.symbol) || {e: '🌧️'}).e, cls: 'wx', txt: `<b>${t.join(', ')}</b> <span class="muted">– <span>kan gi færre gjester, særlig uten bordbestilling</span></span>`});
+  });
+  // Store selskaper (Easytable)
+  if (o.bookOn){ const et = (S.integrations || {}).easytable || {}; (et.days || []).filter(x => x.d >= today && x.d <= end && x.large > 0).forEach(x => items.push({d: x.d, ico: '👥', cls: 'bk', txt: `<b>${x.large} ${x.large === 1 ? '<span>stort selskap</span>' : '<span>store selskaper</span>'}</b> <span class="muted">· <span>største</span> ${x.largest} <span>pers.</span> · ${nf0.format(x.guests)} <span>gjester booket</span></span>`})); }
+  // Bemanning mot omsetningsbudsjettet: planlagte timer de neste sju dagene mot kr per time de siste fire ukene
+  if (revOn){
+    const from = addDays(today, -28), H = HRS[from + ':' + addDays(today, 13)];
+    if (!H) loadHrs(from, addDays(today, 13));
+    else if (H.days){
+      let r = 0, mm = 0; for (let d = from; d < today; d = addDays(d, 1)){ const x = dayRev(d), h = H.days[d]; if (x && h){ r += x.v; mm += h; } }
+      const avg = mm ? r / (mm / 60) : null;
+      if (avg) for (let d = today; d <= addDays(today, 6); d = addDays(d, 1)){
+        const plan = pdd[d] && pdd[d].plan, m = H.days[d]; if (!plan || !m) continue;
+        const eff = plan / (m / 60), ratio = eff / avg;
+        if (ratio < 0.75) items.push({d, ico: '🧑‍🍳', cls: 'st', txt: `<b><span>Mange timer mot budsjettet</span></b> <span class="muted">· ${hrs(m)} t <span>for</span> ${kr(plan)} = ${nf0.format(Math.round(eff))} kr/t (<span>snitt siste 4 uker</span> ${nf0.format(Math.round(avg))})</span>`});
+        else if (ratio > 1.4) items.push({d, ico: '🧑‍🍳', cls: 'st', txt: `<b><span>Få timer mot budsjettet</span></b> <span class="muted">· ${hrs(m)} t <span>for</span> ${kr(plan)} = ${nf0.format(Math.round(eff))} kr/t (<span>snitt siste 4 uker</span> ${nf0.format(Math.round(avg))})</span>`});
+      }
+    }
+  }
+  items.sort((a, b) => a.d.localeCompare(b.d));
+  // Alvorlige avvik fra Restoq-innsikt (selve kortet ligger nederst)
+  const sig = (typeof INS_SIG !== 'undefined' && INS_SIG) || [], bad = sig.filter(s => s.sev === 'kritisk' || s.sev === 'advarsel');
+  const insLine = bad.length ? `<button class="ah-row ah-ins" data-insjump><span class="ah-ico">⚠️</span><span class="ah-d"><span>Nå</span></span><span class="ah-t"><b>${bad.length} ${bad.length === 1 ? '<span>avvik krever oppmerksomhet</span>' : '<span>avvik krever oppmerksomhet</span>'}</b> <span class="muted">· ${esc(bad.slice(0, 2).map(s => s.title).join(' · '))}</span></span></button>` : '';
+  if (!items.length && !insLine) return `<div class="card grid home-card home-wide ahead" style="gap:8px"><h3>Fremover</h3><div class="muted small">Ingenting spesielt de neste 14 dagene.</div></div>`;
+  const rows = items.slice(0, 12).map(x => `<div class="ah-row ah-${x.cls}"><span class="ah-ico" aria-hidden="true">${x.ico}</span><span class="ah-d">${x.d === today ? '<b>I dag</b>' : x.d === addDays(today, 1) ? '<b>I morgen</b>' : `${cap(WD[pd(x.d).getDay()])} ${fmtD(x.d)}`}</span><span class="ah-t">${x.txt}</span></div>`).join('');
+  return `<div class="card grid home-card home-wide ahead" style="gap:8px"><div class="row between"><div><h3>Fremover – verdt å se på</h3><div class="small muted">De neste 14 dagene</div></div></div>${insLine}${rows}${items.length > 12 ? `<div class="small muted">+ ${items.length - 12} <span>til</span></div>` : ''}</div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-insjump]'); if (!b) return; e.preventDefault(); const c = document.querySelector('.card.ins'); if (c) c.scrollIntoView({behavior: 'smooth', block: 'start'}); });
 /* ================= OVERSIKT (hovedsiden) =================
  * Samler det viktigste fra modulene brukeren har tilgang til: Dispo (lager og innkjøp), Staff, Booking og P/L.
  * Har brukeren ikke tilgang til en modul, vises ingenting fra den. */
@@ -1713,19 +1758,24 @@ function vHome(){
     cards.push(`<div class="card grid home-card home-wide" style="gap:12px"><div class="row between"><h3>Økonomi</h3><button class="btn sm" data-go="pl">Åpne Økonomi</button></div>${body}</div>`);
   }
 
-  h += insH;
-  // Kassetall fra Katria (administrator og P/L-tilgang)
+  // Rekkefølgen er laget for ledelsen: først det som krever oppmerksomhet fremover, så nøkkeltallene, deretter
+  // modulene. Kalender, full værvisning og Restoq-innsikt ligger nederst.
+  h += aheadCardHtml({plOn, bookOn, dispoOn});
+  // Omsetning i dag og i går fra kassen (administrator og P/L-tilgang)
   if (MODE_API && (PERMS.admin || plOn)) h += katriaCardHtml();
-  // Omsetning for valgt periode (uke, måned, kvartal, år eller egen) mot i fjor eller forrige periode, med vær, merkedager
-  // og dagsnotater; timer og kr per time fra Planday; benchmark mot andre restauranter (samme tilgang som kassetallene)
+  // Omsetningsutvikling for valgt periode (uke, måned, kvartal, år eller egen) mot i fjor eller forrige periode, med vær,
+  // merkedager og dagsnotater; timer og kr per time fra Planday
   if (MODE_API && (PERMS.admin || plOn)) h += revPeriodCardHtml() + hoursCardHtml();
-  // Været: varsel for i dag og de neste dagene (MET) og målt vær i går
-  if (MODE_API) h += weatherCardHtml();
-  // Kalenderen øverst: bestillingsfrister, leveranser, omsetning og (med Staff-tilgang) timer og effektivitet
-  if (dispoOn) h += calHtml();
-  if (MODE_API && (PERMS.admin || plOn)) h += benchCardHtml();
   if (!cards.length) h += '<div class="card"><div class="empty">Du har ikke tilgang til noen moduler ennå. Ta kontakt med administratoren.</div></div>';
   h += `<div class="grid home-grid">${cards.join('')}</div>`;
+  // Benchmark mot andre restauranter (samme tilgang som omsetningstallene)
+  if (MODE_API && (PERMS.admin || plOn)) h += benchCardHtml();
+  // Kalender: bestillingsfrister, leveranser, omsetning og (med Staff-tilgang) timer og effektivitet
+  if (dispoOn) h += calHtml();
+  // Været i detalj (varselet står også i stripa ved klokka)
+  if (MODE_API) h += weatherCardHtml();
+  // Restoq-innsikt nederst inntil videre (alvorlige avvik vises også i «Fremover»)
+  h += insH;
   $('#view').innerHTML = h;
   if (dispoOn) bindCal();
   bindKf($('#view'));
