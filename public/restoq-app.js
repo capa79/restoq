@@ -678,7 +678,7 @@ function calHtml(){
   const stMin = {}; if (sd && sd.data) for (const x of sd.data.shifts || []) if (x.employeeId) stMin[x.date] = (stMin[x.date] || 0) + x.minutes;
   const effOf = (rev, m) => m ? rev / (m / 60) : null;
   const weekNo = d => { const t = pd(d); const x = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - dn + 3); const fy = new Date(Date.UTC(x.getUTCFullYear(), 0, 4)); return 1 + Math.round(((x - fy) / 864e5 - 3 + ((fy.getUTCDay() + 6) % 7)) / 7); };
-  let h = `<div class="card cal has-qh" data-dtour="cal">${qi('Når dere må bestille og når varene kommer, per leverandør, og omsetning per dag fra Planday når det er koblet til.', 'Bestillingsfristen er leveringsdagen minus leverandørens ledetid. Leveringsdagene hentes fra leverandørene.')}<div class="row between"><div><h3>Kalender</h3><div class="small muted">Bestillingsfrister og leveranser${hasRev || connected ? ', og omsetning fra Planday (plan og faktisk)' : ''}.</div></div>
+  let h = `<div class="card cal has-qh" data-dtour="cal"><div class="row between"><div><h3>Kalender${qi('Når dere må bestille og når varene kommer, per leverandør, og omsetning per dag fra Planday når det er koblet til.', 'Bestillingsfristen er leveringsdagen minus leverandørens ledetid. Leveringsdagene hentes fra leverandørene.', true)}</h3><div class="small muted">Bestillingsfrister og leveranser${hasRev || connected ? ', og omsetning fra Planday (plan og faktisk)' : ''}.</div></div>
     <div class="row" style="gap:6px"><button class="btn sm" data-calnav="-1" aria-label="Forrige">‹</button><button class="btn sm" data-calnav="0">I dag</button><button class="btn sm" data-calnav="1" aria-label="Neste">›</button><span class="segsm">${[1, 2, 4].map(n => `<button class="btn sm ${weeks === n ? 'on' : ''}" data-calweeks="${n}">${n === 1 ? '1 uke' : n + ' uker'}</button>`).join('')}</span>${connected ? `<button class="btn sm" id="calSync" title="Hent omsetning og plan fra Planday">↻ Planday</button>` : ''}</div></div>
     <div class="calgrid"><div class="calhead">${[1,2,3,4,5,6,0].map(d => `<div>${cap(WD[d])}</div>`).join('')}</div>`;
   for (let w = 0; w < weeks; w++){
@@ -747,9 +747,9 @@ function vDispo(){
   h += calHtml();
   // går tom først
   const crit = act.filter(r => r.status==='bestill' || r.status==='snart').sort((a,b) => (a.cover??999)-(b.cover??999)).slice(0,12);
-  h += `<div class="grid g2"><div class="card flush has-qh" data-dtour="crit">${qi('De varene som går tom først, med hvor mye dere har, hvor lenge det holder og forslag til bestilling.', '«Holder» er beregnet beholdning inkl. åpne bestillinger delt på forbruk per dag. Forslaget fyller opp til mållageret: forbruk for bestillingsrytmen + ledetid + sikkerhetsdager (aldri lenger enn holdbarheten), rundet opp til hel pakning.')}<div style="padding:14px 16px 6px"><h3>Går tom først</h3><div class="small muted">Beregnet beholdning inkl. åpne bestillinger</div></div>`;
+  h += `<div class="grid g2"><div class="card flush has-qh" data-dtour="crit"><div style="padding:14px 16px 6px"><h3>Går tom først${qi('De varene som går tom først, med hvor mye dere har, hvor lenge det holder og forslag til bestilling.', '«Holder» er beregnet beholdning inkl. åpne bestillinger delt på forbruk per dag. Forslaget fyller opp til mållageret: forbruk for bestillingsrytmen + ledetid + sikkerhetsdager (aldri lenger enn holdbarheten), rundet opp til hel pakning.', true)}</h3><div class="small muted">Beregnet beholdning inkl. åpne bestillinger</div></div>`;
   h += crit.length ? `<table><thead><tr><th>Vare</th><th class="n">Har</th><th>Holder</th><th class="n">Forslag</th></tr></thead><tbody>${crit.map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub">${r.sup} · ${esc(r.stor)} · tom ca. ${fmtD(r.runsOut)}</div></td><td class="n">${q(r.avail)} ${esc(r.unit)}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap">${coverBar(r)}<span class="tab">${coverTxt(r)}</span></div></td><td class="n"><b>${q(r.sugg)}</b></td></tr>`).join('')}</tbody></table>` : `<div class="empty">${C.cur ? 'Ingen varer er i ferd med å gå tom. 👍' : 'Vises når første telling er ført.'}</div>`;
-  h += `</div><div class="card flush has-qh" data-dtour="waste">${qi('Varer der eldste pakning går ut før lageret er brukt opp. Bruk dem i dagens rett eller som personalmat.', 'Tidligste utløpsdato fra varetellingen mot hvor mange dager beholdningen varer med dagens forbruk.')}<div style="padding:14px 16px 6px"><h3>Bruk først (svinnrisiko)</h3><div class="small muted">Eldste pakning går ut før lageret er brukt opp</div></div>`;
+  h += `</div><div class="card flush has-qh" data-dtour="waste"><div style="padding:14px 16px 6px"><h3>Bruk først (svinnrisiko)${qi('Varer der eldste pakning går ut før lageret er brukt opp. Bruk dem i dagens rett eller som personalmat.', 'Tidligste utløpsdato fra varetellingen mot hvor mange dager beholdningen varer med dagens forbruk.', true)}</h3><div class="small muted">Eldste pakning går ut før lageret er brukt opp</div></div>`;
   h += wr.length ? `<table><thead><tr><th>Vare</th><th class="n">Har</th><th>Går ut</th></tr></thead><tbody>${wr.sort((a,b)=>a.daysToExp-b.daysToExp).map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub">Bruk i dagens rett/personalmat · bestill mindre neste gang</div></td><td class="n">${q(r.stockNow)} ${esc(r.unit)}</td><td><b>${fmtD(r.expiry)}</b> <span class="small muted">(${r.daysToExp} d)</span></td></tr>`).join('')}</tbody></table>` : `<div class="empty">Ingen varer med svinnrisiko. Datoene hentes fra «tidligste utløpsdato» i varetellingen.</div>`;
   h += `</div></div>`;
   h += supRankHtml(set, act, openO);
@@ -1363,9 +1363,9 @@ function qh(calc, src, note){
   return `<span class="qh" tabindex="0" role="button" aria-label="Forklaring" data-qh="${esc(h)}">?</span>`;
 }
 /** «?» på boksene i Dispo: hva boksen viser og hvordan tallet regnes ut (samme boks som på nøkkeltallene). Tekst i <span> blir oversatt. */
-function qi(what, how){
+function qi(what, how, inline){
   const h = `<div class="qhp-s"><b>Hva viser dette?</b><div><span>${what}</span></div></div>${how ? `<div class="qhp-s"><b>Slik regnes det</b><div><span>${how}</span></div></div>` : ''}`;
-  return `<span class="qh" tabindex="0" role="button" aria-label="Forklaring" data-qh="${esc(h)}">?</span>`;
+  return `<span class="qh${inline ? ' qh-in' : ''}" tabindex="0" role="button" aria-label="Forklaring" data-qh="${esc(h)}">?</span>`;
 }
 /** Værdetaljer i en egen boks når pekeren er over et værikon (data-wxd="YYYY-MM-DD") på Oversikt */
 function wxPopHtml(d){
@@ -2105,7 +2105,7 @@ function supRankHtml(set, act, openO){
   const N = st.length > 6 ? 5 : 3;
   const pct = (a,b) => b > 0 ? ` · ${nf1.format(a / b * 100)} %` : '';
   const row = (x, val, sub) => `<li><button class="rk-row" data-go="leverandorer"><span class="rk-name" translate="no">${esc(x.name)}</span><span class="rk-val">${val}</span>${sub ? `<span class="rk-sub">${sub}</span>` : ''}</button></li>`;
-  const card = (title, hint, list, fmt, empty, tone, help) => `<div class="card rk has-qh ${tone || ''}">${help || ''}<div><h3>${title}</h3><div class="small muted">${hint}</div></div>${list.length ? `<ol class="rk-list">${list.map(x => fmt(x)).join('')}</ol>` : `<div class="small muted">${empty}</div>`}</div>`;
+  const card = (title, hint, list, fmt, empty, tone, help) => `<div class="card rk has-qh ${tone || ''}"><div><h3>${title}${help ? help.replace('class="qh"', 'class="qh qh-in"') : ''}</h3><div class="small muted">${hint}</div></div>${list.length ? `<ol class="rk-list">${list.map(x => fmt(x)).join('')}</ol>` : `<div class="small muted">${empty}</div>`}</div>`;
   const hasVol = st.some(x => x.volume > 0);
   const byVol = [...st].filter(x => x.volume > 0).sort((a,b) => b.volume - a.volume);
   const totVol = byVol.reduce((t,x) => t + x.volume, 0);
@@ -2378,7 +2378,7 @@ function auditCardHtml(where){
   const rd = auditReady(); const last = (S.audits || [])[0];
   if (where === 'oversikt' && (!rd.ok || !S.features?.readInvoice)) return '';
   const nDone = last ? Object.keys(last.done || {}).length : 0; const nF = last ? (last.report?.findings || []).length : 0;
-  return `<div class="card grid has-qh" style="gap:8px" data-dtour="audit">${qi('Claude går gjennom deres egne innkjøpstall og foreslår hvor dere kan spare: leveringsrytme, priser, gebyrer, frakt og svinn.', 'Bygger på bestillinger, fakturaer, varemottak og avskrivninger de siste 120 dagene. Besparelsene er anslag.')}<div class="row between"><h3>Revisjon av leverandører og priser</h3>${last ? `<span class="small muted"><span>Sist kjørt</span> ${fmtDL(String(last.at).slice(0, 10))}</span>` : ''}</div>
+  return `<div class="card grid has-qh" style="gap:8px" data-dtour="audit"><div class="row between"><h3>Revisjon av leverandører og priser${qi('Claude går gjennom deres egne innkjøpstall og foreslår hvor dere kan spare: leveringsrytme, priser, gebyrer, frakt og svinn.', 'Bygger på bestillinger, fakturaer, varemottak og avskrivninger de siste 120 dagene. Besparelsene er anslag.', true)}</h3>${last ? `<span class="small muted"><span>Sist kjørt</span> ${fmtDL(String(last.at).slice(0, 10))}</span>` : ''}</div>
     <div class="small muted">Claude går gjennom leverandørene, leveringsdagene, frakt og gebyrer, prisene og samme vare hos andre leverandører, og foreslår hvordan dere kan bestille smartere og billigere. Bygger bare på deres egne tall.</div>
     ${last ? `<div class="small"><b>${last.report?.savings ? `${kr(last.report.savings.monthlyLow)} – ${kr(last.report.savings.monthlyHigh)}` : ''}</b> <span class="muted">anslått besparelse per måned</span> · ${nDone} <span>av</span> ${nF} <span>tiltak gjort</span></div>` : ''}
     ${!rd.ok ? `<div class="note warn small"><div><span>Revisjonen trenger mer data:</span> ${rd.miss.map(esc).join(', ')}.</div></div>` : ''}
