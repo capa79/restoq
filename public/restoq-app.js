@@ -414,7 +414,7 @@ function compute(){
   const cur = done[0] || null, prev = done[1] || null;
   const rcv = []; const open = {};
   S.orders.forEach(o => (o.lines||[]).forEach(l => {
-    if (o.status === 'mottatt') rcv.push({id:l.id, date:o.deliveryDate, qty: l.recv != null ? l.recv : l.qty});
+    if (o.status === 'mottatt') rcv.push({id:l.id, date:o.deliveryDate, qty: l.recv != null ? l.recv : l.qty, exp: l.exp || null});
     else if (o.status === 'bestilt') open[l.id] = (open[l.id]||0) + (l.qty||0);
   }));
   // Bare bevegelser ETTER tellingsdatoen telles: varer mottatt (og fakturert) på eller før tellingen er allerede med i de talte antallene.
@@ -446,6 +446,9 @@ function compute(){
     r.avail = r.stockNow + r.open;
     r.cover = r.usageWeek > 0 ? r.avail / (r.usageWeek / 7) : null;
     r.runsOut = r.cover != null ? addDays(today, Math.floor(r.cover)) : null;
+    // Utløpsdatoer fra varemottak etter tellingen teller også (tidligste dato vinner)
+    const rx = rcv.filter(x => x.id === it.id && x.exp && (!r.countDate || x.date >= r.countDate)).map(x => x.exp);
+    if (rx.length) r.expiry = [r.expiry, ...rx].filter(Boolean).sort()[0];
     r.daysToExp = r.expiry ? daysBetween(today, r.expiry) : null;
     // Bestillingssyklus: så sjelden som lagertypen tilsier, men aldri oftere enn leverandøren leverer
     r.freq = freqFor(set, it.stor);
@@ -629,6 +632,8 @@ const D_TOUR = [
   {sel: '[data-dtour="ofilter"]', t: 'Hva vil du bestille?', x: 'Velg lagertype (kjøl, frys, tørr) og kategori. Bestillingen tar bare med varene du ser.'},
   {sel: '[data-dtour="ofoot"]', t: 'Fullfør bestillingen', x: '«Send bestilling» sender bestillingen på e-post fra Restoq (PDF og Excel vedlagt), åpner nettbutikken med lista kopiert, viser lista for telefonbestilling, eller laster ned PDF, Excel eller CSV. Bestillingen lagres som bestilt og regnes med i beholdningen og varemottaket. Hvordan hver leverandør tar imot bestillinger, velger du under Leverandører.'},
   {sel: '.kv-nav', t: 'Varemottak og kontroll', x: 'Varemottak: sjekk varene og pakkseddelen mot bestillingen når de kommer. Faktura: fakturaen matches mot bestilling og mottak, og avvik vises.'},
+  {sel: '#rcvNoOrder', t: 'Mottak uten bestilling', x: 'Kom det varer som ikke var bestilt i Restoq? Velg leverandør, søk opp varene og skriv antall. Lageret oppdateres med en gang.'},
+  {sel: '.rcvx', t: 'Ved mottak', x: 'Skriv tidligste utløpsdato per vare, mål temperaturen på kjøl- og frysevarer (varsel over 4 °C og −18 °C), ta bilde av pakkseddelen og skriv en merknad. Kom bare noe av bestillingen? Kryss av for dellevering, så står resten som åpen bestilling.'},
   {sel: '[data-dtour="wnew"]', t: 'Ny avskrivning', x: 'Registrer alt som kastes eller tas ut: brekkasje, utgått, R&D, personalmat og annet. Det trekkes fra lageret.'},
 ];
 function dTour(){
@@ -2295,35 +2300,135 @@ function vBestill(){
 
 /* ================= VAREMOTTAK ================= */
 let openOrderId = null;
+/* ---- Ekstra ved varemottak: temperatur (kjøl/frys) og bilde/PDF av pakkseddel ---- */
+const TEMP_MAX = {kjol: 4, frys: -18};
+function rcvExtrasHtml(o){
+  const its = (o.lines || []).map(l => C.items.find(r => r.id === l.id) || {});
+  const hasK = its.some(i => i.stor === 'Kjøl'), hasF = its.some(i => i.stor === 'Frys');
+  return `<div class="grid g3 rcvx" style="margin-top:12px;align-items:end">
+    ${hasK ? `<label class="f">Temperatur kjølevarer (°C)<input type="text" inputmode="decimal" id="rxK" placeholder="maks ${TEMP_MAX.kjol}" ${ro()}></label>` : ''}
+    ${hasF ? `<label class="f">Temperatur frysevarer (°C)<input type="text" inputmode="decimal" id="rxF" placeholder="maks ${TEMP_MAX.frys}" ${ro()}></label>` : ''}
+    <div class="f"><span>Pakkseddel</span><div class="row" style="gap:8px;flex-wrap:nowrap">${MODE_API ? `<label class="btn" style="cursor:pointer">📷 Ta bilde / velg fil<input type="file" id="rxFile" accept=".pdf,.png,.jpg,.jpeg,.webp,.heic" capture="environment" class="hide" ${ro()}></label>` : '<span class="small muted">Krever innlogging</span>'}<span id="rxFileName" class="small muted"></span></div></div>
+    <label class="f" style="grid-column:1/-1">Merknad (valgfritt)<input type="text" id="rxNote" placeholder="F.eks. skadet emballasje, sjåfør ventet ikke"></label>
+    <div id="rxWarn" style="grid-column:1/-1"></div></div>`;
+}
+function bindRcvExtras(){
+  let file = null;
+  const fi = $('#rxFile'); if (fi) fi.onchange = async e => { $('#rxFileName').textContent = 'Laster opp …'; file = await uploadFile(e.target); $('#rxFileName').textContent = file ? '✓ ' + file.name : ''; };
+  const tv = id => { const el = $(id); if (!el || !el.value.trim()) return null; const v = num(el.value.replace('−', '-')); return v == null ? NaN : v; };
+  const warn = () => { const k = tv('#rxK'), f = tv('#rxF'); const w = [k != null && k > TEMP_MAX.kjol && `kjølevarer ${nf1.format(k)} °C (maks ${TEMP_MAX.kjol})`, f != null && f > TEMP_MAX.frys && `frysevarer ${nf1.format(f)} °C (maks ${TEMP_MAX.frys})`].filter(Boolean); const box = $('#rxWarn'); if (box) box.innerHTML = w.length ? `<div class="note bad small"><div><b>For varmt:</b> ${w.join(' og ')}. Vurder å avvise varene eller ta det opp med leverandøren, og skriv en merknad.</div></div>` : ''; return w.length > 0; };
+  ['#rxK', '#rxF'].forEach(id => { const el = $(id); if (el) el.oninput = warn; });
+  return () => {
+    const k = tv('#rxK'), f = tv('#rxF');
+    if (Number.isNaN(k) || Number.isNaN(f)){ toast('Temperaturen må være et tall, f.eks. 3,5 eller -20.'); return false; }
+    const out = {};
+    if (k != null || f != null) out.temp = {...(k != null ? {kjol: k} : {}), ...(f != null ? {frys: f} : {})};
+    if (warn()) out.tempWarn = true;
+    if (file) out.slipFile = {id: file.id, name: file.name};
+    const note = ($('#rxNote') || {}).value?.trim(); if (note) out.rcvNote = note.slice(0, 500);
+    return out;
+  };
+}
+/** Mottak uten bestilling: velg leverandør, legg til varer og antall, lagres som mottatt med en gang. */
+function noOrderReceiptModal(){
+  const set = SET(); const sups = realSupCodes(set).sort((a,b) => supNm(a).localeCompare(supNm(b), 'nb'));
+  if (!sups.length){ toast('Legg inn leverandører først.'); return; }
+  let sup = sups[0]; const lines = [];
+  modal(`<h3>Mottak uten bestilling</h3>
+    <div class="grid g2"><label class="f">Leverandør<select id="noSup">${sups.map(c => `<option value="${esc(c)}" translate="no">${esc(supNm(c))}</option>`).join('')}</select></label><label class="f">Leveringsdato<input type="date" id="noDate" value="${C.today}" max="${C.today}"></label></div>
+    <label class="f">Legg til vare<input type="search" id="noQ" placeholder="Søk vare eller varenummer hos leverandøren" autocomplete="off"></label>
+    <div id="noHits" class="grid" style="gap:4px"></div>
+    <div id="noLines"></div>
+    <div id="noX"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Avbryt</button><button class="btn primary" id="noOk" disabled>Registrer mottatt</button></div>`, m => {
+    const items = () => C.items.filter(r => r.sup === sup && !r.discontinued);
+    const fake = {lines: []};
+    const drawX = () => { fake.lines = lines.map(l => ({id: l.id})); m.querySelector('#noX').innerHTML = lines.length ? rcvExtrasHtml(fake) : ''; ex = lines.length ? bindRcvExtras() : null; };
+    let ex = null;
+    const drawLines = () => {
+      m.querySelector('#noLines').innerHTML = lines.length ? `<div class="tblwrap"><table><thead><tr><th>Vare</th><th>Antall</th><th>Utløpsdato</th><th></th></tr></thead><tbody>${lines.map((l, i) => { const r = C.items.find(x => x.id === l.id) || {}; return `<tr><td><div class="iname" translate="no">${esc(r.name)}</div><div class="isub">${esc(r.no||'')} · ${esc(r.unit||'')}</div></td><td><input type="text" inputmode="decimal" data-nq="${i}" value="${l.qty ? String(l.qty).replace('.', ',') : ''}" style="width:90px"></td><td><input type="date" class="exp" data-nexp="${i}" value="${esc(l.exp||'')}"></td><td><button class="btn sm" data-ndel="${i}" aria-label="Fjern">✕</button></td></tr>`; }).join('')}</tbody></table></div>` : '<div class="small muted">Søk opp varene som kom, og skriv inn antall.</div>';
+      m.querySelectorAll('[data-nq]').forEach(inp => inp.onchange = () => { lines[+inp.dataset.nq].qty = Math.max(0, num(inp.value) || 0); check(); });
+      m.querySelectorAll('[data-nexp]').forEach(inp => inp.onchange = () => { lines[+inp.dataset.nexp].exp = inp.value || undefined; });
+      m.querySelectorAll('[data-ndel]').forEach(b => b.onclick = () => { lines.splice(+b.dataset.ndel, 1); drawLines(); drawX(); check(); });
+    };
+    const check = () => { m.querySelector('#noOk').disabled = !lines.some(l => l.qty > 0) || !S.canWrite; };
+    const hits = () => { const t = SUP_SEARCH_NORM(m.querySelector('#noQ').value).split(/\s+/).filter(Boolean); const box = m.querySelector('#noHits');
+      if (!t.length){ box.innerHTML = ''; return; }
+      const res = items().filter(r => { const h = SUP_SEARCH_NORM(r.name + ' ' + r.no); return t.every(x => h.includes(x)); }).slice(0, 8);
+      box.innerHTML = res.length ? res.map(r => `<button type="button" class="btn sm" style="justify-content:flex-start" data-nadd="${esc(r.id)}" translate="no">+ ${esc(r.name)} <span class="muted">· ${esc(r.no)} · ${esc(r.unit)}</span></button>`).join('') : '<div class="small muted">Ingen treff hos denne leverandøren. Nye varer legger du inn under Varer → «+ Ny vare».</div>';
+      box.querySelectorAll('[data-nadd]').forEach(b => b.onclick = () => { if (!lines.some(l => l.id === b.dataset.nadd)) lines.push({id: b.dataset.nadd, qty: 0}); m.querySelector('#noQ').value = ''; box.innerHTML = ''; drawLines(); drawX(); check(); const inp = m.querySelector(`[data-nq="${lines.findIndex(l => l.id === b.dataset.nadd)}"]`); if (inp) inp.focus(); }); };
+    m.querySelector('#noQ').oninput = hits;
+    m.querySelector('#noSup').onchange = e => { sup = e.target.value; lines.length = 0; drawLines(); drawX(); check(); hits(); };
+    drawLines(); check();
+    m.querySelector('#noOk').onclick = async () => {
+      const extra = ex ? ex() : {}; if (extra === false) return;
+      const got = lines.filter(l => l.qty > 0).map(l => { const r = C.items.find(x => x.id === l.id) || {}; return {id: l.id, qty: l.qty, recv: l.qty, price: r.price || 0, ...(l.exp ? {exp: l.exp} : {})}; });
+      const date = m.querySelector('#noDate').value || C.today;
+      await store.put('orders', uid(), {sup, orderDate: date, deliveryDate: date, status: 'mottatt', noOrder: true, lines: got, total: got.reduce((a, l) => a + l.qty * l.price, 0), ts: Date.now(), receivedTs: Date.now(), ...extra});
+      closeModal(); toast('Mottaket er registrert. Lageret er oppdatert.'); render();
+    };
+  });
+}
 function vMottak(){
   const set = SET(); const items = Object.fromEntries(C.items.map(r => [r.id, r]));
   const open = S.orders.filter(o => o.status === 'bestilt').sort((a,b) => a.deliveryDate < b.deliveryDate ? -1 : 1);
   const hist = S.orders.filter(o => o.status !== 'bestilt').sort((a,b) => (b.deliveryDate||'') < (a.deliveryDate||'') ? -1 : 1).slice(0,25);
   let h = `<div><h3>Varemottak</h3><div class="muted">Sjekk varene mot bestillingen, juster antall ved avvik og trykk «Registrer mottatt».</div></div>` + roNote();
+  h += `<div class="row"><button class="btn" id="rcvNoOrder" ${ro()}>+ Mottak uten bestilling</button><span class="small muted">For leveranser som ikke ble bestilt i Restoq, f.eks. telefonbestillinger eller varer fra en annen butikk.</span></div>`;
   if (!open.length) h += `<div class="card empty">Ingen åpne bestillinger. Bestillinger du lagrer under «Bestill» dukker opp her.</div>`;
   open.forEach(o => {
     const late = o.deliveryDate < C.today, isOpen = openOrderId === o.id;
     h += `<div class="card" style="${late?'border-left:5px solid var(--amber)':''}"><div class="row between"><div><h3>${esc(set.suppliers[o.sup]?.name || o.sup)}</h3><div class="small muted">Bestilt ${fmtDL(o.orderDate)}${o.sentVia === 'epost' ? ` · <span>sendt på e-post til</span> <span translate="no">${esc(o.sentTo || '')}</span>` : o.sentVia === 'nettbutikk' ? ' · <span>via nettbutikk</span>' : o.sentVia === 'telefon' ? ' · <span>på telefon</span>' : ''} · forventet ${fmtDL(o.deliveryDate)}${late?' · <b style="color:var(--amber)">forsinket / ikke registrert</b>':''} · ${o.lines.length} varer · ${kr(o.total)}</div></div>
       <button class="btn ${isOpen?'':'primary'}" data-open="${o.id}">${isOpen?'Lukk':'Ta imot varer'}</button></div>`;
     if (isOpen){
-      h += `<div class="tblwrap" style="margin-top:12px"><table><thead><tr><th>Vare</th><th class="n">Bestilt</th><th>Mottatt</th></tr></thead><tbody>${o.lines.map((l,i) => { const it = items[l.id] || {name:l.id, unit:''}; const rv = l.recv != null ? l.recv : l.qty; return `<tr><td><div class="iname">${esc(it.name)}</div><div class="isub">Varenr ${esc(it.no||'')} · ${esc(it.unit)}</div></td><td class="n">${q(l.qty)}</td><td><div class="stepper"><button data-rs="-1" data-i="${i}" ${ro()}>−</button><input id="rv-${o.id}-${i}" inputmode="decimal" data-rv="${i}" value="${nf1.format(rv).replace(/\s/g,'')}" style="${rv!==l.qty?'color:var(--amber)':''}" ${ro()}><button data-rs="1" data-i="${i}" ${ro()}>+</button></div></td></tr>`; }).join('')}</tbody></table></div>
-      <div class="row" style="margin-top:12px"><label class="f" style="max-width:220px">Faktisk leveringsdato<input type="date" id="rcvDate" value="${C.today}"></label><div style="flex:1"></div><button class="btn danger" id="ordCancel" ${ro()}>Kanseller bestilling</button><button class="btn primary lg" id="ordRecv" ${ro()}>Registrer mottatt</button></div>`;
+      h += `<div class="tblwrap" style="margin-top:12px"><table><thead><tr><th>Vare</th><th class="n">Bestilt</th><th>Mottatt</th><th>Tidligste utløpsdato</th></tr></thead><tbody>${o.lines.map((l,i) => { const it = items[l.id] || {name:l.id, unit:''}; const rv = l.recv != null ? l.recv : l.qty; return `<tr><td><div class="iname">${esc(it.name)}</div><div class="isub">Varenr ${esc(it.no||'')} · ${esc(it.unit)}</div></td><td class="n">${q(l.qty)}</td><td><div class="stepper"><button data-rs="-1" data-i="${i}" ${ro()}>−</button><input id="rv-${o.id}-${i}" inputmode="decimal" data-rv="${i}" value="${nf1.format(rv).replace(/\s/g,'')}" style="${rv!==l.qty?'color:var(--amber)':''}" ${ro()}><button data-rs="1" data-i="${i}" ${ro()}>+</button></div></td><td><input type="date" class="exp" data-rexp="${i}" value="${esc(l.exp||'')}" min="${C.today}" aria-label="Tidligste utløpsdato" ${ro()}></td></tr>`; }).join('')}</tbody></table></div>
+      ${rcvExtrasHtml(o)}
+      <div class="row" style="margin-top:12px"><label class="f" style="max-width:220px">Faktisk leveringsdato<input type="date" id="rcvDate" value="${C.today}"></label><label class="row small" style="gap:8px;max-width:340px"><input type="checkbox" id="rcvPart" ${ro()}> <span>Dellevering – resten kommer senere og står som åpen bestilling</span></label><div style="flex:1"></div><button class="btn danger" id="ordCancel" ${ro()}>Kanseller bestilling</button><button class="btn primary lg" id="ordRecv" ${ro()}>Registrer mottatt</button></div>`;
     }
     h += `</div>`;
   });
-  h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Historikk</h3></div>${hist.length ? `<table><thead><tr><th>Levert</th><th>Leverandør</th><th class="n">Varer</th><th class="n">Verdi</th><th>Status</th><th></th></tr></thead><tbody>${hist.map(o => `<tr><td>${fmtDL(o.deliveryDate)}</td><td translate="no">${esc(supNm(o.sup))}</td><td class="n">${o.lines.length}</td><td class="n">${kr(o.total)}</td><td>${o.status==='mottatt'?'<span class="pill p-ok">Mottatt</span>':'<span class="pill p-behov">Kansellert</span>'}</td><td class="n"><button class="btn sm" data-undo="${o.id}" ${ro()}>Angre</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Ingen mottak registrert ennå.</div>'}</div>`;
+  h += `<div class="card flush"><div style="padding:14px 16px 6px"><h3>Historikk</h3></div>${hist.length ? `<table><thead><tr><th>Levert</th><th>Leverandør</th><th class="n">Varer</th><th class="n">Verdi</th><th>Status</th><th></th></tr></thead><tbody>${hist.map(o => `<tr><td>${fmtDL(o.deliveryDate)}</td><td translate="no">${esc(supNm(o.sup))}</td><td class="n">${o.lines.length}</td><td class="n">${kr(o.total)}</td><td>${o.status==='mottatt'?'<span class="pill p-ok">Mottatt</span>':'<span class="pill p-behov">Kansellert</span>'}${o.noOrder ? ' <span class="pill p-behov">Uten bestilling</span>' : ''}${o.partOf ? ' <span class="pill p-tell">Dellevering</span>' : ''}${o.tempWarn ? ' <span class="pill p-bestill" title="Temperatur over grensen ved mottak">Temp.</span>' : ''}${o.temp && (o.temp.kjol != null || o.temp.frys != null) ? `<div class="isub">${o.temp.kjol != null ? 'kjøl ' + nf1.format(o.temp.kjol) + ' °C' : ''}${o.temp.kjol != null && o.temp.frys != null ? ' · ' : ''}${o.temp.frys != null ? 'frys ' + nf1.format(o.temp.frys) + ' °C' : ''}</div>` : ''}${o.rcvNote ? `<div class="isub">${esc(o.rcvNote)}</div>` : ''}${o.slipFile ? `<div class="isub"><a href="/api/files/${encodeURIComponent(o.slipFile.id)}" target="_blank" rel="noopener">📄 Pakkseddel</a></div>` : ''}</td><td class="n"><button class="btn sm" data-undo="${o.id}" ${ro()}>Angre</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Ingen mottak registrert ennå.</div>'}</div>`;
   $('#view').innerHTML = h;
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { openOrderId = openOrderId === b.dataset.open ? null : b.dataset.open; render(); });
+  const rno = $('#rcvNoOrder'); if (rno) rno.onclick = () => noOrderReceiptModal();
   const o = open.find(x => x.id === openOrderId);
   if (o){
     const work = JSON.parse(JSON.stringify(o));
     const setRv = (i, v) => { work.lines[i].recv = Math.max(0, Math.round(v*100)/100); const el = document.getElementById(`rv-${o.id}-${i}`); el.value = nf1.format(work.lines[i].recv).replace(/\s/g,''); el.style.color = work.lines[i].recv !== work.lines[i].qty ? 'var(--amber)' : ''; };
     document.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => { const i = +b.dataset.i; const l = work.lines[i]; const step = (C.items.find(r=>r.id===l.id)||{}).pack || 1; setRv(i, (l.recv != null ? l.recv : l.qty) + step*Number(b.dataset.rs)); });
     document.querySelectorAll('[data-rv]').forEach(inp => inp.onchange = () => setRv(+inp.dataset.rv, num(inp.value) || 0));
-    $('#ordRecv').onclick = async () => { work.lines.forEach(l => { if (l.recv == null) l.recv = l.qty; }); work.status = 'mottatt'; work.deliveryDate = $('#rcvDate').value || C.today; work.receivedTs = Date.now(); const id = work.id; delete work.id; await store.put('orders', id, work); openOrderId = null; toast('Varemottak registrert. Lageret er oppdatert.'); };
+    document.querySelectorAll('[data-rexp]').forEach(inp => inp.onchange = () => { work.lines[+inp.dataset.rexp].exp = inp.value || undefined; });
+    const ex = bindRcvExtras(o.id);
+    $('#ordRecv').onclick = async () => {
+      const extra = ex(); if (extra === false) return;
+      work.lines.forEach(l => { if (l.recv == null) l.recv = l.qty; if (!l.exp) delete l.exp; });
+      const date = $('#rcvDate').value || C.today; const id = work.id; delete work.id;
+      const part = $('#rcvPart').checked && work.lines.some(l => l.recv < l.qty - 1e-6);
+      if (part){
+        // Dellevering: det som kom, blir et eget mottak. Resten står igjen som åpen bestilling.
+        const got = work.lines.filter(l => l.recv > 0).map(l => ({...l, qty: l.recv}));
+        const rest = work.lines.filter(l => l.qty - l.recv > 1e-6).map(l => { const {recv, exp, ...x} = l; return {...x, qty: Math.round((l.qty - l.recv) * 100) / 100}; });
+        if (!got.length){ toast('Ingen varer er registrert som mottatt.'); work.id = id; return; }
+        await store.put('orders', uid(), {...work, ...extra, lines: got, status: 'mottatt', deliveryDate: date, receivedTs: Date.now(), partOf: id, total: got.reduce((a, l) => a + l.qty * (l.price || 0), 0)});
+        await store.put('orders', id, {...o, id: undefined, lines: rest, total: rest.reduce((a, l) => a + l.qty * (l.price || 0), 0), partial: (o.partial || 0) + 1});
+        openOrderId = null; toast(`Dellevering registrert. ${rest.length} ${rest.length === 1 ? 'vare står' : 'varer står'} fortsatt som åpen bestilling.`); return;
+      }
+      work.status = 'mottatt'; work.deliveryDate = date; work.receivedTs = Date.now(); Object.assign(work, extra);
+      await store.put('orders', id, work); openOrderId = null; toast(extra.tempWarn ? 'Varemottak registrert – temperaturen var over grensen, og det er notert.' : 'Varemottak registrert. Lageret er oppdatert.');
+    };
     $('#ordCancel').onclick = () => confirmBox('Kansellere bestillingen?', 'Varene fjernes fra åpne ordre og kommer tilbake som forslag.', 'Kanseller', async () => { const id = work.id; delete work.id; work.status = 'kansellert'; await store.put('orders', id, work); openOrderId = null; });
   }
-  document.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => confirmBox('Angre?', 'Bestillingen blir åpen igjen, og mottatte varer trekkes ut av lageret til den registreres på nytt.', 'Angre', async () => { const x = JSON.parse(JSON.stringify(S.orders.find(o => o.id === b.dataset.undo))); const id = x.id; delete x.id; x.status = 'bestilt'; await store.put('orders', id, x); }));
+  document.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => confirmBox('Angre?', 'Bestillingen blir åpen igjen, og mottatte varer trekkes ut av lageret til den registreres på nytt.', 'Angre', async () => {
+    const x = JSON.parse(JSON.stringify(S.orders.find(o => o.id === b.dataset.undo))); const id = x.id; delete x.id;
+    const parent = x.partOf ? S.orders.find(o => o.id === x.partOf && o.status === 'bestilt') : null;
+    if (x.noOrder){ await store.del('orders', id); return; } // mottak uten bestilling: fjernes
+    if (parent){ // dellevering: legg antallene tilbake i den åpne bestillingen
+      const p = JSON.parse(JSON.stringify(parent)); const pid = p.id; delete p.id;
+      x.lines.forEach(l => { const m = p.lines.find(y => y.id === l.id); if (m) m.qty = Math.round((m.qty + l.qty) * 100) / 100; else p.lines.push({id: l.id, qty: l.qty, price: l.price}); });
+      p.total = p.lines.reduce((a, l) => a + l.qty * (l.price || 0), 0);
+      await store.put('orders', pid, p); await store.del('orders', id); return;
+    }
+    x.status = 'bestilt'; ['temp','tempWarn','slipFile','rcvNote'].forEach(k => delete x[k]); await store.put('orders', id, x); }));
 }
 
 /* ================= VARETELLING ================= */
