@@ -1969,7 +1969,7 @@ function vHome(){
     cards.unshift(`<div class="card grid home-card home-wide" style="gap:12px" data-pltour="booking"><div class="row between"><h3>Booking</h3><button class="btn sm" data-go="booking">Åpne Booking</button></div>${body}</div>`);
   }
 
-  // Rekkefølgen er laget for ledelsen: nøkkeltallene først (omsetning, omsetning og timer), så Booking, Dispo og lager og Benchmark.
+  // Rekkefølgen er laget for ledelsen: nøkkeltallene først (omsetning, omsetning og timer), så Booking og Dispo og lager. Benchmark står under Økonomi.
   // Omsetning i dag og i går fra kassen (administrator og P/L-tilgang)
   if (MODE_API && (PERMS.admin || plOn)) h += katriaCardHtml();
   // Omsetningsutvikling for valgt periode (uke, måned, kvartal, år eller egen) mot i fjor eller forrige periode, med vær,
@@ -1978,9 +1978,7 @@ function vHome(){
   if (!cards.length) h += '<div class="card"><div class="empty">Du har ikke tilgang til noen moduler ennå. Ta kontakt med administratoren.</div></div>';
   // Booking først, så Dispo og lager
   h += `<div class="grid home-grid">${cards.join('')}</div>`;
-  // Benchmark mot andre restauranter (samme tilgang som omsetningstallene)
-  if (MODE_API && (PERMS.admin || plOn)) h += benchCardHtml();
-  // Personal, Økonomi, Neste 14 dager, Kalender og Vær vises ikke lenger på Oversikt (desember 2026); været står i stripa ved
+  // Benchmark, Personal, Økonomi, Neste 14 dager, Kalender og Vær vises ikke lenger på Oversikt (desember 2026); været står i stripa ved
   // klokka og over dagene i grafen, med detaljer når pekeren er over ikonet.
   // Restoq-innsikt vises ikke på Oversikt (den ligger på Økonomi); insH regnes likevel ut for stjernene på nøkkeltallene
   $('#view').innerHTML = h;
