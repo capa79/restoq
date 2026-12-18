@@ -1692,13 +1692,15 @@ function staffCardHtml(){
   const per = `<span class="small muted card-per"><span>Uke ${isoWeek(pd(from))}</span> <span class="notranslate">· ${fmtD(from)}–${fmtD(to)}${pd(from).getFullYear()}</span></span>`;
   return `<div class="card grid home-card" style="gap:12px"><div class="row between"><div class="row" style="gap:10px;align-items:baseline"><h3>Personal</h3>${per}</div><button class="btn sm" data-go="staff">Åpne Personal</button></div>${body}</div>`;
 }
+/** Fornavnet til den innloggede (fra navnet på brukeren, ellers ingenting – e-postadressen brukes ikke) */
+function firstName(){ const n = String((BOOT && BOOT.name) || (S.me && S.me.name) || '').trim(); return n && !n.includes('@') ? n.split(/\s+/)[0] : ''; }
 function vHome(){
   const today = C.today;
   const dispoOn = !NO_RESTOQ && !PL_ONLY;
   const staffOn = !!(MODE_API && BOOT && BOOT.staffPlan), plOn = !!(MODE_API && BOOT && BOOT.pl), bookOn = !!(MODE_API && BOOT && BOOT.easytable);
   // Restoq-innsikt først (regner ut avvikene, som også gir stjernene på nøkkeltallskortene)
   const insH = dispoOn ? insightsCardHtml() : '';
-  let h = `<div class="row between"><div><h2>God ${greet()}</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</div></div>
+  let h = `<div class="row between"><div><h2>God ${greet()}${firstName() ? `, <span class="notranslate">${esc(firstName())}</span>` : ''}</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)}</div></div>
     <div class="row head-acts">${MODE_API ? wxStripHtml() : ''}${clockHtml()}</div></div>`;
   if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
   const cards = [];
