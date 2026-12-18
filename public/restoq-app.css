@@ -762,8 +762,11 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 .card.has-qh{position:relative}
 .card.has-qh h3{padding-right:26px}
 .card.has-qh > .qh{top:12px;right:12px}
-.qh-pop{width:280px;background:#2B6E54;color:#fff;border-color:#2B6E54;gap:8px}
+/* Forklaringsboksen bruker stedets hovedfarge (fra hjemmesiden/logoen); i mørk modus hvit tekst på mørkere grå */
+.qh-pop{width:280px;background:var(--head);color:var(--head-ink);border-color:var(--head);gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+:root[data-theme="dark"] .qh-pop{background:#2A3230;color:#fff;border-color:#3A4441}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .qh-pop{background:#2A3230;color:#fff;border-color:#3A4441}}
 .qh-pop .qhp-s b{display:block;margin-bottom:2px}
-.qh-pop .muted{color:rgba(255,255,255,.8)!important}
+.qh-pop .muted{color:inherit!important;opacity:.8}
 @media (max-width:560px){.qh{top:6px;right:6px;width:18px;height:18px;line-height:15px;font-size:11px}}
 .wrap.greet{margin:0 auto 16px}
