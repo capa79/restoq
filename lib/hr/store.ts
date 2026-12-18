@@ -14,6 +14,12 @@ import type { Employee, HrRun, HrSettings } from "./types";
 export const HR_COL = "hr";
 const KEEP_RUNS = 20;
 
+/** Demokunde (orgs.modules.demo): bare fiktive data. Restoq-admin som har åpnet kunden, får da se Personal. */
+export async function isDemoOrg(orgId: number): Promise<boolean> {
+  const r = (await (await db()).query("SELECT modules FROM orgs WHERE id = $1", [orgId])).rows[0];
+  return !!r && r.modules?.demo === true;
+}
+
 export async function hrEnabled(orgId: number): Promise<boolean> {
   const r = (await (await db()).query("SELECT modules FROM orgs WHERE id = $1", [orgId])).rows[0];
   return !!r && r.modules?.hr !== false;
@@ -22,13 +28,17 @@ export async function hrEnabled(orgId: number): Promise<boolean> {
 /** Sidene i Personal som styres per bruker (Vaktplan styres av perms.staff og krever Planday) */
 export type HrArea = "kontroll" | "ansatte" | "kontrakt";
 export function hrAreas(u: Pick<CurrentUser, "role" | "perms">): Record<HrArea, boolean> & { admin: boolean } {
-  const owner = u.role === "owner";
+  // Restoq-admin kommer bare hit for demokunder (canUseHr), og har da alt som kundens administrator
+  const owner = u.role === "owner" || u.role === "admin";
   return { admin: owner, kontroll: owner || !!u.perms?.hrCheck, ansatte: owner || !!u.perms?.hrEmployees, kontrakt: owner || !!u.perms?.hrContract };
 }
 
 /** Modulen er på for kunden, og brukeren har minst én av sidene Kontroll, Ansatte og Kontraktsautomat */
 export async function canUseHr(u: Pick<CurrentUser, "role" | "org_id" | "perms">): Promise<boolean> {
-  if (!u.org_id || (u.role !== "owner" && u.role !== "staff")) return false;
+  if (!u.org_id) return false;
+  // Restoq-admin har ikke tilgang til personopplysninger hos kundene – bare hos demokunder med fiktive ansatte
+  if (u.role === "admin") return (await isDemoOrg(u.org_id)) && (await hrEnabled(u.org_id));
+  if (u.role !== "owner" && u.role !== "staff") return false;
   const a = hrAreas(u);
   return (a.kontroll || a.ansatte || a.kontrakt) && (await hrEnabled(u.org_id));
 }
@@ -43,7 +53,8 @@ export async function hrUser(req: Request, write = false, need?: (HrArea | "admi
     if (!need.some((k) => a[k])) return json({ error: "Du har ikke tilgang til denne delen av Personal. Kundens administrator gir tilgang under Innstillinger → Brukere." }, 403);
   }
   // Personalregisteret krever tofaktor (lib/mfa.ts): bekreftet økt de siste HR_MFA_HOURS timene
-  const mfa = hrMfaState(u);
+  // (Demokunden, åpnet av Restoq-admin: fiktive data, ingen tofaktor)
+  const mfa = u.role === "admin" ? "ok" : hrMfaState(u);
   if (mfa !== "ok") return json({ error: mfa === "setup" ? "Personal krever tofaktorinnlogging. Sett det opp først." : "Bekreft med koden fra autentiseringsappen for å åpne Personal.", mfa }, 403);
   return u;
 }

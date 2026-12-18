@@ -255,6 +255,8 @@ export async function seedDemo(orgId: number, by: { id: number | null; label: st
   const jitter = (a: number) => 1 + (rand() * 2 - 1) * a;
 
   await p.query("DELETE FROM docs WHERE org_id = $1 AND col IN ('waste','orders','counts','slips','invoices','adjust','audits','expiry')", [orgId]);
+  // Kunder laget som demokunde (notatet fra «+ Demokunde») merkes som demo, så Restoq-admin kan vise Personal med de fiktive ansatte
+  await p.query("UPDATE orgs SET modules = jsonb_set(COALESCE(modules, '{}'::jsonb), '{demo}', 'true'::jsonb) WHERE id = $1 AND note LIKE 'Demokunde med fiktive data%'", [orgId]);
   await p.query("DELETE FROM docs WHERE org_id = $1 AND col = 'config' AND id IN ('settings','items','kapasitet')", [orgId]);
   await p.query("DELETE FROM docs WHERE org_id = $1 AND col = 'hr' AND id LIKE 'emp:demo-%'", [orgId]);
 

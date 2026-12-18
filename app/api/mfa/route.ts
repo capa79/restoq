@@ -8,5 +8,5 @@ export async function GET(req: Request) {
   const u = await mfaUser(req, false);
   if (u instanceof Response) return u;
   const t = await userTotp(u.id);
-  return json({ enabled: t.enabled, required: await canUseHr(u), state: hrMfaState(u), recoveryLeft: t.recovery.length });
+  return json({ enabled: t.enabled, required: u.role !== "admin" && (await canUseHr(u)), state: hrMfaState(u), recoveryLeft: t.recovery.length });
 }

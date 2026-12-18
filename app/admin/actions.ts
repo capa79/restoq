@@ -219,7 +219,7 @@ export async function createDemoAction(form: FormData) {
   if (email && !EMAIL_RE.test(email)) go(form, { feil: "E-posten for demo-innloggingen er ikke gyldig." });
   const p = await db();
   const slug = await uniqueSlug(str(form, "slug", 40) || name);
-  const id = Number((await p.query("INSERT INTO orgs (name, slug, website, orgnr, note) VALUES ($1, $2, '', '', $3) RETURNING id", [name, slug, "Demokunde med fiktive data (ikke en ekte kunde)."])).rows[0].id);
+  const id = Number((await p.query("INSERT INTO orgs (name, slug, website, orgnr, note, modules) VALUES ($1, $2, '', '', $3, '{\"demo\": true}'::jsonb) RETURNING id", [name, slug, "Demokunde med fiktive data (ikke en ekte kunde)."])).rows[0].id);
   const lines: string[] = [];
   if (email) {
     try {
