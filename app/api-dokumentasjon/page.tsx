@@ -47,13 +47,36 @@ const ex2 = `curl -X POST https://restoq.no/api/v1/packing-slips \\
     "lines": [ { "itemNo": "545657", "qty": 6 }, { "itemNo": "2474740", "qty": 40 } ]
   }'`;
 
+const ex3 = `curl "https://restoq.no/api/v1/stock?status=bestill&supplier=SG" \\
+  -H "Authorization: Bearer rq_xxxxxxxxxxxxxxxxxxxxxxxx"
+
+{
+  "asOf": "2026-12-18",
+  "lastCount": { "id": "mx8f2k…", "date": "2026-12-04" },
+  "expectedSalesPerWeek": { "value": 105080, "source": "ukesalg" },
+  "totals": { "items": 12, "value": 92.48, "toOrder": 12, "suggestedValue": 5262.58 },
+  "items": [ {
+    "itemId": "SG-545657", "name": "SMØR 500G", "unit": "stk", "storageType": "Kjøl",
+    "onHand": 3.2, "openOrders": 0, "usagePerWeek": 9.5, "coverDays": 2,
+    "reorderPoint": 6.79, "targetStock": 10.18, "suggestedQty": 7, "status": "bestill", …
+  } ]
+}`;
+const ex4 = `curl -X POST https://restoq.no/api/v1/counts \\
+  -H "Authorization: Bearer rq_xxxxxxxxxxxxxxxxxxxxxxxx" -H "Content-Type: application/json" \\
+  -d '{ "date": "2026-12-18",
+        "lines": [ { "itemId": "SG-545657", "qty": 6, "expiry": "2026-12-28" },
+                   { "supplier": "SG", "itemNo": "2474740", "qty": 24 } ] }'`;
+const ex5 = `curl -X POST https://restoq.no/api/v1/waste \\
+  -H "Authorization: Bearer rq_xxxxxxxxxxxxxxxxxxxxxxxx" -H "Content-Type: application/json" \\
+  -d '{ "itemId": "SG-545657", "qty": 2, "reason": "Utgått på dato", "comment": "Kjøl 2" }'`;
+
 export default function ApiDocs() {
   return (
     <div className="site">
       <SiteNav links={false} />
       <main className="doc" data-no-translate>
         <h1>Restoq API v1</h1>
-        <p>Med API-et kan skannere, EDI-løsninger og andre systemer registrere leverandørfakturaer og pakksedler i Restoq. Restoq matcher dem automatisk mot bestilling og varemottak. Godkjenning, sending til regnskap og betaling gjøres av leder i appen.</p>
+        <p>Med API-et kan skannere, EDI-løsninger, kassesystemer og andre systemer registrere leverandørfakturaer, pakksedler, varetellinger og avskrivninger i Restoq, og hente lagerbeholdning og bestillingsforslag. Restoq matcher dem automatisk mot bestilling og varemottak. Godkjenning, sending til regnskap og betaling gjøres av leder i appen.</p>
 
         <p><a href="/api-dokumentasjon/swagger"><b>Åpne interaktiv dokumentasjon (Swagger)</b></a> · <a href="/openapi.yaml" download>Last ned OpenAPI-spesifikasjonen (YAML)</a></p>
 
@@ -72,6 +95,12 @@ export default function ApiDocs() {
             <tr><td><code>POST /api/v1/packing-slips</code></td><td>Registrer pakkseddel, valgfritt med varemottak.</td></tr>
             <tr><td><code>GET /api/v1/orders?status=bestilt</code></td><td>Bestillinger med linjer (for å koble skannede dokumenter).</td></tr>
             <tr><td><code>GET /api/v1/items</code></td><td>Varekatalog: leverandør, varenummer, navn, enhet og avtalt pris.</td></tr>
+            <tr><td><code>GET /api/v1/stock</code></td><td>Beregnet beholdning, dekning og bestillingsforslag per vare (filter: supplier, storageType, status, active, q).</td></tr>
+            <tr><td><code>GET /api/v1/stock/:itemId</code></td><td>Beholdning og forslag for én vare.</td></tr>
+            <tr><td><code>GET /api/v1/counts</code></td><td>Varetellinger (filter: status, from, to). <code>/api/v1/counts/:id</code> gir linjene.</td></tr>
+            <tr><td><code>POST /api/v1/counts</code></td><td>Send inn talte antall. Tellingen må signeres i appen før den gjelder.</td></tr>
+            <tr><td><code>GET /api/v1/waste</code></td><td>Avskrivninger med summer per type (filter: from, to, itemId, reason, type).</td></tr>
+            <tr><td><code>POST /api/v1/waste</code></td><td>Registrer avskrivning, én eller inntil 200 om gangen.</td></tr>
           </tbody>
         </table>
 
@@ -99,6 +128,15 @@ export default function ApiDocs() {
         <pre>{ex2}</pre>
         <p>Med <code>"receive": true</code> registreres varemottaket på den åpne bestillingen med pakkseddelens antall. Varer som står på bestillingen, men ikke på pakkseddelen, registreres som 0 mottatt.</p>
 
+        <h2>Lager</h2>
+        <p><code>GET /api/v1/stock</code> gir de samme tallene som Varer og Bestill i appen. Beholdningen regnes ut fra siste signerte telling (eller nyere manuell justering): talt − avskrevet − beregnet forbruk + mottatt siden da. Forbruket bygger på faktisk forbruk mellom tellinger, manuelt forbruk eller innkjøpshistorikk, skalert med forventet matsalg. Hver vare får status <code>bestill</code>, <code>snart</code>, <code>ok</code>, <code>tell</code> (ikke talt) eller <code>behov</code> (bestilles ved behov), og et forslag i hele pakninger.</p>
+        <pre>{ex3}</pre>
+        <p><b>Varetelling:</b> <code>POST /api/v1/counts</code> lagrer tellingen som <code>pågår</code>. Den påvirker ikke beholdningen før en ansvarlig har fullført og signert den i appen (Varer → Varetelling). Det kan bare være én påbegynt telling om gangen; finnes det en, svarer API-et <code>409</code>. Med <code>"mergeIntoOpen": true</code> fylles antallene inn i den påbegynte tellingen, og varer som allerede er talt, hoppes over med mindre <code>"overwrite": true</code>.</p>
+        <pre>{ex4}</pre>
+        <p><b>Avskrivning:</b> trekkes fra beholdningen med en gang. Verdien regnes ut fra varens innpris. Årsaker: Brekkasje, Utgått på dato, Bedervet / feil oppbevaring, Feil i produksjon, Overproduksjon, Returnert av gjest, R&amp;D (menytesting), Personalmat, Representasjon, Annet. Personalmat og representasjon er uttak og holdes utenfor svinnet.</p>
+        <pre>{ex5}</pre>
+        <p>Varen angis med <code>itemId</code> fra <code>GET /api/v1/items</code>, eller med <code>supplier</code> + <code>itemNo</code>. Alle registreringer logges i hendelsesloggen med navnet på API-nøkkelen.</p>
+
         <h2>Regnskap (Tripletex)</h2>
         <p>Når leder har koblet Restoq til Tripletex (Innstillinger → Regnskap), sendes godkjente fakturaer til bilagsmottaket i Tripletex for bokføring. Leverandørfakturaer som allerede ligger i Tripletex, for eksempel EHF, hentes inn og matches i stedet for å sendes på nytt. Når fakturaen er bokført i Tripletex, kan den godkjennes og legges til betaling derfra via Restoq. Selve utbetalingen skjer gjennom banken som er koblet til Tripletex.</p>
 
@@ -108,6 +146,7 @@ export default function ApiDocs() {
           <tbody>
             <tr><td>401</td><td>Mangler eller ugyldig API-nøkkel.</td></tr>
             <tr><td>404</td><td>Fant ikke ressursen.</td></tr>
+            <tr><td>409</td><td>Det finnes allerede en påbegynt varetelling (se <code>countId</code>).</td></tr>
             <tr><td>422</td><td>Ugyldige data, f.eks. ukjent leverandør eller duplikat. Se <code>message</code>.</td></tr>
           </tbody>
         </table>

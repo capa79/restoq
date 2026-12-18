@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
   title: Restoq API
-  version: "1.0.0"
+  version: "1.1.0"
   summary: Fakturaer, pakksedler, bestillinger og varekatalog for barer og restauranter.
   description: |
     Med Restoq API v1 kan skannere, EDI-løsninger, regnskapsbyråer og andre systemer
-    registrere leverandørfakturaer og pakksedler i Restoq, og lese bestillinger og varekatalog.
+    registrere leverandørfakturaer, pakksedler, varetellinger og avskrivninger i Restoq, og lese bestillinger,
+    varekatalog og beregnet lagerbeholdning med bestillingsforslag.
     Restoq matcher fakturaer automatisk mot bestilling og varemottak (trevei-matching).
     Godkjenning, sending til regnskap (Tripletex) og betaling gjøres av kundens leder i appen –
     ikke via API-et.
@@ -37,6 +38,8 @@ tags:
     description: Bestillinger med linjer (for å koble skannede dokumenter)
   - name: Varer
     description: Varekatalog med avtalte priser
+  - name: Lager
+    description: Beholdning, bestillingsforslag, varetellinger og avskrivninger
   - name: System
     description: Driftsstatus
 security:
@@ -224,6 +227,230 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/Item" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/stock:
+    get:
+      tags: [Lager]
+      operationId: listStock
+      summary: Beholdning og bestillingsforslag
+      description: |
+        Beregnet beholdning per vare – samme tall som Varer og Bestill i appen. Beholdningen regnes ut fra siste
+        signerte telling (eller nyere manuell justering): talt − avskrevet − beregnet forbruk + mottatt siden da.
+        Forbruket bygger på faktisk forbruk mellom tellinger, manuelt forbruk eller innkjøpshistorikk, skalert med
+        forventet matsalg per uke. Status: `bestill` (dekker ikke ledetid + intervall), `snart` (innenfor sikkerhetsmarginen),
+        `ok`, `tell` (ikke talt) og `behov` (varen bestilles ved behov, gir ikke forslag).
+      parameters:
+        - { name: supplier, in: query, required: false, description: Leverandørkode, schema: { type: string } }
+        - { name: storageType, in: query, required: false, schema: { $ref: "#/components/schemas/StorageType" } }
+        - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/StockStatus" } }
+        - { name: active, in: query, required: false, description: "true = bare varer som bestilles fast", schema: { type: boolean } }
+        - { name: q, in: query, required: false, description: Søk i varenavn og varenummer, schema: { type: string } }
+      responses:
+        "200":
+          description: Beholdning for alle varer som passer filteret
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  asOf: { type: string, format: date, description: Dagens dato i norsk tid }
+                  lastCount: { $ref: "#/components/schemas/CountRef" }
+                  expectedSalesPerWeek: { $ref: "#/components/schemas/ExpectedSales" }
+                  totals:
+                    type: object
+                    properties:
+                      items: { type: integer }
+                      value: { type: number, description: Lagerverdi (beholdning × innpris) }
+                      toOrder: { type: integer, description: Varer med status bestill }
+                      suggestedValue: { type: number, description: Verdi av alle bestillingsforslag }
+                  items: { type: array, items: { $ref: "#/components/schemas/StockItem" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/stock/{itemId}:
+    get:
+      tags: [Lager]
+      operationId: getStockItem
+      summary: Beholdning for én vare
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string, examples: [SG-545657] } }
+      responses:
+        "200":
+          description: Varen
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/StockItem" }
+                  - type: object
+                    properties:
+                      asOf: { type: string, format: date }
+                      lastCount: { $ref: "#/components/schemas/CountRef" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/counts:
+    get:
+      tags: [Lager]
+      operationId: listCounts
+      summary: List varetellinger
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [pågår, fullført] } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Inntil 200 tellinger, nyeste først (uten linjer)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  counts: { type: array, items: { $ref: "#/components/schemas/Count" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Lager]
+      operationId: createCount
+      summary: Send inn talte antall
+      description: |
+        Lagrer tellingen som `pågår`. Den påvirker ikke beholdningen før en ansvarlig har fullført og signert den i
+        appen (Varer → Varetelling). Samme vare på flere linjer legges sammen, og tidligste utløpsdato brukes.
+        Det kan bare være én påbegynt telling om gangen: finnes det en, svarer API-et 409, med mindre
+        `mergeIntoOpen` er `true`. Da fylles antallene inn i den påbegynte tellingen (som beholder sin dato), og
+        varer som allerede er talt der, hoppes over med mindre `overwrite` er `true`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CountInput" }
+            example:
+              date: "2026-12-18"
+              lines:
+                - { itemId: SG-545657, qty: 6, expiry: "2026-12-28" }
+                - { supplier: SG, itemNo: "2474740", qty: 24 }
+      responses:
+        "201":
+          description: Ny telling startet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  date: { type: string, format: date }
+                  status: { type: string, const: pågår }
+                  countedItems: { type: integer }
+                  message: { type: string }
+        "200":
+          description: Fylt inn i påbegynt telling (mergeIntoOpen)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  date: { type: string, format: date }
+                  status: { type: string, const: pågår }
+                  updatedItems: { type: integer }
+                  skippedItems: { type: integer }
+                  message: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: Det finnes allerede en påbegynt telling
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Error" }
+                  - type: object
+                    properties:
+                      countId: { type: string }
+                      date: { type: string, format: date }
+        "422":
+          description: Ugyldige data eller ukjente varer
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Error" }
+                  - type: object
+                    properties:
+                      unknownItems: { type: array, items: {} }
+  /api/v1/counts/{id}:
+    get:
+      tags: [Lager]
+      operationId: getCount
+      summary: Én telling med linjer
+      description: Signaturbildet sendes ikke ut, bare navn, rolle og tidspunkt.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Tellingen
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Count" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/waste:
+    get:
+      tags: [Lager]
+      operationId: listWaste
+      summary: List avskrivninger
+      parameters:
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+        - { name: itemId, in: query, required: false, schema: { type: string } }
+        - { name: reason, in: query, required: false, schema: { $ref: "#/components/schemas/WasteReason" } }
+        - { name: type, in: query, required: false, schema: { $ref: "#/components/schemas/WasteType" } }
+      responses:
+        "200":
+          description: Inntil 1000 avskrivninger, nyeste først, med summer per type (kr)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totals:
+                    type: object
+                    properties:
+                      entries: { type: integer }
+                      kassert: { type: number }
+                      uttak: { type: number }
+                      utvikling: { type: number }
+                  waste: { type: array, items: { $ref: "#/components/schemas/Waste" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Lager]
+      operationId: createWaste
+      summary: Registrer avskrivning
+      description: |
+        Én registrering, eller `{ "entries": [...] }` med inntil 200 (alt eller ingenting). Verdien regnes ut fra varens
+        innpris. Avskrivningen trekkes fra beholdningen med en gang. `Personalmat` og `Representasjon` er uttak
+        (merverdiavgiftsloven § 8-3) og holdes utenfor svinnet; `R&D (menytesting)` føres som utvikling.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - { $ref: "#/components/schemas/WasteInput" }
+                - type: object
+                  required: [entries]
+                  properties:
+                    entries: { type: array, minItems: 1, maxItems: 200, items: { $ref: "#/components/schemas/WasteInput" } }
+            example: { itemId: SG-545657, qty: 2, reason: Utgått på dato, comment: Fra kjøl 2 }
+      responses:
+        "201":
+          description: "Registrert: ett objekt, eller { waste: [...] } ved entries"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/Waste" }
+                  - type: object
+                    properties:
+                      waste: { type: array, items: { $ref: "#/components/schemas/Waste" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Invalid" }
   /api/health:
     get:
       tags: [System]
@@ -454,3 +681,143 @@ components:
         name: { type: string }
         unit: { type: string }
         price: { type: number, description: Avtalt pris eks. mva }
+    StorageType:
+      type: string
+      enum: [Kjøl, Frys, Tørr, Romtemp.]
+    StockStatus:
+      type: string
+      enum: [bestill, snart, ok, tell, behov]
+    CountRef:
+      type: [object, "null"]
+      properties:
+        id: { type: string }
+        date: { type: string, format: date }
+    ExpectedSales:
+      type: object
+      description: Forventet matsalg per uke (kr eks. mva) som forbruket skaleres med
+      properties:
+        value: { type: number }
+        source: { type: string, enum: [innstillinger, planday, ukesalg, standard] }
+    StockItem:
+      type: object
+      properties:
+        itemId: { type: string }
+        supplier: { type: string }
+        itemNo: { type: string }
+        name: { type: string }
+        unit: { type: string }
+        storageType: { oneOf: [{ $ref: "#/components/schemas/StorageType" }, { type: "null" }] }
+        category: { type: [string, "null"], description: Hovedkategori }
+        subcategory: { type: [string, "null"] }
+        ean: { type: [string, "null"] }
+        active: { type: boolean, description: Bestilles fast (false = ved behov) }
+        price: { type: [number, "null"], description: Innpris eks. mva }
+        onHand: { type: [number, "null"], description: Beregnet beholdning nå }
+        value: { type: [number, "null"], description: onHand × price }
+        basis:
+          type: [object, "null"]
+          description: Utgangspunktet for beregningen
+          properties:
+            type: { type: string, enum: [telling, justering] }
+            date: { type: string, format: date }
+            qty: { type: number }
+        sinceBasis:
+          type: [object, "null"]
+          properties:
+            received: { type: number }
+            waste: { type: number }
+            estimatedUsage: { type: number }
+            days: { type: integer }
+        openOrders: { type: [number, "null"], description: "Bestilt, ikke mottatt" }
+        available: { type: [number, "null"], description: onHand + openOrders }
+        usagePerWeek: { type: [number, "null"] }
+        usageSource: { type: string, enum: [manuell, telling, innkjøp] }
+        coverDays: { type: [integer, "null"], description: Dager available rekker }
+        runsOutDate: { type: [string, "null"], format: date }
+        expiry: { type: [string, "null"], format: date, description: Tidligste utløpsdato fra siste telling }
+        daysToExpiry: { type: [integer, "null"] }
+        wasteRisk: { type: boolean, description: Går ut på dato før den brukes opp }
+        reorderPoint: { type: [number, "null"] }
+        targetStock: { type: [number, "null"] }
+        packSize: { type: number }
+        suggestedQty: { type: number, description: Bestillingsforslag i hele pakninger }
+        suggestedValue: { type: [number, "null"] }
+        nextDeliveryDate: { type: [string, "null"], format: date }
+        status: { $ref: "#/components/schemas/StockStatus" }
+    CountLineInput:
+      type: object
+      required: [qty]
+      description: Varen angis med itemId, eller med supplier + itemNo
+      properties:
+        itemId: { type: string }
+        supplier: { type: string }
+        itemNo: { type: string }
+        qty: { type: number, minimum: 0 }
+        expiry: { type: string, format: date }
+    CountInput:
+      type: object
+      required: [date, lines]
+      properties:
+        date: { type: string, format: date, description: Tellingsdato (ikke fram i tid) }
+        lines: { type: array, minItems: 1, maxItems: 5000, items: { $ref: "#/components/schemas/CountLineInput" } }
+        mergeIntoOpen: { type: boolean, default: false }
+        overwrite: { type: boolean, default: false }
+    Count:
+      type: object
+      properties:
+        id: { type: string }
+        date: { type: string, format: date }
+        status: { type: string, enum: [pågår, fullført] }
+        countedItems: { type: integer }
+        signed:
+          type: [object, "null"]
+          properties:
+            name: { type: [string, "null"] }
+            role: { type: [string, "null"] }
+            at: { type: [string, "null"], format: date-time }
+        actualValue: { type: [number, "null"], description: Talt verdi ved signering (kr) }
+        theoreticalValue: { type: [number, "null"] }
+        difference: { type: [number, "null"] }
+        salesSincePrevious: { type: [number, "null"], description: Matsalg siden forrige telling (kr) }
+        source: { type: string, enum: [app, api, fil, kom-i-gang] }
+        lines:
+          type: array
+          description: Bare i GET /api/v1/counts/{id}
+          items:
+            type: object
+            properties:
+              itemId: { type: string }
+              qty: { type: number }
+              expiry: { type: [string, "null"], format: date }
+              price: { type: [number, "null"], description: Innpris ved signering }
+              theoretical: { type: [number, "null"], description: Beregnet antall ved signering }
+    WasteReason:
+      type: string
+      enum: [Brekkasje, Utgått på dato, Bedervet / feil oppbevaring, Feil i produksjon, Overproduksjon, Returnert av gjest, R&D (menytesting), Personalmat, Representasjon, Annet]
+    WasteType:
+      type: string
+      enum: [kassert, uttak, utvikling]
+    WasteInput:
+      type: object
+      required: [qty, reason]
+      properties:
+        itemId: { type: string }
+        supplier: { type: string }
+        itemNo: { type: string }
+        qty: { type: number, exclusiveMinimum: 0 }
+        reason: { $ref: "#/components/schemas/WasteReason" }
+        date: { type: string, format: date, description: Standard er i dag; ikke fram i tid }
+        comment: { type: string, maxLength: 500 }
+    Waste:
+      type: object
+      properties:
+        id: { type: string }
+        date: { type: string, format: date }
+        itemId: { type: string }
+        qty: { type: number }
+        reason: { $ref: "#/components/schemas/WasteReason" }
+        type: { $ref: "#/components/schemas/WasteType" }
+        value: { type: [number, "null"], description: qty × innpris (kr) }
+        comment: { type: [string, "null"] }
+        registeredBy: { type: [string, "null"] }
+        registeredAt: { type: [string, "null"], format: date-time }
