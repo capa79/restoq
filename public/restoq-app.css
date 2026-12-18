@@ -755,6 +755,10 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 .qh{position:absolute;top:10px;right:10px;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--muted);color:var(--muted);font-size:12px;font-weight:700;line-height:17px;text-align:center;cursor:help;background:var(--surface);opacity:.75}
 .qh:hover,.qh:focus-visible{opacity:1;color:var(--ink);border-color:var(--ink);outline:none}
 .tile .lbl{padding-right:24px}
+/* «?» på kortene i Dispo */
+.card.has-qh{position:relative}
+.card.has-qh h3{padding-right:26px}
+.card.has-qh > .qh{top:12px;right:12px}
 .qh-pop{width:280px;background:#2B6E54;color:#fff;border-color:#2B6E54;gap:8px}
 .qh-pop .qhp-s b{display:block;margin-bottom:2px}
 .qh-pop .muted{color:rgba(255,255,255,.8)!important}
