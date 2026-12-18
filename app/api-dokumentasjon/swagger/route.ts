@@ -1,5 +1,6 @@
 // Interaktiv API-dokumentasjon (Swagger UI) for Restoq API v1. Spesifikasjonen ligger i public/openapi.yaml.
-const UI = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14";
+// Filene ligger i pakken swagger-ui-dist og serveres av ./[fil]/route.ts (ingen CDN).
+const UI = "/api-dokumentasjon/swagger";
 
 const html = `<!doctype html>
 <html lang="nb">
@@ -31,7 +32,7 @@ const html = `<!doctype html>
   <a href="/">restoq.no</a>
 </div>
 <div id="ui"></div>
-<script src="${UI}/swagger-ui-bundle.js" crossorigin></script>
+<script src="${UI}/swagger-ui-bundle.js"></script>
 <script>
   window.ui = SwaggerUIBundle({
     url: "/openapi.yaml",

@@ -15,6 +15,9 @@ const I = {
   swap: <path d="M7 7h11l-3.5-3.5L16 2l6 6-6 6-1.5-1.5L18 9H7zm10 10H6l3.5 3.5L8 22l-6-6 6-6 1.5 1.5L6 15h11z" />,
   tag: <path d="m21.4 11.6-9-9A2 2 0 0 0 11 2H4a2 2 0 0 0-2 2v7c0 .6.2 1.1.6 1.4l9 9a2 2 0 0 0 2.8 0l7-7a2 2 0 0 0 0-2.8zM6.5 8a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z" />,
   chart: <path d="M3 3h2v16h16v2H3zm4 10h3v4H7zm5-5h3v9h-3zm5-4h3v13h-3z" />,
+  sun: <path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 1h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4zM4.2 18.4l2.1-2.1 1.4 1.4-2.1 2.1zM16.3 6.3l2.1-2.1 1.4 1.4-2.1 2.1z" />,
+  lock: <path d="M17 9V7A5 5 0 0 0 7 7v2H5v13h14V9zm-8-2a3 3 0 0 1 6 0v2H9zm4 9.7V19h-2v-2.3a2 2 0 1 1 2 0z" />,
+  code: <path d="m8.6 16.6-4.6-4.6 4.6-4.6L7.2 6 1.2 12l6 6zm6.8 0 4.6-4.6-4.6-4.6L16.8 6l6 6-6 6z" />,
   spark: <path d="m12 2 2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4zm7 13 1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" />,
 };
 const Ico = ({ d }: { d: React.ReactNode }) => <span className="ico"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{d}</svg></span>;
@@ -72,6 +75,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
         </div>
       </section>
 
+      <section id="oversikt" style={{ paddingTop: 0 }}>
+        <div className="wrap">
+          <div className="sec-head"><span className="eyebrow">Oversikt for ledelsen</span><h2>Hele driften på én side</h2><p>Nøkkeltallene for stedet, samlet der dere åpner appen om morgenen – og det som er verdt å se på de neste dagene.</p></div>
+          <div className="grid3">
+            <div className="card"><Ico d={I.chart} /><h3>Omsetning og timer</h3><p>Omsetning mot budsjett, timer og kroner per time, og planlagte timer mot stemplet tid fra Planday – per dag, uke, måned eller år, sammenlignet med samme periode i fjor.</p></div>
+            <div className="card"><Ico d={I.clock} /><h3>RevPASH</h3><p>Omsetning per setetime: salg fra kassen delt på seter og åpne timer. Viser hvilke dager og tider som utnytter lokalet best.</p></div>
+            <div className="card"><Ico d={I.users} /><h3>Booking</h3><p>Gjester de neste dagene, store selskaper, no-show, avbestillinger og belegg mot antall plasser – hentet fra bookingsystemet (i dag Easytable).</p></div>
+            <div className="card"><Ico d={I.cart} /><h3>Dispo og lager</h3><p>Hva som må bestilles, varer som snart går ut, lagerverdi, varekost og avskrivning – med en kort forklaring bak hvert tall.</p></div>
+            <div className="card"><Ico d={I.sun} /><h3>Vær og merkedager</h3><p>Værvarsel og målt vær fra Meteorologisk institutt ved stedet, sammen med fjorårets vær og merkedager, så tallene får en sammenheng.</p></div>
+            <div className="card"><Ico d={I.swap} /><h3>Benchmark</h3><p>Stedets nøkkeltall mot andre restauranter i samme kommune, basert på offentlige årsregnskap.</p></div>
+          </div>
+        </div>
+      </section>
+
       <section id="kom-i-gang" style={{ paddingTop: 0 }}>
         <div className="wrap">
           <div className="sec-head"><span className="eyebrow">Kom i gang</span><h2>Start med det dere allerede har</h2><p>Kom i gang-veiviseren bygger lageret fra varelister, leverandørfakturaer eller regnskapet. Ingenting lagres før dere har sett over og godkjent.</p></div>
@@ -103,7 +120,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
             <div className="card"><Ico d={I.swap} /><h3>Samme vare, bedre pris</h3><p>Restoq kjenner igjen samme vare hos flere leverandører og viser den andres pris omregnet per kg eller liter når dere bestiller.</p></div>
             <div className="card"><Ico d={I.tag} /><h3>Innkjøpskategorier</h3><p>Mat, drikke, emballasje, renhold, inventar og mer, med underkategorier, lagertype og regnskapskonto. Restoq foreslår kategori ut fra varenavn og fakturatekst.</p></div>
             <div className="card"><Ico d={I.chart} /><h3>Omsetning og kalender</h3><p>Daglig omsetning fra kassen (i dag Katria) og omsetningsbudsjett fra Planday, i samme kalender som bestillingsfrister og leveranser.</p></div>
-            <div className="card"><Ico d={I.plug} /><h3>Regnskap og API</h3><p>Godkjente fakturaer går rett til bilagsmottaket i regnskapssystemet (i dag Tripletex). Åpent API for skannere, EDI og andre systemer.</p></div>
+            <div className="card"><Ico d={I.plug} /><h3>Regnskap og API</h3><p>Godkjente fakturaer går rett til bilagsmottaket i regnskapssystemet (i dag Tripletex). Åpent API for fakturaer, pakksedler, lager, tellinger og avskrivninger.</p></div>
             <div className="card"><Ico d={I.users} /><h3>Roller og tilgang</h3><p>Ansatte teller, bestiller, tar imot og fører avskrivning. Administratoren styrer oppsett, godkjenner fakturaer og bestemmer hvem som har tilgang til hva.</p></div>
           </div>
         </div>
@@ -156,14 +173,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
 
       <section id="personal">
         <div className="wrap">
-          <div className="sec-head"><span className="eyebrow">Personal</span><h2>Vaktplanen kontrollert mot arbeidsmiljøloven</h2><p>Personal-modulen sjekker vaktene fra Planday mot reglene for arbeidstid og hvile, holder orden på fristene som følger med å ha ansatte, og lager arbeidsavtalen.</p></div>
-          <div className="grid4">
+          <div className="sec-head"><span className="eyebrow">Personal</span><h2>Vaktplanen kontrollert mot arbeidsmiljøloven</h2><p>Personal-modulen sjekker vaktene fra Planday mot reglene for arbeidstid og hvile, holder orden på fristene som følger med å ha ansatte, og lager arbeidsavtalene.</p></div>
+          <div className="grid3">
             <div className="card"><Ico d={I.clock} /><h3>Arbeidstid og hvile</h3><p>Samlet arbeidstid (13 timer per døgn, 48 timer per sju dager), overtidsgrensene, 11 timers daglig og 35 timers ukentlig arbeidsfri, fri etter søn- og helgedagsarbeid og særreglene for ansatte under 18 år. Planlagte vakter flagges før de skjer.</p></div>
             <div className="card"><Ico d={I.cal} /><h3>Frister og plikter</h3><p>Oppfølgingsplan innen 4 uker ved sykmelding, dialogmøte innen 7 uker ved fullt fravær, skriftlig arbeidsavtale innen 7 dager, prøvetid og midlertidige ansettelser. Medarbeidersamtaler kan legges inn som intern rutine.</p></div>
-            <div className="card"><Ico d={I.spark} /><h3>Personal-agent</h3><p>AI lager en prioritert handlingsplan med frister og utkast til innkallinger og varsler ut fra funnene. De ansatte anonymiseres før noe sendes. Still spørsmål om arbeidsmiljøloven direkte.</p></div>
-            <div className="card"><Ico d={I.doc} /><h3>Kontraktsautomat</h3><p>Arbeidsavtale med minimumsinnholdet i arbeidsmiljøloven § 14-6, på norsk, engelsk eller begge. Last ned som Word eller PDF. Arbeidsgiver hentes fra Enhetsregisteret, og ugyldig prøvetid stoppes.</p></div>
+            <div className="card"><Ico d={I.spark} /><h3>Personal-agent</h3><p>AI lager en prioritert handlingsplan med frister og utkast til innkallinger og varsler. De ansatte anonymiseres, og funn om sykefravær sendes ikke til AI. Still spørsmål om arbeidsmiljøloven direkte.</p></div>
+            <div className="card"><Ico d={I.doc} /><h3>Kontraktsautomat</h3><p>Fast eller midlertidig arbeidsavtale med minimumsinnholdet i arbeidsmiljøloven § 14-6, fylt ut fra ansattkortet. Norsk, engelsk, eller norsk med engelsk sammendrag. Word eller PDF, lagret på den ansatte.</p></div>
+            <div className="card"><Ico d={I.check} /><h3>Avtale om søndagsarbeid</h3><p>Viser kontrollen arbeid to søn- eller helgedager på rad, kan dere lage en skriftlig avtale etter § 10-8 (4) med ett trykk. Kontrollen bruker avtalens regler fra den er signert.</p></div>
+            <div className="card"><Ico d={I.lock} /><h3>Personvern og sikkerhet</h3><p>Tilgang per side, tofaktorinnlogging for alle med tilgang til personalregisteret, krypterte kontonumre og avtaler, og lagringstid med automatisk sletting. Ingenting endres i Planday uten passord.</p></div>
           </div>
-          <p className="small muted" style={{ marginTop: 16 }}>Bare stedets administrator ser personalregisteret. Kontrollen bruker planlagte vakter og ser ikke stemplet tid, faktiske pauser, tariffavtalens egne regler eller dispensasjoner. Den er et hjelpemiddel, ikke juridisk rådgivning.</p>
+          <p className="small muted" style={{ marginTop: 16 }}>Kontrollen bruker planlagte vakter og ser ikke stemplet tid, faktiske pauser, tariffavtalens egne regler eller dispensasjoner. Den er et hjelpemiddel, ikke juridisk rådgivning – arbeidsgiveren har fortsatt ansvaret etter arbeidsmiljøloven. Signering med BankID er under utprøving.</p>
         </div>
       </section>
 
@@ -181,6 +200,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
         </div>
       </section>
 
+      <section id="api" style={{ paddingTop: 0 }}>
+        <div className="wrap grid2" style={{ alignItems: "start" }}>
+          <div className="sec-head" style={{ marginBottom: 0 }}><span className="eyebrow">For utviklere</span><h2>Åpent API</h2><p>Koble skannere, EDI, kassesystemer og egne verktøy til Restoq. API-et dekker fakturaer, pakksedler, lagerbeholdning, varetellinger og avskrivninger, med egne API-nøkler per sted.</p></div>
+          <div className="card"><Ico d={I.code} /><h3>Dokumentasjon</h3><p>Veiledning, OpenAPI 3.1-spesifikasjon og interaktiv Swagger-dokumentasjon. Tellinger som sendes inn via API-et, må fortsatt signeres i appen.</p><div className="ctas" style={{ marginTop: 14 }}><Link className="btn dark sm" href="/api-dokumentasjon">Les veiledningen</Link><a className="btn line sm" href="/api-dokumentasjon/swagger">Swagger</a></div></div>
+        </div>
+      </section>
+
       <section style={{ paddingTop: 0 }}>
         <div className="wrap grid2" style={{ alignItems: "start" }}>
           <div>
@@ -190,10 +216,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
             <details className="faq"><summary>Hvordan kommer vi i gang?</summary><p>Kom i gang-veiviseren tar dere gjennom leverandører, varer og første telling. Varene kan komme fra en vareliste, fra leverandørfakturaer eller fra Tripletex. Når første telling er gjort, er bestillingsforslagene i gang.</p></details>
             <details className="faq"><summary>Må vi koble til regnskapssystemet?</summary><p>Nei. Lager, bestilling, telling og avskrivning fungerer uten regnskapssystem. Koblingen til regnskap (i dag Tripletex) brukes til å hente varer og fakturaer og til å sende godkjente fakturaer videre til bokføring og betaling.</p></details>
             <details className="faq"><summary>Fungerer det med EHF-fakturaer som allerede kommer til regnskapet?</summary><p>Ja. Restoq henter leverandørfakturaene fra regnskapssystemet og matcher dem mot bestilling og varemottak, så de ikke registreres to ganger.</p></details>
-            <details className="faq"><summary>Trenger vi Planday?</summary><p>Ikke for lager og innkjøp. Kontrollen av vaktplanen mot arbeidsmiljøloven bruker vaktene fra Planday. Personalregisteret, fristene og kontraktsautomaten fungerer uten.</p></details>
+            <details className="faq"><summary>Trenger vi Planday?</summary><p>Ikke for lager og innkjøp. Planday brukes til vaktplan, timer og omsetningsbudsjett, og kontrollen mot arbeidsmiljøloven bruker vaktene derfra. Ansattregisteret, fristene og kontraktsautomaten fungerer uten.</p></details>
+            <details className="faq"><summary>Hvordan er opplysningene om de ansatte sikret?</summary><p>Stedet er behandlingsansvarlig og Restoq databehandler. Bare brukere administratoren gir tilgang, ser registeret, og de må logge inn med tofaktor. Kontonumre og avtaler krypteres, fødselsnummer lagres ikke, og dere velger lagringstid med automatisk sletting.</p></details>
             <details className="faq"><summary>Hva brukes AI til, og hva skjer med dataene?</summary><p>AI brukes til å lese fakturaer, tolke varelister, forklare avvik og lage forslag – alltid som forslag dere godkjenner. Personalanalysen får bare anonymiserte funn. AI-leverandøren Anthropic bruker ikke data fra API-et til å trene modeller.</p></details>
             <details className="faq"><summary>Hvilke enheter og språk?</summary><p>Restoq kjører i nettleseren på nettbrett, mobil og PC, uten installasjon. Appen finnes på norsk, engelsk, tysk, polsk og spansk, og hver bruker velger sitt eget språk.</p></details>
-            <details className="faq"><summary>Hvor lagres dataene?</summary><p>På servere i EU. Hver kunde har sine egne data, og bare innloggede brukere med tilgang til stedet ser dem.</p></details>
+            <details className="faq"><summary>Hvor lagres dataene?</summary><p>Appen og databasen kjører på servere i EU. Hver kunde har sine egne data, og bare innloggede brukere med tilgang til stedet ser dem. Noen underleverandører, blant annet AI-tjenesten og e-post, kan behandle data utenfor EØS etter EUs standardkontrakter. Se personvernerklæringen.</p></details>
             <details className="faq"><summary>Hva koster det?</summary><p>Prisen avhenger av antall utsalgssteder og hvilke moduler dere bruker. Ta kontakt, så setter vi opp en demo.</p></details>
           </div>
         </div>

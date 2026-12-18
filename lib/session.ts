@@ -132,7 +132,10 @@ export async function clientIp(): Promise<string> {
 }
 
 export function safeNext(next: string | null | undefined, fallback = "/app"): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
+  if (!next || !next.startsWith("/")) return fallback;
+  // Nettlesere fjerner tabulator og linjeskift i adresser og leser \ som /, så «/\t/evil.no» blir «//evil.no».
+  // Godta derfor ingen kontrolltegn, mellomrom eller \, og ikke // først.
+  if (/[\u0000-\u001f\u007f\s\\]/.test(next) || next.startsWith("//") || /^\/[^/]*:/.test(next)) return fallback;
   return next;
 }
 

@@ -3,7 +3,7 @@
 **Intelligent resource management** – Plan. Allocate. Execute.
 Nettsted og app for Restoq (restoq.no): lager, bestilling, varetelling, avskrivning, fakturakontroll og personal for barer og restauranter. Next.js 16 + Postgres, samme oppsett som Nextly.
 
-- `/` – B2B-landingsside: slik fungerer det, Kom i gang (veiviser, Tripletex), funksjoner, bestillingsrytme, Restoq-innsikt (AI), faktura og regnskap, Personal, white label, FAQ og kontaktskjema (henvendelser lagres og sendes på e-post). P/L nevnes ikke. Nye tekster må inn i `i18n/translations.tsv`.
+- `/` – B2B-landingsside: slik fungerer det, Oversikt for ledelsen, Kom i gang, funksjoner, bestillingsrytme, Restoq-innsikt (AI), faktura og regnskap, Personal (inkl. personvern og tofaktor), white label, API, FAQ og kontaktskjema (henvendelser lagres og sendes på e-post). P/L nevnes ikke. Nye tekster må inn i `i18n/translations.tsv`. `robots.txt` og `sitemap.xml` lages av `app/robots.ts` og `app/sitemap.ts`. Personvernerklæringen er bare på norsk (`data-no-translate`).
 - `/login` – e-post og passord, eller «Logg inn med Google»
 - `/bytt-passord` – nye brukere velger eget passord første gang
 - `/app` – dispo-appen for kunden (krever innlogging)

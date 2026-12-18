@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // Swagger-siden: bare skript og stiler fra restoq.no (filene serveres fra pakken swagger-ui-dist, ikke CDN)
+      { source: "/api-dokumentasjon/swagger", headers: [{ key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" }] },
       { source: "/v/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/test", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/test.html", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
