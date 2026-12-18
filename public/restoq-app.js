@@ -561,7 +561,7 @@ function renderTabs(nB){
   sub.hidden = !DISPO_VIEWS.has(view) && !inP;
   sub.setAttribute('aria-label', inP ? 'Personal' : 'Dispo');
   if (inP) sub.innerHTML = PERSONAL.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}</button>`).join('');
-  else if (!sub.hidden) sub.innerHTML = DISPO.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}${k==='bestill'&&nB?` <span class="num">${nB}</span>`:''}${k==='faktura'&&MODE_API&&nInv()?` <span class="num amber">${nInv()}</span>`:k==='faktura'&&openO?` <span class="num">${openO}</span>`:''}</button>`).join('');
+  else if (!sub.hidden) sub.innerHTML = `<button class="chip dtour-btn" data-dtour-start style="order:99;margin-left:auto">Vis meg rundt</button>` + DISPO.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}${k==='bestill'&&nB?` <span class="num">${nB}</span>`:''}${k==='faktura'&&MODE_API&&nInv()?` <span class="num amber">${nInv()}</span>`:k==='faktura'&&openO?` <span class="num">${openO}</span>`:''}</button>`).join('');
   // Valgt fane synlig når fanelinja kan rulles (smale skjermer)
   const on = $('#tabs .on'); if (on && $('#tabs').scrollWidth > $('#tabs').clientWidth) on.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
@@ -570,6 +570,69 @@ const ro = () => S.canWrite ? '' : 'disabled';
 const roM = () => S.canWrite && S.canManage ? '' : 'disabled';
 const roNote = () => S.canWrite ? '' : `<div class="note warn">Du har bare lesetilgang. Eier må gi deg tilgang som Bidragsyter for at du skal kunne registrere.</div>`;
 
+/* ───────── «Vis meg rundt» i Dispo: viser delene på siden du står på (deler som ikke vises, hoppes over) ───────── */
+const D_TOUR_KEY = 'restoq.dispoTourSeen';
+function dTourSeen(check){
+  try { if (check) return localStorage.getItem(D_TOUR_KEY) === '1'; localStorage.setItem(D_TOUR_KEY, '1'); } catch(e){ return true; }
+  return true;
+}
+const D_TOUR = [
+  {sel: '#subnav', t: 'Sidene i Dispo', x: 'Følger varestrømmen: Oversikt, Leverandører (hvem dere kjøper fra), Varer (sortiment, beholdning og varetelling), Bestillinger, Varemottak og kontroll, og Avskrivning. «Vis meg rundt» viser siden du står på.'},
+  {sel: '[data-dtour="acts"]', t: 'Snarveier', x: 'Registrer en avskrivning eller lag en bestilling rett herfra.'},
+  {sel: '[data-dtour="tiles"]', t: 'Nøkkeltall', x: 'Bestill nå, Snart, Svinnrisiko og Lagerverdi. Trykk på en boks for å se varene, eller på «?» for hvordan tallet regnes ut.'},
+  {sel: '[data-dtour="cal"]', t: 'Kalender', x: 'Bestillingsfrister og leveranser per leverandør, og omsetning fra Planday når det er koblet til.'},
+  {sel: '[data-dtour="crit"]', t: 'Går tom først', x: 'Varene som går tom først, med forslag til hvor mye som bør bestilles. Trykk på en vare for detaljer.'},
+  {sel: '[data-dtour="waste"]', t: 'Bruk først', x: 'Varer som går ut på dato før de er brukt opp. Bruk dem først, eller bestill mindre neste gang.'},
+  {sel: '[data-dtour="rank"]', t: 'Leverandørene', x: 'Volum, sortiment, gebyrer, betalingsfrister og feilleveranser de siste 90 dagene. «?» forklarer hver liste.'},
+  {sel: '[data-dtour="audit"]', t: 'Revisjon av leverandører og priser', x: 'Claude går gjennom innkjøpstallene og foreslår hvor dere kan spare.'},
+  {sel: '#supNew', t: 'Ny leverandør', x: 'Legg inn leverandør med kontaktinfo, kontonummer, leveringsdager, ledetid og gebyrer. «Rediger» på hver leverandør endrer det samme.'},
+  {sel: '.vt-nav', t: 'Varer og varetelling', x: '«Varer og beholdning» er sortimentet med beregnet beholdning. «Varetelling» er der dere teller lageret, helst siste dag i måneden.'},
+  {sel: '#vNew1', t: 'Ny vare', x: 'Legg inn en vare for hånd. «Importer varer» henter fra Excel/CSV eller faktura. En vare slettes fra varedetaljene.'},
+  {sel: '[data-dtour="vlist"]', t: 'Finn varer', x: 'Søk og filtrer på status, leverandør og lagertype. Trykk på en vare for detaljer, forbruk og innstillinger.'},
+  {sel: '[data-dtour="osup"]', t: 'Velg leverandør', x: 'Én bestilling per leverandør. Tallet viser hvor mange varer som har forslag.'},
+  {sel: '[data-dtour="ofilter"]', t: 'Hva vil du bestille?', x: 'Velg lagertype (kjøl, frys, tørr) og kategori. Bestillingen tar bare med varene du ser.'},
+  {sel: '[data-dtour="ofoot"]', t: 'Fullfør bestillingen', x: 'Kopier eller last ned lista til leverandøren, og lagre som bestilt. Da regnes den med i beholdningen og i varemottaket.'},
+  {sel: '.kv-nav', t: 'Varemottak og kontroll', x: 'Varemottak: sjekk varene og pakkseddelen mot bestillingen når de kommer. Faktura: fakturaen matches mot bestilling og mottak, og avvik vises.'},
+  {sel: '[data-dtour="wnew"]', t: 'Ny avskrivning', x: 'Registrer alt som kastes eller tas ut: brekkasje, utgått, R&D, personalmat og annet. Det trekkes fra lageret.'},
+];
+function dTour(){
+  const steps = D_TOUR.filter(st => { const el = document.querySelector(st.sel); return el && el.offsetParent !== null && !el.hidden; });
+  if (!steps.length) return;
+  dTourSeen();
+  let i = 0;
+  const hole = document.createElement('div'), pop = document.createElement('div');
+  pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-live', 'polite');
+  Object.assign(hole.style, {position: 'fixed', zIndex: 9998, borderRadius: '12px', boxShadow: '0 0 0 9999px rgba(20,26,24,.55)', outline: '3px solid var(--brand, var(--head))', transition: 'all .25s', pointerEvents: 'none'});
+  Object.assign(pop.style, {position: 'fixed', zIndex: 9999, background: 'var(--surface)', color: 'var(--ink)', borderRadius: '14px', padding: '16px', width: 'min(360px, calc(100vw - 24px))', boxShadow: '0 10px 30px rgba(0,0,0,.25)', display: 'grid', gap: '10px'});
+  document.body.append(hole, pop);
+  const place = () => {
+    const el = document.querySelector(steps[i].sel); if (!el) return;
+    const r = el.getBoundingClientRect(), pad = 6;
+    Object.assign(hole.style, {top: (r.top - pad) + 'px', left: (r.left - pad) + 'px', width: (r.width + pad * 2) + 'px', height: Math.min(r.height + pad * 2, innerHeight - 20) + 'px'});
+    const ph = pop.offsetHeight, below = r.bottom + 12 + ph < innerHeight;
+    const top = below ? r.bottom + 12 : Math.max(12, r.top - ph - 12);
+    pop.style.top = Math.min(top, innerHeight - ph - 12) + 'px';
+    pop.style.left = Math.max(12, Math.min(r.left, innerWidth - pop.offsetWidth - 12)) + 'px';
+  };
+  const show = () => {
+    const st = steps[i]; const el = document.querySelector(st.sel);
+    pop.innerHTML = `<div class="row between"><b>${esc(st.t)}</b><span class="small muted">${i + 1} / ${steps.length}</span></div><div class="small">${esc(st.x)}</div>
+      <div class="row between"><button class="btn sm" data-tq>Avslutt</button><div class="row" style="gap:6px">${i ? '<button class="btn sm" data-tp>Forrige</button>' : ''}<button class="btn sm primary" data-tn>${i === steps.length - 1 ? 'Ferdig' : 'Neste'}</button></div></div>`;
+    pop.querySelector('[data-tq]').onclick = end;
+    pop.querySelector('[data-tn]').onclick = () => { if (i === steps.length - 1) end(); else { i++; show(); } };
+    const pb = pop.querySelector('[data-tp]'); if (pb) pb.onclick = () => { i--; show(); };
+    if (el) el.scrollIntoView({block: el.getBoundingClientRect().height > innerHeight * .6 ? 'start' : 'center', behavior: 'smooth'});
+    place(); setTimeout(place, 350); pop.querySelector('[data-tn]').focus();
+  };
+  const key = e => { if (e.key === 'Escape') end(); else if (e.key === 'ArrowRight' && i < steps.length - 1){ i++; show(); } else if (e.key === 'ArrowLeft' && i > 0){ i--; show(); } };
+  function end(){ hole.remove(); pop.remove(); removeEventListener('scroll', place, true); removeEventListener('resize', place); removeEventListener('keydown', key); render(); }
+  addEventListener('scroll', place, true); addEventListener('resize', place); addEventListener('keydown', key);
+  show();
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-dtour-start]')){ e.preventDefault(); dTourSeen(); render(); setTimeout(dTour, 60); }
+  else if (e.target.closest('[data-dtour-no]')){ e.preventDefault(); dTourSeen(); render(); }
+});
 /* ================= OVERSIKT ================= */
 /* ================= KALENDER (Oversikt) ================= */
 function calData(from, to){
@@ -610,7 +673,7 @@ function calHtml(){
   const stMin = {}; if (sd && sd.data) for (const x of sd.data.shifts || []) if (x.employeeId) stMin[x.date] = (stMin[x.date] || 0) + x.minutes;
   const effOf = (rev, m) => m ? rev / (m / 60) : null;
   const weekNo = d => { const t = pd(d); const x = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - dn + 3); const fy = new Date(Date.UTC(x.getUTCFullYear(), 0, 4)); return 1 + Math.round(((x - fy) / 864e5 - 3 + ((fy.getUTCDay() + 6) % 7)) / 7); };
-  let h = `<div class="card cal has-qh">${qi('Når dere må bestille og når varene kommer, per leverandør, og omsetning per dag fra Planday når det er koblet til.', 'Bestillingsfristen er leveringsdagen minus leverandørens ledetid. Leveringsdagene hentes fra leverandørene.')}<div class="row between"><div><h3>Kalender</h3><div class="small muted">Bestillingsfrister og leveranser${hasRev || connected ? ', og omsetning fra Planday (plan og faktisk)' : ''}.</div></div>
+  let h = `<div class="card cal has-qh" data-dtour="cal">${qi('Når dere må bestille og når varene kommer, per leverandør, og omsetning per dag fra Planday når det er koblet til.', 'Bestillingsfristen er leveringsdagen minus leverandørens ledetid. Leveringsdagene hentes fra leverandørene.')}<div class="row between"><div><h3>Kalender</h3><div class="small muted">Bestillingsfrister og leveranser${hasRev || connected ? ', og omsetning fra Planday (plan og faktisk)' : ''}.</div></div>
     <div class="row" style="gap:6px"><button class="btn sm" data-calnav="-1" aria-label="Forrige">‹</button><button class="btn sm" data-calnav="0">I dag</button><button class="btn sm" data-calnav="1" aria-label="Neste">›</button><span class="segsm">${[1, 2, 4].map(n => `<button class="btn sm ${weeks === n ? 'on' : ''}" data-calweeks="${n}">${n === 1 ? '1 uke' : n + ' uker'}</button>`).join('')}</span>${connected ? `<button class="btn sm" id="calSync" title="Hent omsetning og plan fra Planday">↻ Planday</button>` : ''}</div></div>
     <div class="calgrid"><div class="calhead">${[1,2,3,4,5,6,0].map(d => `<div>${cap(WD[d])}</div>`).join('')}</div>`;
   for (let w = 0; w < weeks; w++){
@@ -661,15 +724,16 @@ function vDispo(){
   const today = C.today;
   const due = openO.filter(o => o.deliveryDate <= today);
   let h = `<div class="row between"><div><h2>Dispo</h2><div class="muted">${cap(WDL[pd(today).getDay()])} ${fmtD(today)} · forventet matsalg ${kr(C.sales)} per uke</div></div>
-    <div class="row head-acts"><button class="btn" data-go="svinn">+ Avskrivning</button><button class="btn primary" data-go="bestill">Lag bestilling</button></div></div>`;
+    <div class="row head-acts" data-dtour="acts"><button class="btn" data-go="svinn">+ Avskrivning</button><button class="btn primary" data-go="bestill">Lag bestilling</button></div></div>`;
   h += roNote();
+  if (!dTourSeen(true)) h += `<div class="note info small"><div><b>Ny i Dispo?</b> <span>Ta en kort omvisning, så viser vi hva du finner hvor.</span></div><div class="row" style="gap:6px"><button class="btn sm primary" data-dtour-start>Vis meg rundt</button><button class="btn sm" data-dtour-no>Nei takk</button></div></div>`;
   if (S.mode === 'local') h += `<div class="note warn"><b>Lagres bare på denne enheten.</b>&nbsp;Åpne appen innlogget via lenken fra eier, så deler alle ansatte samme tall.</div>`;
   if (S.canManage && !SET().setupHidden && setupTasks().some(t => t.req && !t.done)) h += setupChecklistHtml({title: 'Kom i gang med Restoq', hideBtn: true});
   else if (!getItems().length || (!C.cur && !SET().onboarded)) h += `<div class="note info wzbanner"><div><b>Kom i gang:</b> ${S.canManage ? 'legg inn leverandører og varer fra vareliste (Excel/CSV) og/eller fakturaer. Du velger selv hvilke varer som tas med, og om beholdningen skal legges inn nå.' : 'administrator hos dere må legge inn leverandører og varer før dere kan telle og bestille.'}</div>${S.canManage ? '<button class="btn primary" data-go="komigang">Start veiviseren</button>' : ''}</div>`;
   else if (!C.cur) h += `<div class="note info"><div><b>Start med første varetelling.</b> Uten telling vet ikke systemet hva som står på lager, og alle varer står som «Tell». Når tellingen er ført, regner appen ut beholdning, hvor mange dager den holder og hva som bør bestilles.<div style="margin-top:10px"><button class="btn primary" data-go="telling">Gå til varetelling</button></div></div></div>`;
   else if (daysBetween(C.cur.date, today) > 35) h += `<div class="note warn">Siste telling var ${fmtDL(C.cur.date)} (${daysBetween(C.cur.date,today)} dager siden). Tell på nytt så tallene holder seg riktige.&nbsp;<button class="btn sm" data-go="telling">Tell nå</button></div>`;
   if (due.length) h += `<div class="note info">📦 ${due.length} bestilling${due.length>1?'er':''} skulle vært levert innen i dag. Registrer varemottak når varene er sjekket.&nbsp;<button class="btn sm" data-go="mottak">Til varemottak</button></div>`;
-  h += `<div class="grid g4">
+  h += `<div class="grid g4" data-dtour="tiles">
     <button class="tile red" data-filter="bestill"><span class="lbl">Bestill nå</span>${qi('Varer som går tom før neste levering kan komme. Trykk for å se dem.', 'Beregnet beholdning (siste telling + mottatt − forbruk − avskrevet, pluss åpne bestillinger) delt på forbruket per dag. Holder den kortere enn leverandørens ledetid + dager mellom leveranser, står varen som «Bestill nå».')}<span class="big">${nB.length}</span><span class="small muted">holder ikke til neste levering</span></button>
     <button class="tile amber" data-filter="snart"><span class="lbl">Snart</span>${qi('Varer som holder til neste levering, men tar av sikkerhetslageret. Bør med i neste bestilling.', 'Som «Bestill nå», men med leverandørens sikkerhetsdager lagt til: holder varen kortere enn ledetid + dager mellom leveranser + sikkerhetsdager.')}<span class="big">${nS.length}</span><span class="small muted">tar av sikkerhetslageret</span></button>
     <button class="tile ${wr.length?'amber':'green'}" data-filter="svinn"><span class="lbl">Svinnrisiko</span>${qi('Varer som går ut på dato før de er brukt opp. Bruk dem først, eller bestill mindre neste gang.', 'Tidligste utløpsdato fra varetellingen sammenlignet med hvor lenge beholdningen varer med dagens forbruk.')}<span class="big">${wr.length}</span><span class="small muted">går ut før det brukes opp</span></button>
@@ -678,9 +742,9 @@ function vDispo(){
   h += calHtml();
   // går tom først
   const crit = act.filter(r => r.status==='bestill' || r.status==='snart').sort((a,b) => (a.cover??999)-(b.cover??999)).slice(0,12);
-  h += `<div class="grid g2"><div class="card flush has-qh">${qi('De varene som går tom først, med hvor mye dere har, hvor lenge det holder og forslag til bestilling.', '«Holder» er beregnet beholdning inkl. åpne bestillinger delt på forbruk per dag. Forslaget fyller opp til mållageret: forbruk for bestillingsrytmen + ledetid + sikkerhetsdager (aldri lenger enn holdbarheten), rundet opp til hel pakning.')}<div style="padding:14px 16px 6px"><h3>Går tom først</h3><div class="small muted">Beregnet beholdning inkl. åpne bestillinger</div></div>`;
+  h += `<div class="grid g2"><div class="card flush has-qh" data-dtour="crit">${qi('De varene som går tom først, med hvor mye dere har, hvor lenge det holder og forslag til bestilling.', '«Holder» er beregnet beholdning inkl. åpne bestillinger delt på forbruk per dag. Forslaget fyller opp til mållageret: forbruk for bestillingsrytmen + ledetid + sikkerhetsdager (aldri lenger enn holdbarheten), rundet opp til hel pakning.')}<div style="padding:14px 16px 6px"><h3>Går tom først</h3><div class="small muted">Beregnet beholdning inkl. åpne bestillinger</div></div>`;
   h += crit.length ? `<table><thead><tr><th>Vare</th><th class="n">Har</th><th>Holder</th><th class="n">Forslag</th></tr></thead><tbody>${crit.map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub">${r.sup} · ${esc(r.stor)} · tom ca. ${fmtD(r.runsOut)}</div></td><td class="n">${q(r.avail)} ${esc(r.unit)}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap">${coverBar(r)}<span class="tab">${coverTxt(r)}</span></div></td><td class="n"><b>${q(r.sugg)}</b></td></tr>`).join('')}</tbody></table>` : `<div class="empty">${C.cur ? 'Ingen varer er i ferd med å gå tom. 👍' : 'Vises når første telling er ført.'}</div>`;
-  h += `</div><div class="card flush has-qh">${qi('Varer der eldste pakning går ut før lageret er brukt opp. Bruk dem i dagens rett eller som personalmat.', 'Tidligste utløpsdato fra varetellingen mot hvor mange dager beholdningen varer med dagens forbruk.')}<div style="padding:14px 16px 6px"><h3>Bruk først (svinnrisiko)</h3><div class="small muted">Eldste pakning går ut før lageret er brukt opp</div></div>`;
+  h += `</div><div class="card flush has-qh" data-dtour="waste">${qi('Varer der eldste pakning går ut før lageret er brukt opp. Bruk dem i dagens rett eller som personalmat.', 'Tidligste utløpsdato fra varetellingen mot hvor mange dager beholdningen varer med dagens forbruk.')}<div style="padding:14px 16px 6px"><h3>Bruk først (svinnrisiko)</h3><div class="small muted">Eldste pakning går ut før lageret er brukt opp</div></div>`;
   h += wr.length ? `<table><thead><tr><th>Vare</th><th class="n">Har</th><th>Går ut</th></tr></thead><tbody>${wr.sort((a,b)=>a.daysToExp-b.daysToExp).map(r => `<tr class="click" data-item="${esc(r.id)}"><td><div class="iname">${esc(r.name)}</div><div class="isub">Bruk i dagens rett/personalmat · bestill mindre neste gang</div></td><td class="n">${q(r.stockNow)} ${esc(r.unit)}</td><td><b>${fmtD(r.expiry)}</b> <span class="small muted">(${r.daysToExp} d)</span></td></tr>`).join('')}</tbody></table>` : `<div class="empty">Ingen varer med svinnrisiko. Datoene hentes fra «tidligste utløpsdato» i varetellingen.</div>`;
   h += `</div></div>`;
   h += supRankHtml(set, act, openO);
@@ -2051,7 +2115,7 @@ function supRankHtml(set, act, openO){
   let h = `<div class="row between" style="margin-top:4px"><div><h3>Leverandøroversikt</h3><div class="small muted">Siste ${SUP_RANK_DAYS} dager · ${st.length} leverandører${hasVol ? ' · innkjøp ' + kr(totVol) + ' eks. mva' : ''}</div></div><button class="btn sm" data-go="leverandorer">Alle leverandører</button></div>`;
   if (urgent.length) h += `<div class="note warn small"><div><b>Må bestilles nå:</b> ${urgent.map(u => `<button class="btn sm" data-go="bestill" data-sup="${esc(u.x.code)}"><span translate="no">${esc(u.x.name)}</span> (${u.n})</button>`).join(' ')}</div></div>`;
   if (openO.length) h += `<div class="small muted">Åpne ordre: ${[...new Set(openO.map(o => o.sup))].map(c => { const os = openO.filter(o => o.sup === c); return `<span translate="no">${esc(set.suppliers[c]?.name?.replace(/ (AS|ASA)$/,'') || c)}</span> ${os.map(o => fmtD(o.deliveryDate)).join(', ')}`; }).join(' · ')}</div>`;
-  h += `<div class="grid g3 rk-grid">`;
+  h += `<div class="grid g3 rk-grid" data-dtour="rank">`;
   h += card('Høyest volum', 'Innkjøp eks. mva', byVol.slice(0, N), vol, 'Ingen fakturaer eller varemottak i perioden.', '', qi('Leverandørene dere kjøper mest fra de siste 90 dagene.', 'Sum av fakturaene eks. mva i perioden. Uten fakturaer brukes mottatte bestillinger (antall × pris).'));
   h += card('Lavest volum', 'Kandidater til å samle hos andre', hasVol ? lowVol : [], x => row(x, kr(x.volume), `${x.items} varer`), 'Ingen fakturaer eller varemottak i perioden.', '', qi('Leverandørene dere kjøper minst fra. Kandidater til å samle innkjøpet hos færre leverandører, og spare frakt og gebyrer.', 'Samme innkjøpssum som «Høyest volum», sortert fra lavest.'));
   h += card('Flest artikler', 'Aktive varer i sortimentet', byItems, x => row(x, `${x.items} varer`, x.volume ? kr(x.volume) : ''), 'Ingen aktive varer.', '', qi('Leverandørene med flest aktive varer i sortimentet.', 'Antall aktive varer som er koblet til leverandøren.'));
@@ -2092,11 +2156,11 @@ function vBestill(){
   h += roNote();
   const nNoSup = C.items.filter(r => isNoSup(r.sup)).length;
   if (nNoSup) h += `<div class="note warn small"><div>${nNoSup} <span>varer har ingen leverandør ennå og kommer ikke med i bestillingsforslagene.</span> ${S.canManage ? '<button class="btn sm" data-supmatch>Koble til leverandør</button>' : ''}</div></div>`;
-  h += `<div class="seg">` + realSupCodes(set).map(c => { const n = C.items.filter(r => r.sup===c && r.sugg>0).length; return `<button class="${c===code?'on':''}" data-sup="${c}"><b translate="no">${esc(set.suppliers[c].name)}</b><span class="small muted">${esc(set.suppliers[c].days)} · ${n} forslag</span></button>`; }).join('') + `</div>`;
+  h += `<div class="seg" data-dtour="osup">` + realSupCodes(set).map(c => { const n = C.items.filter(r => r.sup===c && r.sugg>0).length; return `<button class="${c===code?'on':''}" data-sup="${c}"><b translate="no">${esc(set.suppliers[c].name)}</b><span class="small muted">${esc(set.suppliers[c].days)} · ${n} forslag</span></button>`; }).join('') + `</div>`;
   h += `<div class="card grid g2" style="align-items:end"><label class="f">Ønsket leveringsdato<input type="date" id="ordDel" value="${UI.delivery}"></label>
       <div class="note ${code==='OL'&&hr>=14?'warn':'info'}" style="margin:0"><div><b>${esc(s.days)}.</b> ${esc(s.notes||'')}<br><span class="small">Bestillingsrytme: ${STORES.filter(st => all.some(r => r.stor === st)).map(st => `${esc(st.toLowerCase())} hver ${q(Math.max(s.interval||0, freqFor(set, st)))}. dag`).join(' · ')}</span>${code==='OL'&&hr>=14?'<br><b>Klokka er over 14 – bestilling nå kan gi sen-gebyr.</b>':''}</div></div></div>`;
   if (!C.cur) h += `<div class="note warn">Ingen telling er ført ennå. Forslagene er da et fullt mållager per vare – sjekk hylla før du bestiller.</div>`;
-  if (storesHere.length > 1 || catsHere.length > 1) h += `<div class="card grid" style="gap:8px"><div class="small muted">Hva vil du bestille? Bestillingen tar bare med varene du velger her.</div><div class="row" style="gap:10px;align-items:center">${storesHere.length > 1 ? `<div class="chips" role="group" aria-label="Lagertype"><button class="chip ${!UI.oStore?'on':''}" data-ostore="">Alt</button>${storesHere.map(st => `<button class="chip ${UI.oStore===st?'on':''}" data-ostore="${esc(st)}">${esc(st)}</button>`).join('')}</div>` : ''}${catsHere.length > 1 ? `<select id="oCat" style="width:auto"><option value="">Alle kategorier</option>${catsHere.map(c => `<option value="${esc(c)}" ${UI.oCat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>` : ''}${UI.oStore || UI.oCat ? `<span class="small"><b>${all.length}</b> <span>av</span> ${supAll.length} <span>varer</span></span>` : ''}</div></div>`;
+  if (storesHere.length > 1 || catsHere.length > 1) h += `<div class="card grid" style="gap:8px" data-dtour="ofilter"><div class="small muted">Hva vil du bestille? Bestillingen tar bare med varene du velger her.</div><div class="row" style="gap:10px;align-items:center">${storesHere.length > 1 ? `<div class="chips" role="group" aria-label="Lagertype"><button class="chip ${!UI.oStore?'on':''}" data-ostore="">Alt</button>${storesHere.map(st => `<button class="chip ${UI.oStore===st?'on':''}" data-ostore="${esc(st)}">${esc(st)}</button>`).join('')}</div>` : ''}${catsHere.length > 1 ? `<select id="oCat" style="width:auto"><option value="">Alle kategorier</option>${catsHere.map(c => `<option value="${esc(c)}" ${UI.oCat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>` : ''}${UI.oStore || UI.oCat ? `<span class="small"><b>${all.length}</b> <span>av</span> ${supAll.length} <span>varer</span></span>` : ''}</div></div>`;
   h += `<div class="row between"><div class="chips"><button class="chip ${!UI.showAll?'on':''}" id="fSugg">Bare forslag</button><button class="chip ${UI.showAll?'on':''}" id="fAll">Alle varer fra <span translate="no">${esc(code)}</span> (${all.length})</button></div>
        <div style="min-width:240px;flex:1;max-width:360px"><input type="search" id="ordSearch" placeholder="Søk vare eller varenummer" value="${esc(UI.ordSearch)}"></div></div>`;
   h += `<div class="card flush"><div class="tblwrap"><table><thead><tr><th>Vare</th><th>Status</th><th class="n">Har nå</th><th>Holder</th><th class="n">Bruk/uke</th><th class="n">Forslag</th><th>Bestill</th><th class="n">Sum</th></tr></thead><tbody>`;
@@ -2106,7 +2170,7 @@ function vBestill(){
       <td><div class="stepper"><button data-step="-1" data-id="${esc(r.id)}" aria-label="Mindre" ${ro()}>−</button><input id="q-${esc(r.id)}" inputmode="decimal" data-qty="${esc(r.id)}" value="${v ? nf1.format(v).replace(/\s/g,'') : ''}" placeholder="0" style="${changed?'color:var(--blue)':''}" ${ro()}><button data-step="1" data-id="${esc(r.id)}" aria-label="Mer" ${ro()}>+</button></div></td>
       <td class="n">${v ? kr(v*(r.price||0)) : '–'}</td></tr>`; }).join('') : `<tr><td colspan="8"><div class="empty">${sq ? 'Ingen treff.' : 'Ingen forslag for '+code+' akkurat nå. Velg «Alle varer» for å legge til noe manuelt.'}</div></td></tr>`;
   h += `</tbody></table></div></div>`;
-  h += `<div class="sticky-foot"><div class="footbar"><div><div class="small muted">${code} · levering ${fmtDL(UI.delivery)}</div><div style="font-family:var(--display);font-weight:700;font-size:20px">${chosen.length} varer · ${kr(total)}</div></div><div style="flex:1"></div>
+  h += `<div class="sticky-foot" data-dtour="ofoot"><div class="footbar"><div><div class="small muted">${code} · levering ${fmtDL(UI.delivery)}</div><div style="font-family:var(--display);font-weight:700;font-size:20px">${chosen.length} varer · ${kr(total)}</div></div><div style="flex:1"></div>
       <button class="btn" id="ordReset">Tilbakestill til forslag</button><button class="btn" id="ordCopy" ${chosen.length?'':'disabled'}>Kopier liste</button><button class="btn" id="ordDl" ${chosen.length?'':'disabled'}>Last ned</button><button class="btn primary lg" id="ordSave" ${chosen.length&&S.canWrite?'':'disabled'}>Lagre som bestilt</button></div></div>`;
   $('#view').innerHTML = h;
   document.querySelectorAll('.seg [data-sup]').forEach(b => b.onclick = () => { UI.sup = b.dataset.sup; UI.delivery = null; render(); });
@@ -2309,7 +2373,7 @@ function auditCardHtml(where){
   const rd = auditReady(); const last = (S.audits || [])[0];
   if (where === 'oversikt' && (!rd.ok || !S.features?.readInvoice)) return '';
   const nDone = last ? Object.keys(last.done || {}).length : 0; const nF = last ? (last.report?.findings || []).length : 0;
-  return `<div class="card grid has-qh" style="gap:8px">${qi('Claude går gjennom deres egne innkjøpstall og foreslår hvor dere kan spare: leveringsrytme, priser, gebyrer, frakt og svinn.', 'Bygger på bestillinger, fakturaer, varemottak og avskrivninger de siste 120 dagene. Besparelsene er anslag.')}<div class="row between"><h3>Revisjon av leverandører og priser</h3>${last ? `<span class="small muted"><span>Sist kjørt</span> ${fmtDL(String(last.at).slice(0, 10))}</span>` : ''}</div>
+  return `<div class="card grid has-qh" style="gap:8px" data-dtour="audit">${qi('Claude går gjennom deres egne innkjøpstall og foreslår hvor dere kan spare: leveringsrytme, priser, gebyrer, frakt og svinn.', 'Bygger på bestillinger, fakturaer, varemottak og avskrivninger de siste 120 dagene. Besparelsene er anslag.')}<div class="row between"><h3>Revisjon av leverandører og priser</h3>${last ? `<span class="small muted"><span>Sist kjørt</span> ${fmtDL(String(last.at).slice(0, 10))}</span>` : ''}</div>
     <div class="small muted">Claude går gjennom leverandørene, leveringsdagene, frakt og gebyrer, prisene og samme vare hos andre leverandører, og foreslår hvordan dere kan bestille smartere og billigere. Bygger bare på deres egne tall.</div>
     ${last ? `<div class="small"><b>${last.report?.savings ? `${kr(last.report.savings.monthlyLow)} – ${kr(last.report.savings.monthlyHigh)}` : ''}</b> <span class="muted">anslått besparelse per måned</span> · ${nDone} <span>av</span> ${nF} <span>tiltak gjort</span></div>` : ''}
     ${!rd.ok ? `<div class="note warn small"><div><span>Revisjonen trenger mer data:</span> ${rd.miss.map(esc).join(', ')}.</div></div>` : ''}
@@ -2773,7 +2837,7 @@ function vSvinn(){
   const ri = reasonInfo(UI.wReason);
 
   let h = `<div><h2>Avskrivning</h2><div class="muted">Registrer alt som kastes eller tas ut av lageret, samme dag: brekkasje, utgått dato, bedervet vare, feil i produksjon, R&amp;D (menytesting), personalmat og representasjon. Det trekkes fra lageret og viser hva som avskrives mest – og hvorfor.</div></div>` + roNote();
-  h += `<div class="card grid" style="gap:14px"><h3>Ny avskrivning</h3>`;
+  h += `<div class="card grid" style="gap:14px" data-dtour="wnew"><h3>Ny avskrivning</h3>`;
   h += sel ? `<div class="row between note good" style="margin:0"><div><div class="iname">${esc(sel.name)}</div><div class="isub">${sel.sup} ${esc(sel.no)} · ${esc(sel.unit)} · ${kr(sel.price)}/${esc(sel.unit)}</div></div><button class="btn sm" id="wClear">Bytt vare</button></div>`
     : `<label class="f">Hvilken vare?<input type="search" id="wSearch" placeholder="Skriv navn, f.eks. «melk» eller «vinglass»" value="${esc(UI.wSearch)}" autocomplete="off"></label>${hits.length?`<div class="card flush">${hits.map(i=>`<div class="countrow click" data-pick="${esc(i.id)}" style="grid-template-columns:1fr auto;cursor:pointer"><div><div class="iname">${esc(i.name)}</div><div class="isub">${i.sup} ${esc(i.no)} · ${esc(i.stor)}</div></div><span class="muted">${esc(i.unit)}</span></div>`).join('')}</div>`:sq?`<div class="note warn small" style="margin:0"><div>${items.length ? `Fant ingen vare som passer «<span translate="no">${esc(UI.wSearch.trim())}</span>». Varenavnene står slik de er registrert, ofte på norsk som på fakturaen (f.eks. «EPLE» eller «MELK»). Prøv et annet ord eller varenummeret.` : 'Dere har ingen varer ennå. Legg inn varer under Varer eller med Kom i gang-veiviseren.'}${S.canManage || !MODE_API ? `<div class="row" style="margin-top:8px"><button class="btn sm" id="wNewItem">+ Legg til «<span translate="no">${esc(UI.wSearch.trim())}</span>» som ny vare</button>${items.length ? '' : '<button class="btn sm" data-go="komigang">Kom i gang</button>'}</div>` : ''}</div></div>`:''}`;
   h += `<div class="grid g2"><label class="f">Antall${sel?' ('+esc(sel.unit)+')':''}<input type="text" inputmode="decimal" id="wQty" value="${esc(UI.wQty)}" placeholder="f.eks. 2 eller 0,5"></label><label class="f">Dato<input type="date" id="wDate" value="${UI.wDate}"></label></div>
@@ -2876,7 +2940,7 @@ function vVarer(){
   let h = `<div class="row between"><div><h2>Varer og beholdning</h2><div class="muted">${rows.length} av ${C.items.length} varer · trykk på en vare for detaljer og innstillinger</div></div><div class="row"><a class="btn" href="/restoq-varemal.xlsx" download>Last ned Excel-mal</a><button class="btn" id="vNew" ${roM()}>Importer varer</button><button class="btn primary" id="vNew1" ${roM()}>+ Ny vare</button></div></div>`;
   const nNoSupV = C.items.filter(r => isNoSup(r.sup)).length;
   if (nNoSupV) h += `<div class="note warn"><div><b>${nNoSupV} <span>varer uten leverandør.</span></b> <span>Koble dem til riktig leverandør, så kommer de med i bestillingsforslag og fakturakontroll. Restoq foreslår leverandør ut fra fakturaene dere har registrert.</span></div>${S.canManage || !MODE_API ? '<button class="btn primary" data-supmatch>Koble til leverandør</button>' : ''}</div>`;
-  h += `<div class="card grid" style="gap:10px"><input type="search" id="vSearch" placeholder="Søk navn, varenummer eller kategori" value="${esc(UI.vSearch)}">
+  h += `<div class="card grid" style="gap:10px" data-dtour="vlist"><input type="search" id="vSearch" placeholder="Søk navn, varenummer eller kategori" value="${esc(UI.vSearch)}">
     <div class="row"><div class="chips"><button class="chip ${!UI.vStatus?'on':''}" data-vs="">Alle</button>${['bestill','snart','ok','tell','behov'].map(s=>`<button class="chip ${UI.vStatus===s?'on':''}" data-vs="${s}">${STATUS[s][0]}</button>`).join('')}<button class="chip ${UI.vStatus==='svinn'?'on':''}" data-vs="svinn">Svinnrisiko</button>${nOut ? `<button class="chip ${UI.vStatus==='utgatt'?'on':''}" data-vs="utgatt">Ute av sortiment (${nOut})</button>` : ''}${C.items.some(noCat) ? `<button class="chip need ${UI.vStatus==='nocat'?'on':''}" data-vs="nocat">Mangler kategori/lager (${C.items.filter(noCat).length})</button>` : ''}</div>
     <select id="vSup" style="width:auto"><option value="">Alle leverandører</option>${Object.keys(SET().suppliers).map(c=>`<option value="${esc(c)}" translate="no" ${UI.vSup===c?'selected':''}>${c}</option>`).join('')}</select>
     <select id="vGroup" style="width:auto"><option value="">Alle kategorier</option>${CATS().map(g => `<option value="${esc(g.name)}" ${UI.vGroup===g.name?'selected':''}>${esc(g.name)}</option>`).join('')}</select>${S.canManage || !MODE_API ? '<button class="btn sm" id="vCats" title="Hovedkategorier og underkategorier for innkjøp">Kategorier</button>' : ''}
