@@ -4,7 +4,8 @@
 // Tilgangstoken hentes fra https://id.planday.com/connect/token (gyldig 1 time). Hvert kall sender X-ClientId + Bearer.
 // Skriving: bare ansatte fra Personal (opprette/oppdatere, lib/hr/sync.ts), alltid etter bekreftelse med passord
 // (requirePassword() i lib/reauth.ts). Krever tilgangene employee:create og employee:update i Restoq-appen i Planday.
-// Restoq leser bare: daglige omsetningsbudsjetter (GET /revenue/v1.0/budgets) og daglig omsetning (GET /revenue/v1.0/revenue).
+// Restoq leser bare: daglige omsetningsbudsjetter (GET /revenue/v1.0/budgets), daglig omsetning (GET /revenue/v1.0/revenue),
+// vaktplanen (GET /scheduling/v1.0/shifts) og stemplet tid (GET /punchclock/v1.0/punchclockshifts, tilgangen punchclockshift:read).
 import { db } from "./db";
 import { decrypt, encrypt } from "./crypto";
 import { getDoc, putDoc } from "./invoices";
@@ -108,8 +109,13 @@ export async function connectPlanday(orgId: number, token: string) {
   const t = await accessToken(token.trim());
   const d = await call(t.access, "/hr/v1/departments");
   const departments: Dept[] = ((d?.data ?? []) as { id: number; name: string }[]).map((x) => ({ id: Number(x.id), name: String(x.name ?? x.id) }));
-  const info: Info = { connectedAt: new Date().toISOString(), departments, departmentIds: departments.map((x) => x.id) };
   const p = await db();
+  // Nytt token for en kobling som finnes: behold avdelingsvalget og glem gamle tokener/svar
+  const prev = (await p.query("SELECT info FROM integrations WHERE org_id = $1 AND provider = 'planday'", [orgId])).rows[0]?.info as Info | undefined;
+  const keep = (prev?.departmentIds ?? []).filter((id) => departments.some((d) => d.id === id));
+  const info: Info = { connectedAt: prev?.connectedAt ?? new Date().toISOString(), departments, departmentIds: keep.length ? keep : departments.map((x) => x.id) };
+  tokenCache.delete(orgId); metaCache.delete(orgId);
+  for (const k of punchCache.keys()) if (k.startsWith(`${orgId}:`)) punchCache.delete(k);
   await p.query(
     `INSERT INTO integrations (org_id, provider, secret, info) VALUES ($1, 'planday', $2, $3)
      ON CONFLICT (org_id, provider) DO UPDATE SET secret = EXCLUDED.secret, info = EXCLUDED.info`,
@@ -121,7 +127,10 @@ export async function connectPlanday(orgId: number, token: string) {
 export async function plandayStatus(orgId: number) {
   const p = await db();
   const r = (await p.query("SELECT info FROM integrations WHERE org_id = $1 AND provider = 'planday'", [orgId])).rows[0];
-  return { available: plandayConfigured(), connected: !!r, info: (r?.info as Info) ?? null, clientId: process.env.PLANDAY_CLIENT_ID ?? null };
+  // Tilgangene i tokenet (fra Planday), så leder ser om f.eks. stempelklokka er med
+  let scopes: string[] | null = null;
+  if (r) { try { scopes = tokenScopes(await access(orgId)); } catch { scopes = null; } }
+  return { available: plandayConfigured(), connected: !!r, info: (r?.info as Info) ?? null, clientId: process.env.PLANDAY_CLIENT_ID ?? null, scopes };
 }
 
 export async function setPlandayDepartments(orgId: number, ids: number[]) {
@@ -372,4 +381,58 @@ export async function plandayHours(orgId: number, from: string, to: string): Pro
   const days: Record<string, number> = {};
   for (let d = from; d <= to; d = iso(new Date(Date.parse(d) + 864e5))) if (doc.days[d] != null) days[d] = doc.days[d];
   return { days, missing };
+}
+
+/* ----- Stemplet tid (faktisk jobbede timer) fra stempelklokka i Planday ----- */
+// GET /punchclock/v1.0/punchclockshifts?from&to – krever tilgangen punchclockshift:read i Restoq-appen i Planday.
+// Summen er tiden mellom inn- og utstempling per dag (datoen for innstemplingen), uten pauser – likt de planlagte timene.
+// Stemplinger som ikke er avsluttet (ingen utstempling) tas ikke med.
+const punchCache = new Map<string, { at: number; v: PunchResult }>();
+export type PunchResult = { days: Record<string, number>; approved: Record<string, number>; state: "ok" | "noscope" | "error"; message?: string; fields?: string[] };
+export async function plandayPunch(orgId: number, from: string, to: string): Promise<PunchResult> {
+  const ok = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+  if (!ok(from) || !ok(to) || to < from) throw new PlandayError("Ugyldig periode.");
+  if ((Date.parse(to) - Date.parse(from)) / 864e5 > 400) throw new PlandayError("Velg en periode på høyst 400 dager.");
+  const today = iso(new Date());
+  if (to > today) to = today;
+  const key = `${orgId}:${from}:${to}`, hit = punchCache.get(key);
+  if (hit && Date.now() - hit.at < 15 * 60_000) return hit.v;
+  const { info } = await load(orgId);
+  const deps = new Set(info.departmentIds?.length ? info.departmentIds : info.departments.map((d) => d.id));
+  const out: PunchResult = { days: {}, approved: {}, state: "ok" };
+  if (to < from) return out;
+  const pick = (x: Record<string, unknown>, keys: string[]) => { for (const k of keys) if (x[k]) return String(x[k]); return ""; };
+  const run = async (tok: string) => {
+    for (let a = from; a <= to; ) {
+      const b0 = iso(new Date(Date.parse(a) + 59 * 864e5)), b = b0 < to ? b0 : to;
+      const rows = (await allPages(tok, "/punchclock/v1.0/punchclockshifts", { from: a, to: b }, 50)) as Record<string, unknown>[];
+      if (!out.fields && rows[0]) out.fields = Object.keys(rows[0]).slice(0, 40);
+      for (const x of rows) {
+        if (x.departmentId != null && deps.size && !deps.has(Number(x.departmentId))) continue;
+        const st = pick(x, ["startDateTime", "punchInDateTime", "punchIn", "start", "clockIn"]), en = pick(x, ["endDateTime", "punchOutDateTime", "punchOut", "end", "clockOut"]);
+        const date = st.slice(0, 10);
+        if (!date || date < a || date > b || !en) continue;
+        const m = Math.round((Date.parse(en) - Date.parse(st)) / 60_000);
+        if (!Number.isFinite(m) || m <= 0 || m > 24 * 60) continue;
+        out.days[date] = (out.days[date] ?? 0) + m;
+        if (x.isApproved === true || x.approved === true) out.approved[date] = (out.approved[date] ?? 0) + m;
+      }
+      a = iso(new Date(Date.parse(b) + 864e5));
+    }
+  };
+  try {
+    let tok = await access(orgId);
+    if (!tokenScopes(tok).some((s) => s.startsWith("punchclockshift"))) {
+      // Tokenet sier hvilke tilganger appen har; mangler stempelklokka, prøver vi ikke engang
+      if (tokenScopes(tok).length) { out.state = "noscope"; punchCache.set(key, { at: Date.now(), v: out }); return out; }
+    }
+    try { await run(tok); }
+    catch (e) { if (e instanceof PlandayError && e.status === 401) { tokenCache.delete(orgId); tok = await access(orgId); out.days = {}; out.approved = {}; await run(tok); } else throw e; }
+  } catch (e) {
+    out.days = {}; out.approved = {};
+    if (e instanceof PlandayError && (e.status === 403 || e.status === 401)) out.state = "noscope";
+    else { out.state = "error"; out.message = e instanceof Error ? e.message : "Kunne ikke hente stemplet tid."; }
+  }
+  punchCache.set(key, { at: Date.now(), v: out });
+  return out;
 }

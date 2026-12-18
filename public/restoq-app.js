@@ -523,6 +523,7 @@ const UI = { sup:'SG', delivery:null, draft:{}, showAll:false, ordSearch:'',
   cStore:'Kjøl', cSearch:'', cOnlyOpen:false, cClean:false, kTab: 'mottak',
   wItem:null, wSearch:'', wQty:'', wReason:REASONS[0], wDate:null, wComment:'',
   vSearch:'', vSup:'', vStore:'', vStatus:'', vSort:'cover', vDir:1, vActive:true };
+try { UI.oh = localStorage.getItem('restoq.oh') || 'graf'; UI.ohPf = localStorage.getItem('restoq.ohpf') || 'diagram'; } catch(_){ UI.oh = 'graf'; UI.ohPf = 'diagram'; }
 try { const d = JSON.parse(localStorage.getItem('ac-dispo-draft')); if (d) UI.draft = d; } catch(e){}
 const saveDraft = () => { try { localStorage.setItem('ac-dispo-draft', JSON.stringify(UI.draft)); } catch(e){} };
 
@@ -1412,9 +1413,11 @@ async function saveNote(d, text, tags){
 }
 /* ----- klikk ----- */
 document.addEventListener('click', e => {
-  const b = e.target.closest && e.target.closest('[data-per],[data-pernav],[data-percmp],[data-perjump],[data-noteday],[data-notetag],[data-notesave],[data-notedel],[data-noteclose],[data-benchny]');
+  const b = e.target.closest && e.target.closest('[data-oh],[data-ohpf],[data-per],[data-pernav],[data-percmp],[data-perjump],[data-noteday],[data-notetag],[data-notesave],[data-notedel],[data-noteclose],[data-benchny]');
   if (!b) return;
-  if (b.matches('[data-per]')){ e.preventDefault(); UI.per.mode = b.dataset.per; UI.per.off = 0; if (UI.per.mode === 'egen' && !UI.per.from){ UI.per.from = addDays(C.today, -27); UI.per.to = C.today; } perSave(); render(); }
+  if (b.matches('[data-oh]')){ e.preventDefault(); UI.oh = b.dataset.oh; try { localStorage.setItem('restoq.oh', UI.oh); } catch(_){} render(); }
+  else if (b.matches('[data-ohpf]')){ e.preventDefault(); UI.ohPf = b.dataset.ohpf; try { localStorage.setItem('restoq.ohpf', UI.ohPf); } catch(_){} render(); }
+  else if (b.matches('[data-per]')){ e.preventDefault(); UI.per.mode = b.dataset.per; UI.per.off = 0; if (UI.per.mode === 'egen' && !UI.per.from){ UI.per.from = addDays(C.today, -27); UI.per.to = C.today; } perSave(); render(); }
   else if (b.matches('[data-pernav]')){ e.preventDefault(); UI.per.off = +b.dataset.pernav === 0 ? 0 : UI.per.off + (+b.dataset.pernav); render(); }
   else if (b.matches('[data-perjump]')){ e.preventDefault(); UI.per.off = +b.dataset.perjump; render(); }
   else if (b.matches('[data-percmp]')){ e.preventDefault(); UI.per.cmp = b.dataset.percmp; perSave(); render(); }
@@ -1493,6 +1496,137 @@ function bucketMd(b){
   return `<span class="md ${top[0].kind} rw-md" title="${esc(m.map(x => fmtD(x.d) + ' ' + x.name).join(' · '))}">${esc(top[0].short)}${m.length > 1 ? ` +${m.length - 1}` : ''}</span>`;
 }
 /** Omsetningskortet (Oversikt og Økonomi) */
+/* ----- stemplet tid (faktisk jobbede timer) fra stempelklokka i Planday ----- */
+const PUNCH = {};
+async function loadPunch(from, to){
+  const k = from + ':' + to; if (PUNCH[k]) return;
+  PUNCH[k] = {loading: true};
+  try { PUNCH[k] = await api('GET', `/api/planday/stemplet?fra=${from}&til=${to}`); }
+  catch(e){ PUNCH[k] = {state: 'error', message: e.message || 'Kunne ikke hente stemplet tid.', days: {}}; }
+  if (view === 'oversikt' || view === 'pl') render();
+}
+function punchFor(r){
+  const to = r.to < C.today ? r.to : C.today; if (to < r.from) return {state: 'ok', days: {}};
+  const k = r.from + ':' + to; if (!PUNCH[k]) loadPunch(r.from, to);
+  return PUNCH[k] || {loading: true};
+}
+/** Plan mot faktisk: omsetning (omsetningsplanen i Planday mot kassen) og timer (vaktplanen mot stemplet tid), per dag/uke/måned.
+ *  Avvik regnes bare for hele dager som er over (dagens tall er ikke ferdige). */
+function planVsActHtml(r, g, hd, pdd){
+  const today = C.today, P = punchFor(r), pOk = P.state === 'ok' && !P.loading, pdays = (P && P.days) || {};
+  const bs = bucketsOf(r.from, r.to, g);
+  const rows = bs.map(b => {
+    let rp = null, rpd = null, ra = null, hp = null, hpd = null, ha = null, done = 0;
+    for (let d = b.from; d <= b.to; d = addDays(d, 1)){
+      const pl = pdd[d] && pdd[d].plan != null ? pdd[d].plan : null, h = hd[d] != null ? hd[d] / 60 : null;
+      if (pl != null) rp = (rp || 0) + pl;
+      if (h != null) hp = (hp || 0) + h;
+      if (d >= today) continue;
+      done++;
+      const a = dayRev(d);
+      if (a && pl != null){ ra = (ra || 0) + a.v; rpd = (rpd || 0) + pl; }
+      if (h != null){ hpd = (hpd || 0) + h; if (pOk) ha = (ha || 0) + (pdays[d] || 0) / 60; }
+    }
+    return {b, rp, rpd, ra, hp, hpd, ha, done, fut: b.from >= today, part: b.from < today && b.to >= today};
+  });
+  const sum = k => rows.reduce((s, x) => x[k] != null ? (s || 0) + x[k] : s, null);
+  const T = {rp: sum('rp'), rpd: sum('rpd'), ra: sum('ra'), hp: sum('hp'), hpd: sum('hpd'), ha: sum('ha')};
+  const sg = v => v > 0 ? '+' : v < 0 ? '−' : '';
+  const tone = (d, goodHigh) => d == null || Math.abs(d) < 1e-9 ? '' : (d > 0) === goodHigh ? 'pos' : 'pf-warn';
+  const dash = '<span class="muted">–</span>';
+  const kv = v => v == null ? dash : nf0.format(Math.round(v));
+  const tv = v => v == null ? dash : hrs(v * 60);
+  const dk = (a, p, goodHigh, f) => a == null || p == null ? dash : `<span class="${tone(a - p, goodHigh)}">${sg(a - p)}${f(Math.abs(a - p))}</span>`;
+  const dp = (a, p, goodHigh) => a == null || !p ? dash : `<span class="${tone(a - p, goodHigh)}">${sg(a / p - 1)}${nf1.format(Math.abs((a / p - 1) * 100))} %</span>`;
+  const noScope = P.state === 'noscope', pErr = P.state === 'error';
+  // Nøkkeltall øverst
+  const rest = rows.reduce((s, x) => { for (let d = x.b.from; d <= x.b.to; d = addDays(d, 1)) if (d >= today){ if (pdd[d] && pdd[d].plan != null) s.r += pdd[d].plan; if (hd[d] != null) s.h += hd[d] / 60; } return s; }, {r: 0, h: 0});
+  const chip = (lbl, big, sub) => `<div class="tile"><span class="lbl">${lbl}</span><span class="big">${big}</span><span class="small muted">${sub}</span></div>`;
+  const chips = [
+    chip('Omsetning mot plan', T.ra != null && T.rpd != null ? `<span class="${tone(T.ra - T.rpd, true)}">${sg(T.ra - T.rpd)}${kr(Math.abs(T.ra - T.rpd))}</span>` : '–', T.ra != null && T.rpd ? `${dp(T.ra, T.rpd, true)} · ${kr(T.ra)} <span>mot plan</span> ${kr(T.rpd)} <span>hittil</span>` : '<span>mangler omsetningsplan i Planday</span>'),
+    chip('Timer mot plan', T.ha != null && T.hpd != null ? `<span class="${tone(T.ha - T.hpd, false)}">${sg(T.ha - T.hpd)}${hrs(Math.abs(T.ha - T.hpd) * 60)} t</span>` : '–', T.ha != null && T.hpd ? `${dp(T.ha, T.hpd, false)} · ${hrs(T.ha * 60)} t <span>stemplet mot</span> ${hrs(T.hpd * 60)} t <span>planlagt</span>` : noScope ? '<span>stemplet tid er ikke koblet til ennå</span>' : P.loading ? '<span>henter stemplet tid …</span>' : '<span>ingen stemplet tid</span>'),
+    rest.r || rest.h ? chip('Resten av perioden', rest.r ? kr(rest.r) : '–', `<span>plan</span>${rest.h ? ` · ${hrs(rest.h * 60)} t <span>planlagt</span>` : ''}`) : chip('Plan hele perioden', T.rp != null ? kr(T.rp) : '–', T.hp != null ? `${hrs(T.hp * 60)} t <span>planlagt</span>` : ''),
+  ];
+  const sub = UI.ohPf === 'tabell' ? 'tabell' : 'diagram';
+  const sw = `<span class="segsm" role="group" aria-label="Visning"><button class="btn sm ${sub === 'diagram' ? 'on' : ''}" data-ohpf="diagram">Diagram</button><button class="btn sm ${sub === 'tabell' ? 'on' : ''}" data-ohpf="tabell">Tabell</button></span>`;
+  let body = '';
+  if (sub === 'tabell'){
+    const th = rows.map(x => `<th scope="col" class="${x.part ? 'pf-today' : ''}">${bLabel(x.b, g)}<span class="pf-dt notranslate">${bSub(x.b, g)}</span></th>`).join('');
+    const tr = (lbl, cells, tot, cls) => `<tr class="${cls || ''}"><th scope="row">${lbl}</th>${cells.map(c => `<td>${c}</td>`).join('')}<td class="pf-sum">${tot}</td></tr>`;
+    const grp = (t) => `<tr class="pf-grp"><th scope="colgroup" colspan="${rows.length + 2}">${t}</th></tr>`;
+    const haCell = x => !pOk ? dash : x.ha == null ? dash : tv(x.ha);
+    body = `<div class="small muted">Beløp i kr eks. mva, timer i timer. Kommende dager viser bare plan.</div><div class="pf-tw"><table class="pf-t">
+      <thead><tr><th></th>${th}<th scope="col" class="pf-sum">Sum<span class="pf-dt">hittil</span></th></tr></thead><tbody>
+      ${grp('Omsetning')}
+      ${tr('Plan (budsjett)', rows.map(x => kv(x.rp)), kv(T.rpd))}
+      ${tr('Er', rows.map(x => x.fut ? dash : kv(x.ra)), kv(T.ra))}
+      ${tr('Avvik', rows.map(x => dk(x.ra, x.rpd, true, v => nf0.format(Math.round(v)))), dk(T.ra, T.rpd, true, v => nf0.format(Math.round(v))), 'pf-b')}
+      ${tr('Avvik %', rows.map(x => dp(x.ra, x.rpd, true)), dp(T.ra, T.rpd, true), 'pf-m')}
+      ${grp('Timer')}
+      ${tr('Plan (vaktplan)', rows.map(x => tv(x.hp)), tv(T.hpd))}
+      ${tr('Er (stemplet)', rows.map(x => x.fut ? dash : haCell(x)), pOk ? tv(T.ha) : dash)}
+      ${tr('Avvik', rows.map(x => dk(x.ha, x.hpd, false, v => hrs(v * 60) + ' t')), dk(T.ha, T.hpd, false, v => hrs(v * 60) + ' t'), 'pf-b')}
+      ${tr('Avvik %', rows.map(x => dp(x.ha, x.hpd, false)), dp(T.ha, T.hpd, false), 'pf-m')}
+      </tbody></table></div>`;
+  } else {
+    const n = rows.length, dense = n > 16;
+    const bars = (pk, ak, pdk, goodHigh, actCls, fmtAx) => {
+      const narrow = window.innerWidth < 640, W = narrow ? 360 : 560, H = narrow ? 250 : 290, L = 40, R = 8, Tp = 28, B = 42, pw = W - L - R, ph = H - Tp - B, gw = pw / n, bw = Math.max(2, Math.min(28, gw * 0.32));
+      const mx0 = Math.max(1, ...rows.flatMap(x => [x[pk], x[ak]].filter(v => v != null)));
+      const st = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1e3, 2e3, 25e2, 5e3, 1e4, 2e4, 25e3, 5e4, 1e5, 2e5, 25e4, 5e5, 1e6, 2e6, 5e6].find(s => mx0 / s <= 4) || 1e7, mx = Math.ceil(mx0 / st) * st;
+      const y = v => Tp + ph - Math.max(0, v) / mx * ph;
+      let s = `<svg viewBox="0 0 ${W} ${H}" class="pf-svg" role="img">`;
+      for (let v = 0; v <= mx; v += st) s += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="pf-gl"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="pf-ax">${fmtAx(v)}</text>`;
+      rows.forEach((x, i) => {
+        const cx = L + gw * i + gw / 2, p = x[pk], a = x[ak];
+        if (x.part) s += `<rect x="${(L + gw * i + 2).toFixed(1)}" y="${Tp - 24}" width="${(gw - 4).toFixed(1)}" height="${ph + 24 + 38}" rx="7" class="pf-tdy"/>`;
+        const hasA = !x.fut && a != null;
+        if (p != null){ const px = hasA ? cx - bw - 1.5 : cx - bw / 2; s += `<rect x="${px.toFixed(1)}" y="${y(p).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Tp + ph - y(p)).toFixed(1)}" rx="2.5" class="${x.fut || x.part ? 'pf-plan fut' : 'pf-plan'}"><title>${esc('Plan: ' + (pk === 'rp' ? kr(p) : hrs(p * 60) + ' t'))}</title></rect>`; }
+        if (hasA){
+          s += `<rect x="${(cx + 1.5).toFixed(1)}" y="${y(a).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Tp + ph - y(a)).toFixed(1)}" rx="2.5" class="${actCls}"><title>${esc('Er: ' + (pk === 'rp' ? kr(a) : hrs(a * 60) + ' t'))}</title></rect>`;
+          const pd0 = x[pdk];
+          if (pd0 && !dense){ const d = a / pd0 - 1; s += `<text x="${cx.toFixed(1)}" y="${(Math.min(y(a), y(p != null ? p : a)) - 7).toFixed(1)}" text-anchor="middle" class="pf-pct ${tone(d, goodHigh)}">${sg(d)}${nf0.format(Math.abs(Math.round(d * 100)))} %</text>`; }
+        }
+        if (!dense || i % 2 === 0) s += `<text x="${cx.toFixed(1)}" y="${Tp + ph + 16}" text-anchor="middle" class="pf-d">${esc(dense && g === 'dag' ? String(pd(x.b.from).getDate()) : bLabel(x.b, g))}</text>${dense ? '' : `<text x="${cx.toFixed(1)}" y="${Tp + ph + 30}" text-anchor="middle" class="pf-ax">${esc(bSub(x.b, g))}</text>`}`;
+      });
+      return s + `<line x1="${L}" x2="${W - R}" y1="${Tp + ph}" y2="${Tp + ph}" class="pf-base"/></svg>`;
+    };
+    const leg = items => `<div class="rw-legend small">${items.map(([c, l]) => `<span><i class="pf-k ${c}"></i><span>${l}</span></span>`).join('')}</div>`;
+    const kAx = v => v >= 1e6 ? nf1.format(v / 1e6) + ' m' : v >= 1000 ? nf0.format(v / 1000) + 'k' : nf0.format(v);
+    const panel = (title, big, svg, lg) => `<div class="pf-panel"><div class="row between" style="gap:8px;align-items:baseline;flex-wrap:wrap"><span class="lbl">${title}</span><span class="small muted">${big}</span></div>${lg}${svg}</div>`;
+    const revBig = T.ra != null && T.rpd != null ? `<b class="${tone(T.ra - T.rpd, true)}">${sg(T.ra - T.rpd)}${kr(Math.abs(T.ra - T.rpd))}</b> <span>mot plan hittil</span>` : '';
+    const hrsBig = T.ha != null && T.hpd != null ? `<b class="${tone(T.ha - T.hpd, false)}">${sg(T.ha - T.hpd)}${hrs(Math.abs(T.ha - T.hpd) * 60)} t</b> <span>mot plan hittil</span>` : noScope ? '<span>stemplet tid mangler</span>' : '';
+    // Akkumulert omsetning gjennom perioden
+    let cum = '';
+    const cp = [], ca = []; let sp = 0, sa = 0, anyP = false;
+    rows.forEach((x, i) => { if (x.rp != null){ sp += x.rp; anyP = true; } cp.push(anyP ? sp : null); if (!x.fut && !x.part && x.ra != null){ sa += x.ra; ca.push(sa); } else if (!x.fut && !x.part) ca.push(ca.length ? ca[ca.length - 1] : null); });
+    if (anyP && n > 1){
+      const W = window.innerWidth < 640 ? 380 : 1100, H = window.innerWidth < 640 ? 230 : 220, L = 46, R = window.innerWidth < 640 ? 76 : 110, Tp = 20, B = 30, pw = W - L - R, ph = H - Tp - B;
+      const mx0 = Math.max(1, sp, ...ca.filter(v => v != null)), st = [1e3, 2e3, 5e3, 1e4, 2e4, 25e3, 5e4, 1e5, 2e5, 25e4, 5e5, 1e6, 2e6, 25e5, 5e6, 1e7, 2e7, 5e7].find(s => mx0 / s <= 4) || 1e8, mx = Math.ceil(mx0 / st) * st;
+      const X = i => L + (n === 1 ? 0 : pw * i / (n - 1)), Y = v => Tp + ph - v / mx * ph;
+      let s = `<svg viewBox="0 0 ${W} ${H}" class="pf-svg" role="img">`;
+      for (let v = 0; v <= mx; v += st) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="pf-gl"/><text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" class="pf-ax">${kAx(v)}</text>`;
+      const ti = rows.findIndex(x => x.part || x.fut);
+      if (ti > 0) s += `<line x1="${X(ti).toFixed(1)}" x2="${X(ti).toFixed(1)}" y1="${Tp}" y2="${Tp + ph}" class="pf-now"/><text x="${(X(ti) + 6).toFixed(1)}" y="${Tp + 10}" class="pf-ax">i dag</text>`;
+      const pts = a => a.map((v, i) => v == null ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean).join(' ');
+      const k = ca.length - 1;
+      if (k >= 0 && ca[k] != null){
+        const area = ca.map((v, i) => v == null ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean).concat(cp.slice(0, k + 1).map((v, i) => v == null ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean).reverse()).join(' ');
+        s += `<polygon points="${area}" class="pf-area ${ca[k] >= (cp[k] || 0) ? '' : 'neg'}"/>`;
+      }
+      s += `<polyline points="${pts(cp)}" class="pf-lp"/>`;
+      if (k >= 0) s += `<polyline points="${pts(ca)}" class="pf-la"/>` + ca.map((v, i) => v == null || dense ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5" class="pf-dot"/>`).join('');
+      if (k >= 0 && ca[k] != null && cp[k] != null){ const dv = ca[k] - cp[k]; const lx = Math.max(X(k) - 10, L + 118).toFixed(1); s += `<text x="${lx}" y="${(Y(ca[k]) - 30).toFixed(1)}" text-anchor="end" class="pf-lbl">${kr(ca[k])}</text><text x="${lx}" y="${(Y(ca[k]) - 15).toFixed(1)}" text-anchor="end" class="pf-pct ${tone(dv, true)}">${sg(dv)}${kr(Math.abs(dv))} <tspan>mot plan</tspan></text>`; }
+      s += `<text x="${(X(n - 1) + 8).toFixed(1)}" y="${(Y(sp) + 4).toFixed(1)}" class="pf-ax">plan</text><text x="${(X(n - 1) + 8).toFixed(1)}" y="${(Y(sp) + 19).toFixed(1)}" class="pf-lbl">${kr(sp)}</text>`;
+      rows.forEach((x, i) => { if (!dense || i % Math.ceil(n / 10) === 0) s += `<text x="${X(i).toFixed(1)}" y="${Tp + ph + 20}" text-anchor="middle" class="pf-d">${esc(dense && g === 'dag' ? String(pd(x.b.from).getDate()) : bLabel(x.b, g))}</text>`; });
+      cum = `<div class="pf-panel pf-wide"><div class="row between" style="gap:8px;flex-wrap:wrap"><span class="lbl">Omsetning akkumulert gjennom perioden</span>${leg([['pf-k-la', 'Er'], ['pf-k-lp', 'Plan']])}</div>${s}</svg></div>`;
+    }
+    body = `<div class="pf-grid">${panel(`Omsetning per ${g}`, revBig, bars('rp', 'ra', 'rpd', true, 'pf-act', kAx), leg([['pf-k-plan', 'Plan (budsjett)'], ['pf-k-act', 'Er (kassen)'], ['pf-k-fut', 'Plan, kommende']]))}${panel(`Timer per ${g}`, hrsBig, bars('hp', 'ha', 'hpd', false, 'pf-hact', v => nf0.format(v)), leg([['pf-k-plan', 'Plan (vaktplan)'], ['pf-k-hact', 'Er (stemplet)'], ['pf-k-fut', 'Plan, kommende']]))}</div>${cum}`;
+  }
+  const pNote = noScope ? `<div class="note warn small"><div><span>Stemplet tid (faktisk jobbede timer) hentes fra stempelklokka i Planday, men Restoq-appen i Planday har ikke tilgangen</span> <code translate="no">punchclockshift:read</code> <span>ennå.</span>${PERMS.admin ? ' <a href="#oppsett">Se Innstillinger → Planday</a>.' : ''}</div></div>` : pErr ? `<div class="note warn small"><div><span>Stemplet tid kunne ikke hentes:</span> ${esc(P.message || '')}</div></div>` : '';
+  return {chips, html: `<div class="row between" style="gap:8px;flex-wrap:wrap"><span class="small muted">${g === 'dag' ? '<span>Per dag</span>' : g === 'uke' ? '<span>Per uke</span>' : '<span>Per måned</span>'} · <span>avvik regnes for hele dager som er over</span></span>${sw}</div>${pNote}${body}
+    <div class="small muted"><span>Omsetning: plan = omsetningsplanen (budsjettet) i Planday, er = kassen (Katria), ellers Planday.</span> <span>Timer: plan = vaktplanen i Planday, er = stemplet tid i Planday (fra inn- til utstempling, pauser er ikke trukket fra – likt de planlagte timene).</span> <span>Grønt er bra (mer omsetning eller færre timer enn planlagt), oransje bør sjekkes.</span></div>`};
+}
 function revPeriodCardHtml(){
   if (!KATRIA) loadKatria();
   if (!WX) loadWx();
@@ -1538,7 +1672,13 @@ function revPeriodCardHtml(){
     hasBud ? tile('Mot budsjett', budDiff != null ? `<span class="${budDiff >= 0 ? 'pos' : 'neg'}">${budDiff > 0 ? '+' : budDiff < 0 ? '−' : ''}${kr(Math.abs(budDiff))}</span>` : '–', budDiff != null ? `${pctHtml(budPct)} · <span>budsjett</span> ${kr(bPlan)} <span>hittil</span>${bAll > bPlan ? ` <span>av</span> ${kr(bAll)}` : ''}` : `<span>budsjett</span> ${kr(bAll)}`, 'budsjett') : '',
     tile('Snitt per gjest', gSum ? kr(gRev / gSum) : '–', gSum ? `${nf0.format(gSum)} <span>gjester</span>` : '<span>ingen gjestetall</span>'),
   ].filter(Boolean);
-  const head = `<div class="oh-head"><h3>Omsetning og timer</h3>${perBarHtml()}</div>`;
+  const ohSw = hrsOn || hasBud ? `<span class="segsm" role="group" aria-label="Visning" data-pltour="planfaktisk"><button class="btn sm ${UI.oh !== 'plan' ? 'on' : ''}" data-oh="graf">Graf</button><button class="btn sm ${UI.oh === 'plan' ? 'on' : ''}" data-oh="plan">Plan mot faktisk</button></span>` : '';
+  const head = `<div class="oh-head"><h3>Omsetning og timer</h3>${ohSw}${perBarHtml()}</div>`;
+  if (UI.oh === 'plan' && ohSw){
+    const pv = planVsActHtml(r, g, hd, pdd);
+    return `<div class="card grid home-card home-wide oh-card" style="gap:16px" data-pltour="omsuke">${head}
+    <div class="grid oh-tiles home-tiles rw-tiles" style="grid-template-columns:repeat(${pv.chips.length},minmax(0,1fr))">${pv.chips.join('')}</div>${pv.html}</div>`;
+  }
   if (!has) return `<div class="card grid home-card home-wide oh-card" style="gap:16px" data-pltour="omsuke">${head}<div class="muted small">Ingen omsetningstall for perioden. Omsetningen per dag kommer fra kassen (Katria) og Planday, timene fra Planday.</div></div>`;
   const lyName = UI.per.cmp === 'yoy' ? 'Samme periode i fjor' : cap(cmpName());
   const dense = bs.length > 16;
@@ -4310,7 +4450,7 @@ async function loadPlanday(){
     if (!s.available){ box.innerHTML = 'Planday-koblingen er ikke aktivert på serveren ennå (Restoq må ha en Planday-app: PLANDAY_CLIENT_ID).'; return; }
     box.className = 'grid'; box.style.gap = '10px';
     if (!s.connected){
-      box.innerHTML = `<ol class="small" style="margin:0;padding-left:18px"><li>Logg inn i Planday som administrator og gå til <b>Innstillinger → API-tilgang</b>.</li><li>Trykk <b>Koble til app</b> og skriv inn Restoqs app-ID: <code translate="no">${esc(s.clientId || '')}</code></li><li>Godkjenn tilgangene (omsetning og avdelinger), og kopier <b>tokenet</b> som vises for appen.</li><li>Lim inn tokenet her.</li></ol>
+      box.innerHTML = `<ol class="small" style="margin:0;padding-left:18px"><li>Logg inn i Planday som administrator og gå til <b>Innstillinger → API-tilgang</b>.</li><li>Trykk <b>Koble til app</b> og skriv inn Restoqs app-ID: <code translate="no">${esc(s.clientId || '')}</code></li><li>Godkjenn tilgangene (omsetning, avdelinger, vaktplan og stempelklokke), og kopier <b>tokenet</b> som vises for appen.</li><li>Lim inn tokenet her.</li></ol>
         <div class="row" style="flex-wrap:nowrap"><input type="text" id="pdTok" placeholder="Token fra Planday" autocomplete="off"><button class="btn primary" id="pdOn">Koble til</button></div>`;
       const on = $('#pdOn'); on.onclick = async () => { on.disabled = true; try { await api('POST', '/api/planday', {token: $('#pdTok').value}); await apiLoad(true); toast('Planday er koblet til.'); loadPlanday(); } catch(e){ toast(e.message || 'Kunne ikke koble til.'); on.disabled = false; } };
       return;
@@ -4318,12 +4458,15 @@ async function loadPlanday(){
     const inf = s.info || {}; const sel = new Set(inf.departmentIds || []);
     box.innerHTML = `<div class="note good"><div><span>Koblet til Planday siden ${fmtDL(String(inf.connectedAt || '').slice(0, 10))}.</span>${inf.lastSync ? ` <span>Sist hentet</span> <span translate="no">${new Date(inf.lastSync).toLocaleString('nb-NO')}</span>` : ''}</div></div>
       ${inf.lastError ? `<div class="note bad small"><div>${esc(inf.lastError)}</div></div>` : ''}
+      ${Array.isArray(s.scopes) ? (() => { const want = [['revenue:read', 'Omsetning og omsetningsplan'], ['shift:read', 'Vaktplan (planlagte timer)'], ['employee:read', 'Ansatte (navn)'], ['punchclockshift:read', 'Stempelklokka (faktisk jobbede timer)']]; return `<div class="small" style="display:flex;flex-direction:column;gap:4px"><b>Tilganger Restoq har i Planday</b>${want.map(([k, l]) => `<span>${s.scopes.includes(k) ? '<span class="pos">✓</span>' : '<span class="pf-warn">✕</span>'} <span>${l}</span> <code translate="no" class="muted">${k}</code></span>`).join('')}${s.scopes.includes('punchclockshift:read') ? '' : '<span class="muted">Mangler en tilgang: legg den til Restoq-appen i Planday (Innstillinger → API-tilgang), godkjenn appen på nytt og lim inn det nye tokenet under.</span>'}</div>`; })() : ''}
+      <div class="row" style="flex-wrap:nowrap"><input type="text" id="pdTok2" placeholder="Nytt token fra Planday" autocomplete="off"><button class="btn" id="pdRe">Bytt token</button></div>
       ${(inf.departments || []).length > 1 ? `<div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--muted)">Avdelinger som tas med<div class="chips">${inf.departments.map(d => `<label class="chip ${sel.has(d.id) ? 'on' : ''}"><input type="checkbox" class="pd-dep hide" value="${d.id}" ${sel.has(d.id) ? 'checked' : ''}><span translate="no">${esc(d.name)}</span></label>`).join('')}</div></div>` : ''}
       <label class="row small" style="gap:8px"><input type="checkbox" id="pdUse" ${pl.useForSales ? 'checked' : ''} style="width:20px;height:20px"> Bruk omsetningsplanen for de neste 7 dagene som forventet salg i bestillingsforslagene</label>
       <label class="f" style="max-width:260px">Andel mat av omsetningen (%)<input type="text" inputmode="numeric" id="pdShare" value="${pl.foodShare || 100}"><span class="small" style="font-weight:400">Forslagene regnes ut fra matsalg. Er drikke med i Planday-omsetningen, skriv inn matandelen, f.eks. 60.</span></label>
       <div class="row"><button class="btn" id="pdSync">↻ Hent nå</button><button class="btn danger sm" id="pdOff">Koble fra</button></div>`;
     box.querySelectorAll('.pd-dep').forEach(cb => cb.onchange = async () => { cb.closest('.chip').classList.toggle('on', cb.checked); const ids = [...box.querySelectorAll('.pd-dep:checked')].map(x => +x.value); try { await api('POST', '/api/planday', {departmentIds: ids}); } catch(e){ toast(e.message || 'Kunne ikke lagre.'); } });
     const saveOpt = async () => { const set = JSON.parse(JSON.stringify(SET())); set.planday = {...(set.planday || {}), useForSales: $('#pdUse').checked, foodShare: Math.min(100, Math.max(1, num($('#pdShare').value) || 100))}; await saveSettings(set); toast('Lagret.'); };
+    $('#pdRe').onclick = async () => { const b = $('#pdRe'); b.disabled = true; try { await api('POST', '/api/planday', {token: $('#pdTok2').value}); await apiLoad(true); toast('Det nye tokenet er lagret.'); loadPlanday(); } catch(e){ toast(e.message || 'Kunne ikke bytte token.'); b.disabled = false; } };
     $('#pdUse').onchange = saveOpt; $('#pdShare').onchange = saveOpt;
     $('#pdSync').onclick = async () => { const b = $('#pdSync'); b.disabled = true; try { const r = await api('POST', '/api/planday/sync', {}); await apiLoad(true); toast(`Hentet omsetning for ${r.days} dager fra Planday.`); loadPlanday(); } catch(e){ toast(e.message || 'Kunne ikke hente.'); b.disabled = false; } };
     $('#pdOff').onclick = () => confirmBox('Koble fra Planday?', 'Omsetning og plan hentes ikke lenger. Det som allerede er hentet, blir liggende.', 'Koble fra', async () => { await api('DELETE', '/api/planday'); await apiLoad(true); });
