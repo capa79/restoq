@@ -783,3 +783,4 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 .sup-tab td{vertical-align:top}
 .sup-hits{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .chip.sm{padding:2px 8px;font-size:12px;min-height:0}
+.pill.p-inv{background:var(--grey-bg);color:var(--ink)} .pill.p-cash{background:var(--amber-bg);color:var(--amber)}
