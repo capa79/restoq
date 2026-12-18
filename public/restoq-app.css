@@ -606,3 +606,15 @@ th .md{display:block;width:fit-content;margin:2px auto;font-weight:700}
 .rw-chart.has-line .rw-plot{right:34px}
 .rw-chart.dense .rw-md{display:block;width:6px;height:6px;padding:0;margin:3px auto 0;font-size:0;border-radius:50%;background:color-mix(in srgb,var(--amber) 70%,transparent)}.rw-chart.dense .rw-md.handel{background:color-mix(in srgb,var(--blue) 60%,transparent)}
 .rw-chart.dense .rw-dt{display:block;font-size:9.5px}
+/* Værstripe ved klokka på Oversikt */
+.head-acts{align-items:center;gap:14px;flex-wrap:nowrap}
+.wx-strip{display:flex;gap:10px;text-decoration:none;color:var(--ink);padding:4px 2px;border-radius:10px}
+.wx-strip:hover{background:var(--grey-bg)}
+.wxs-d{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:30px}
+.wxs-t{display:flex;align-items:center;gap:2px;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}.wxs-t span{font-size:15px}
+.wxs-t.wet{color:var(--blue)}
+.wxs-w{font-size:10px;font-weight:700;letter-spacing:.04em;color:var(--muted)}
+.wxs-d.today .wxs-w{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+@media (max-width:760px){.wx-strip{gap:6px}.wxs-d:nth-child(n+5){display:none}}
+@media (max-width:420px){.wxs-d:nth-child(n+4){display:none}.head-acts{gap:8px}}
+@media (max-width:640px){.head-acts{justify-content:space-between}.head-acts .rq-clock{width:auto;align-items:flex-end}}
