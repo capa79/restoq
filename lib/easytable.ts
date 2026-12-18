@@ -263,40 +263,68 @@ const DEMO_FIRST = ["Kari", "Ola", "Ingrid", "Lars", "Sofie", "Henrik", "Nora", 
 const DEMO_COMPANY = ["Fjellvik Eiendom AS", "Nordkyst Rådgivning AS", "Bryggen Arkitekter AS", "Lysaker IT AS"];
 const DEMO_DAY_GUESTS = [70, 34, 40, 50, 66, 96, 112]; // bookede gjester per ukedag (søndag = 0)
 function demoRng(seed: number) { let x = seed >>> 0; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; }
+// Bordene i demorestauranten: nummer, plasser og rom. Store selskaper sitter ved langbordet i selskapsrommet.
+const DEMO_TABLES: { name: string; seats: number; room: string }[] = [
+  ...[1, 2, 3, 4, 5, 6].map((n) => ({ name: String(n), seats: 2, room: "Restaurant" })),
+  ...[7, 8, 9, 10, 11, 12].map((n) => ({ name: String(n), seats: 4, room: "Restaurant" })),
+  ...[13, 14, 15, 16].map((n) => ({ name: String(n), seats: 6, room: "Restaurant" })),
+  { name: "Langbord", seats: 18, room: "Selskapsrom" },
+];
+const BUFFER = 15; // minutter mellom to bookinger ved samme bord
 function demoRaw(from: string, to: string): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
   const today = osloDate(new Date());
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const r = demoRng(Number(d.replace(/-/g, "")) * 31 + 5);
     const wd = new Date(d + "T12:00:00Z").getUTCDay();
-    const month = Number(d.slice(5, 7));
+    const month = Number(d.slice(5, 7)), day = Number(d.slice(8, 10));
+    // Stengt 1. juledag og 1. nyttårsdag
+    if ((month === 12 && day === 25) || (month === 1 && day === 1)) continue;
     const season = month === 12 ? 1.25 : month === 1 || month === 7 ? 0.8 : 1;
     // Fram i tid er færre booket jo lenger fram man ser
     const ahead = Math.max(0, (Date.parse(d) - Date.parse(today)) / 864e5);
     const fill = d <= today ? 1 : Math.max(0.35, 1 - ahead * 0.025);
-    let left = Math.round(DEMO_DAY_GUESTS[wd] * season * fill * (0.9 + r() * 0.2));
-    let n = 0;
+    // Ønskede bookinger for dagen, så får de bord etter hvert som de kommer (tidligst først)
+    type Want = { start: number; minutes: number; persons: number; lunch: boolean; big: boolean };
+    const wants: Want[] = [];
+    let left = Math.round(DEMO_DAY_GUESTS[wd] * season * fill * (0.95 + r() * 0.2));
     while (left > 0) {
-      n++;
       const big = r() < (month === 12 ? 0.07 : 0.03);
-      const persons = Math.min(left, big ? 8 + Math.floor(r() * 9) : [2, 2, 2, 2, 3, 4, 4, 5, 6][Math.floor(r() * 9)]);
+      const persons = Math.min(Math.max(left, 1), big ? 8 + Math.floor(r() * 9) : [2, 2, 2, 2, 3, 4, 4, 5, 6][Math.floor(r() * 9)]);
       left -= persons;
-      const lunch = r() < (wd === 0 || wd === 6 ? 0.3 : 0.22);
-      const h = lunch ? 11 + Math.floor(r() * 3) : 17 + Math.floor(r() * 4), m = [0, 15, 30, 45][Math.floor(r() * 4)];
+      const lunch = !big && r() < (wd === 0 || wd === 6 ? 0.3 : 0.22);
+      const start = lunch ? 11 * 60 + Math.floor(r() * 10) * 15 : 17 * 60 + Math.floor(r() * 16) * 15;
+      wants.push({ start, minutes: big ? 180 : lunch ? 75 : 120, persons, lunch, big });
+    }
+    wants.sort((a, b) => a.start - b.start || b.persons - a.persons);
+    const busy = new Map<string, [number, number][]>(DEMO_TABLES.map((t) => [t.name, []]));
+    const free = (t: string, a: number, b: number) => busy.get(t)!.every(([x, y]) => b + BUFFER <= x || a >= y + BUFFER);
+    let n = 0;
+    for (const w of wants) {
+      // Minste ledige bord med plass nok; ellers prøv litt senere (inntil en time), ellers får gjesten ikke bord
+      let table: { name: string; seats: number; room: string } | undefined, start = w.start;
+      for (let shift = 0; shift <= 60 && !table; shift += 15) {
+        start = w.start + shift;
+        if (start + w.minutes > 23 * 60 + 30) break;
+        table = DEMO_TABLES.filter((t) => t.seats >= w.persons && (w.big ? t.room === "Selskapsrom" || t.seats >= 6 : t.room === "Restaurant") && free(t.name, start, start + w.minutes))
+          .sort((a, b) => a.seats - b.seats)[0];
+      }
+      if (!table) continue;
+      busy.get(table.name)!.push([start, start + w.minutes]);
+      n++;
       const x = r();
       const status = d < today && x < 0.02 ? 3 : x < 0.05 ? 2 : 1;
-      const walkin = d <= today && !big && r() < 0.08;
+      const walkin = d <= today && !w.big && r() < 0.08;
       const last = DEMO_NAMES[Math.floor(r() * DEMO_NAMES.length)], first = DEMO_FIRST[Math.floor(r() * DEMO_FIRST.length)];
-      const company = big && r() < 0.6 ? DEMO_COMPANY[Math.floor(r() * DEMO_COMPANY.length)] : "";
-      const table = persons > 6 ? ["Langbord"] : [`${1 + Math.floor(r() * 18)}`];
+      const company = w.big && r() < 0.6 ? DEMO_COMPANY[Math.floor(r() * DEMO_COMPANY.length)] : "";
       out.push({
-        bookingID: Number(d.replace(/-/g, "").slice(2)) * 100 + n, date: d, arrival: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`,
-        duration: persons >= 8 ? 180 : lunch ? 75 : 120, persons, status, walkin, webBooking: !walkin && r() < 0.7,
-        name: walkin ? "Walk-in" : `${first} ${last}`, companyName: company, room: persons >= 8 ? "Selskapsrom" : "Restaurant",
-        arrived: d < today && status === 1 ? 1 : 0, tables: table.map((t) => ({ tableName: t })),
-        note: big ? (month === 12 ? "Julebord, felles meny" : "Selskap, ønsker meny tilsendt") : r() < 0.06 ? "Bursdag" : "",
+        bookingID: Number(d.replace(/-/g, "").slice(2)) * 100 + n, date: d, arrival: `${String(Math.floor(start / 60)).padStart(2, "0")}:${String(start % 60).padStart(2, "0")}`,
+        duration: w.minutes, persons: w.persons, status, walkin, webBooking: !walkin && r() < 0.7,
+        name: walkin ? "Walk-in" : `${first} ${last}`, companyName: company, room: table.room,
+        arrived: d < today && status === 1 ? 1 : 0, tables: [{ tableName: table.name }],
+        note: w.big ? (month === 12 ? "Julebord, felles meny" : "Selskap, ønsker meny tilsendt") : r() < 0.06 ? "Bursdag" : "",
         guestNote: r() < 0.05 ? "Én glutenfri" : r() < 0.04 ? "Barnestol" : "",
-        tags: big ? [{ text: "Selskap" }] : [], eventName: "",
+        tags: w.big ? [{ text: "Selskap" }] : [], eventName: "",
       });
     }
   }
@@ -311,7 +339,7 @@ export async function seedEasytableDemo(orgId: number): Promise<boolean> {
   const today = osloDate(new Date());
   const days = await fetchDays(sec, addDays(today, -PAST_DAYS), addDays(today, AHEAD_DAYS));
   const now = new Date().toISOString();
-  const info: Info = { connectedAt: now, lastSync: now, lastError: null, days, ownKey: false, seatsLunch: 40, seatsDinner: 64 };
+  const info: Info = { connectedAt: now, lastSync: now, lastError: null, days, ownKey: false, seatsLunch: 60, seatsDinner: 78 };
   await p.query(
     `INSERT INTO integrations (org_id, provider, secret, info) VALUES ($1, 'easytable', $2, $3)
      ON CONFLICT (org_id, provider) DO UPDATE SET secret = EXCLUDED.secret, info = EXCLUDED.info`,
