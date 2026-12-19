@@ -249,6 +249,35 @@ CREATE TABLE IF NOT EXISTS scan_pairings (
   expires_at TIMESTAMPTZ NOT NULL,
   used_at TIMESTAMPTZ
 );
+-- Felles EAN-database: hver kundes produktopplysninger per strekkode (aldri pris, leverandør eller varenummer). Se lib/catalog.ts.
+CREATE TABLE IF NOT EXISTS ean_contrib (
+  gtin TEXT NOT NULL,
+  org_id BIGINT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  size TEXT NOT NULL DEFAULT '',
+  unit TEXT NOT NULL DEFAULT '',
+  storage TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  subcategory TEXT NOT NULL DEFAULT '',
+  shelf_days INT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (gtin, org_id)
+);
+CREATE INDEX IF NOT EXISTS ean_contrib_org_idx ON ean_contrib(org_id);
+-- Rettet eller sperret av Restoq-admin; går foran bidragene
+CREATE TABLE IF NOT EXISTS ean_products (
+  gtin TEXT PRIMARY KEY,
+  name TEXT NOT NULL DEFAULT '',
+  size TEXT NOT NULL DEFAULT '',
+  unit TEXT NOT NULL DEFAULT '',
+  storage TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  subcategory TEXT NOT NULL DEFAULT '',
+  shelf_days INT,
+  blocked BOOLEAN NOT NULL DEFAULT false,
+  updated_by TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 -- Registreringer fra skanneren som er utført (samme opId sendt på nytt etter nettbrudd telles ikke to ganger). Ryddes etter 30 dager.
 CREATE TABLE IF NOT EXISTS scan_ops (
   org_id BIGINT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,

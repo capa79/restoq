@@ -2,7 +2,7 @@ import { LogoMark } from "../logo";
 import Link from "next/link";
 import {
   addUserAction, archiveOrgAction, createDemoAction, createOrgAction, loadDemoAction, deleteUserAction, developerAction, editUserAction, leadAction, loadPilotAction,
-  logoutUserAction, openOrgAction, resetMfaAction, setModuleAction, purgeOrgAction, resetPasswordAction, restoreOrgAction, setPasswordAction, testMailAction, toggleAdminAction, toggleDeveloperAction, updateOrgAction,
+  logoutUserAction, openOrgAction, resetMfaAction, setModuleAction, purgeOrgAction, resetPasswordAction, restoreOrgAction, setPasswordAction, testMailAction, toggleAdminAction, toggleDeveloperAction, updateOrgAction, saveEanAction,
 } from "./actions";
 import { logoutAction } from "../auth-actions";
 import { db } from "@/lib/db";
@@ -16,6 +16,7 @@ import { kindLabel } from "@/lib/feedback";
 import { getBrand } from "@/lib/brand";
 import { BrandEditor } from "./brand-editor";
 import { permsLabel, permsOf } from "@/lib/perms";
+import { catalogLookupMany, displayGtin, ensureCatalogBuilt, shareableGtin } from "@/lib/catalog";
 
 export const metadata = { title: "Admin – Restoq", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ const d = (v: Date | string | null) => (v ? new Intl.DateTimeFormat("nb-NO", { d
 const dt = (v: Date | string | null) => (v ? new Intl.DateTimeFormat("nb-NO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Oslo" }).format(new Date(v)) : "–");
 const nf = new Intl.NumberFormat("nb-NO");
 type SP = { fane?: string; kunde?: string; q?: string; rolle?: string; ok?: string; feil?: string; vis?: string };
-const TABS = [["oversikt", "Oversikt"], ["kunder", "Kunder"], ["arkiv", "Arkiv"], ["brukere", "Brukere"], ["henvendelser", "Henvendelser"], ["logg", "Hendelseslogg"], ["oppsett", "Oppsett"]] as const;
+const TABS = [["oversikt", "Oversikt"], ["kunder", "Kunder"], ["arkiv", "Arkiv"], ["brukere", "Brukere"], ["henvendelser", "Henvendelser"], ["logg", "Hendelseslogg"], ["ean", "EAN-database"], ["oppsett", "Oppsett"]] as const;
 const ROLE: Record<string, string> = { admin: "Restoq-admin", owner: "Kunde-admin", staff: "Ansatt" };
 
 export default async function Admin({ searchParams }: { searchParams: Promise<SP> }) {
@@ -56,6 +57,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<SP
           : fane === "brukere" ? <Users sp={sp} meId={me.id} />
           : fane === "henvendelser" ? <Leads vis={sp.vis} />
           : fane === "logg" ? <Log q={sp.q} />
+          : fane === "ean" ? <EanDb q={sp.q} />
           : fane === "oppsett" ? <Setup email={me.email} />
           : <Overview badge={badge} />}
       </main>
@@ -489,6 +491,56 @@ async function Leads({ vis }: { vis?: string }) {
         </article>
       ))}
     </>
+  );
+}
+
+/** Felles EAN-database (lib/catalog.ts): søk, se hva kundene har registrert, rett eller sperr en strekkode. */
+async function EanDb({ q }: { q?: string }) {
+  await ensureCatalogBuilt();
+  const s = String(q ?? "").trim().slice(0, 80);
+  const p = await db();
+  const stats = (await p.query(
+    `SELECT (SELECT count(DISTINCT gtin)::int FROM ean_contrib) AS codes, (SELECT count(DISTINCT org_id)::int FROM ean_contrib) AS orgs,
+            (SELECT count(*)::int FROM ean_products WHERE NOT blocked) AS verified, (SELECT count(*)::int FROM ean_products WHERE blocked) AS blocked,
+            (SELECT count(*)::int FROM (SELECT gtin FROM ean_contrib GROUP BY gtin HAVING count(DISTINCT name) > 1) x) AS disputed`
+  )).rows[0];
+  const g = shareableGtin(s);
+  const gtins: string[] = g ? [g] : (await p.query(
+    s ? `SELECT gtin FROM ean_contrib WHERE name ILIKE $1 OR gtin LIKE $1 GROUP BY gtin ORDER BY max(updated_at) DESC LIMIT 100`
+      : `SELECT gtin FROM ean_contrib GROUP BY gtin HAVING count(DISTINCT name) > 1 ORDER BY count(*) DESC LIMIT 100`,
+    s ? [`%${s.replace(/[%_\\]/g, "\\$&")}%`] : []
+  )).rows.map((r) => r.gtin);
+  const info = await catalogLookupMany(gtins);
+  const contrib = gtins.length ? (await p.query("SELECT c.gtin, c.name, c.size, c.storage, c.category, o.name AS org FROM ean_contrib c JOIN orgs o ON o.id = c.org_id WHERE c.gtin = ANY($1) ORDER BY c.updated_at DESC", [gtins])).rows : [];
+  const over = gtins.length ? (await p.query("SELECT * FROM ean_products WHERE gtin = ANY($1)", [gtins])).rows : [];
+  return (
+    <div className="card">
+      <h3 style={{ marginTop: 0 }}>Felles EAN-database</h3>
+      <p className="small muted" style={{ marginTop: 0 }}>Strekkoder kundene har koblet til varer, delt med alle kunder (bare navn, størrelse, enhet, lagertype, kategori og holdbarhet – aldri pris, leverandør eller varenummer). Forslaget er navnet flest steder bruker. En rettet strekkode går foran kundenes navn; en sperret vises ikke. {nf.format(stats.codes)} strekkoder fra {stats.orgs} kunder · {stats.verified} rettet · {stats.blocked} sperret · {stats.disputed} med ulike navn.</p>
+      <form className="row" style={{ alignItems: "end", marginBottom: 12 }}><input type="hidden" name="fane" value="ean" /><label className="f" style={{ flex: 1 }}>Søk (strekkode eller navn) – tomt søk viser strekkoder med ulike navn<input name="q" defaultValue={s} /></label><button className="btn dark">Søk</button></form>
+      {!gtins.length ? <p className="muted">Ingen treff.</p> : gtins.map((gt) => {
+        const e = info.get(gt), o = over.find((x) => x.gtin === gt), cs = contrib.filter((c) => c.gtin === gt);
+        return (
+          <details key={gt} className="card" style={{ marginBottom: 8 }}>
+            <summary><b translate="no">{displayGtin(gt)}</b> · {o?.blocked ? <span className="tag k-feil">sperret</span> : e ? <>{e.name}{e.size ? ` · ${e.size}` : ""} {e.verified ? <span className="tag s-ferdig">rettet</span> : null}</> : "–"} <span className="small muted">({cs.length} kunder)</span></summary>
+            <table style={{ marginTop: 8 }}><thead><tr><th>Kunde</th><th>Navn</th><th>Størrelse</th><th>Lager</th><th>Kategori</th></tr></thead>
+              <tbody>{cs.map((c, i) => <tr key={i}><td className="small">{c.org}</td><td className="small">{c.name}</td><td className="small">{c.size}</td><td className="small">{c.storage}</td><td className="small">{c.category}</td></tr>)}</tbody></table>
+            <form action={saveEanAction} className="row" style={{ alignItems: "end", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+              <input type="hidden" name="gtin" value={gt} /><input type="hidden" name="back" value={`/admin?fane=ean&q=${encodeURIComponent(s)}`} />
+              <label className="f">Navn<input name="name" defaultValue={o?.name || e?.name || ""} /></label>
+              <label className="f">Størrelse<input name="size" defaultValue={o?.size || e?.size || ""} style={{ width: 90 }} /></label>
+              <label className="f">Enhet<input name="unit" defaultValue={o?.unit || e?.unit || ""} style={{ width: 70 }} /></label>
+              <label className="f">Lager<input name="storage" defaultValue={o?.storage || e?.storage || ""} style={{ width: 90 }} /></label>
+              <label className="f">Kategori<input name="category" defaultValue={o?.category || e?.category || ""} style={{ width: 120 }} /></label>
+              <label className="f">Underkategori<input name="subcategory" defaultValue={o?.subcategory || e?.subcategory || ""} style={{ width: 120 }} /></label>
+              <button className="btn dark sm" name="do" value="save">Lagre rettelse</button>
+              <button className="btn sm" name="do" value="block">{o?.blocked ? "Opphev sperre" : "Sperr"}</button>
+              {o ? <button className="btn sm" name="do" value="reset">Fjern rettelse</button> : null}
+            </form>
+          </details>
+        );
+      })}
+    </div>
   );
 }
 

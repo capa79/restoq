@@ -605,6 +605,29 @@ function bindSupAddOptions(){
   const t = $('#saTtx'); if (t) t.onclick = () => { wzOpenAt(1); wzTtxModal(); };
   const sh = $('#saSheet'); if (sh) sh.onclick = () => wzOpenAt(2);
 }
+/* ───────── Felles EAN-database: forslag til strekkoder for varer som mangler dem (lib/catalog.ts) ───────── */
+function eanSuggestModal(){
+  modal(`<h3>Strekkoder fra felles EAN-database</h3>
+    <div class="small muted">Forslag til strekkoder for varer som mangler dem, fra strekkoder andre steder i Restoq har registrert på varer med samme navn og størrelse. Se over før du legger dem inn.</div>
+    <div id="esBox" class="small muted">Leter …</div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Lukk</button><button class="btn primary hide" id="esApply">Legg inn valgte</button></div>`, async m => {
+    const box = m.querySelector('#esBox'), apply = m.querySelector('#esApply');
+    let list = [];
+    try { list = (await api('GET', '/api/catalog/suggest')).suggestions || []; } catch(e){ box.textContent = e.message || 'Kunne ikke hente forslag.'; return; }
+    if (!list.length){ box.textContent = 'Fant ingen forslag ennå. Forslagene blir flere etter hvert som flere steder kobler strekkoder til varene sine.'; return; }
+    box.className = 'small';
+    box.innerHTML = `<div class="tblwrap"><table><thead><tr><th></th><th>Varen deres</th><th>Strekkode</th><th>Navn i databasen</th><th class="n">Steder</th></tr></thead><tbody>${list.map((x, i) => `<tr><td><input type="checkbox" data-es="${i}" ${x.score >= 0.9 ? 'checked' : ''} style="width:20px;height:20px"></td><td class="iname">${esc(x.itemName)}</td><td translate="no">${esc(x.gtin)}</td><td class="iname">${esc(x.entry.name)}${x.entry.size ? ` <span class="muted">${esc(x.entry.size)}</span>` : ''}${x.entry.verified ? ' <span class="tag s-ferdig">kontrollert</span>' : ''}</td><td class="n">${x.entry.places}</td></tr>`).join('')}</tbody></table></div>`;
+    apply.classList.remove('hide');
+    apply.onclick = async () => {
+      const pick = [...m.querySelectorAll('[data-es]:checked')].map(b => list[+b.dataset.es]);
+      if (!pick.length){ toast('Velg minst én.'); return; }
+      const cfg = JSON.parse(JSON.stringify(S.itemcfg || {ov: {}})); cfg.ov = cfg.ov || {}; let n = 0;
+      pick.forEach(x => { const o = cfg.ov[x.itemId]; if (!o || o.gtin) return; o.gtin = x.gtin; o.gs = Date.now(); n++; });
+      apply.disabled = true;
+      try { await saveItemCfg(cfg); closeModal(); toast(`${n} varer har fått strekkode.`); render(); } catch(e){ apply.disabled = false; toast(e.message || 'Kunne ikke lagre.'); }
+    };
+  });
+}
 /* ───────── Skanner-appen (Restoq Skann): koble en iPhone med QR-kode, se og koble fra telefoner ───────── */
 function scanPairModal(){
   let poll = null, known = null;
@@ -671,6 +694,7 @@ const D_TOUR = [
   {sel: '#cPause', t: 'Sett på pause', x: 'Lagrer det som er talt og stopper tidtakingen, så du eller en kollega kan fortsette senere. Tiden lagres med tellingen. «Avbryt telling» sletter tellingen.'},
   {sel: '#cResume', t: 'Fortsett telling', x: 'Tellingen står på pause. Fortsett der du slapp, eller avbryt den.'},
   {sel: '#vNew1', t: 'Ny vare', x: 'Legg inn en vare for hånd. «Importer varer» henter fra Excel/CSV eller faktura. En vare slettes fra varedetaljene.'},
+  {sel: '[data-eansug]', t: 'Strekkoder fra fellesdatabasen', x: 'Restoq bygger en felles EAN-database for alle stedene som bruker Restoq (bare navn, størrelse og kategori – aldri priser eller leverandører). Her får dere forslag til strekkoder for varer som mangler dem, så skanneren kjenner dem igjen.'},
   {sel: '[data-dtour="itemadd"]', t: 'Legg til varer', x: 'Alle måtene å legge inn varer på: skriv inn selv, les fra faktura, hent fra Tripletex eller importer en vareliste.'},
   {sel: '[data-dtour="vlist"]', t: 'Varekartoteket', x: 'Søk på vare, varenummer, leverandør, kategori eller lagertype, og filtrer på status. «Finnes hos flere leverandører» og «Billigere hos annen leverandør» viser varer dere kan kjøpe billigere et annet sted. Velg liste eller kort, og trykk på en vare for detaljer.'},
   {sel: '[data-dtour="osup"]', t: 'Velg leverandør', x: 'Én bestilling per leverandør. Tallet viser hvor mange varer som har forslag.'},
@@ -3374,6 +3398,8 @@ function vVarer(){
   h += itemAddOptionsHtml(C.items.length);
   const nNoSupV = C.items.filter(r => isNoSup(r.sup)).length;
   if (nNoSupV) h += `<div class="note warn"><div><b>${nNoSupV} <span>varer uten leverandør.</span></b> <span>Koble dem til riktig leverandør, så kommer de med i bestillingsforslag og fakturakontroll. Restoq foreslår leverandør ut fra fakturaene dere har registrert.</span></div>${S.canManage || !MODE_API ? '<button class="btn primary" data-supmatch>Koble til leverandør</button>' : ''}</div>`;
+  const nNoEan = MODE_API && S.canManage ? getItems().filter(i => !i.gtin && !(i.gtinAlt || []).length && !isNoSup(i.sup)).length : 0;
+  if (nNoEan) h += `<div class="note small" data-eansug-note><div>${nNoEan} <span>${nNoEan === 1 ? 'vare mangler strekkode (EAN).' : 'varer mangler strekkode (EAN).'}</span> <span>Restoq kan foreslå strekkoder fra den felles EAN-databasen, ut fra varenavn og størrelse.</span> <button class="btn sm" data-eansug>Finn strekkoder</button></div></div>`;
   h += `<div class="card grid" style="gap:10px" data-dtour="vlist"><input type="search" id="vSearch" placeholder="Søk på vare, varenr., leverandør, kategori eller lagertype" value="${esc(UI.vSearch)}" aria-label="Søk i varekartoteket">
     <div class="row"><div class="chips"><button class="chip ${!UI.vStatus?'on':''}" data-vs="">Alle</button>${['bestill','snart','ok','tell','behov'].map(s=>`<button class="chip ${UI.vStatus===s?'on':''}" data-vs="${s}">${STATUS[s][0]}</button>`).join('')}<button class="chip ${UI.vStatus==='svinn'?'on':''}" data-vs="svinn">Svinnrisiko</button>${nOut ? `<button class="chip ${UI.vStatus==='utgatt'?'on':''}" data-vs="utgatt">Ute av sortiment (${nOut})</button>` : ''}${C.items.some(noCat) ? `<button class="chip need ${UI.vStatus==='nocat'?'on':''}" data-vs="nocat">Mangler kategori/lager (${C.items.filter(noCat).length})</button>` : ''}</div>
     <select id="vSup" style="width:auto"><option value="">Alle leverandører</option>${Object.keys(SET().suppliers).sort((a,b)=>(SET().suppliers[a].name||a).localeCompare(SET().suppliers[b].name||b,'nb')).map(c=>`<option value="${esc(c)}" translate="no" ${UI.vSup===c?'selected':''}>${esc(SET().suppliers[c].name || c)}</option>`).join('')}</select>
@@ -3388,6 +3414,7 @@ function vVarer(){
   </tbody></table></div></div>`;
   $('#view').innerHTML = h;
   $('#vSearch').oninput = e => { UI.vSearch = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#vSearch'); if (n){ n.focus(); n.setSelectionRange(pos, pos); } };
+  document.querySelectorAll('[data-eansug]').forEach(b => b.onclick = () => eanSuggestModal());
   document.querySelectorAll('[data-supmatch]').forEach(b => b.onclick = () => supMatchModal());
   document.querySelectorAll('[data-vs]').forEach(b => b.onclick = () => { UI.vStatus = b.dataset.vs; render(); });
   $('#vSup').onchange = e => { UI.vSup = e.target.value; render(); };
@@ -3676,6 +3703,7 @@ function vOppsett(){
   h += `<div class="card grid" style="gap:12px" data-sec="innkjop"><h3>Salg per uke</h3><div class="small muted">Legg inn ny uke hver mandag (kr eks. mva, fra regnskapet: mat på konto 3000 + 3005). Snittet av salg mat de siste 4 ukene blir forventet salg når feltet over står tomt. Salg totalt hentes fra Planday når det ikke er lagt inn.</div>
     <div class="grid g4" style="align-items:end"><label class="f">Uke starter (mandag)<input type="date" id="wkFrom" value="${addDays(C.today, -((pd(C.today).getDay()+6)%7) - 7)}"></label><label class="f">Salg mat (kr eks. mva)<input type="text" inputmode="numeric" id="wkSales"></label><label class="f">Salg totalt (kr eks. mva)<input type="text" inputmode="numeric" id="wkTotal" placeholder="valgfritt"></label><button class="btn" id="wkAdd">Legg til uke</button></div>
     <div class="tblwrap" style="max-height:300px"><table><thead><tr><th>Uke</th><th>Fra</th><th class="n">Salg mat</th><th class="n">Salg totalt</th><th class="n">Andel mat</th><th></th></tr></thead><tbody>${weeks.map(w => { const pt = w.total == null ? pdWeek(w.from) : null; const tot = w.total ?? pt; return `<tr><td>${w.wk}</td><td>${fmtDL(w.from)}</td><td class="n">${kr(w.sales)}</td><td class="n">${tot != null ? kr(tot) + (pt != null ? ' <span class="isub">Planday</span>' : '') : '–'}</td><td class="n">${tot ? nf0.format(Math.round(w.sales / tot * 100)) + ' %' : '–'}</td><td class="n"><button class="btn sm danger" data-wkdel="${w.from}">Slett</button></td></tr>`; }).join('')}</tbody></table></div></div>`;
+  if (MODE_API && S.canManage) h += `<div class="card grid" style="gap:10px" data-sec="innkjop"><h3>Felles EAN-database</h3><div class="small muted">Restoq bygger en felles database over strekkoder (EAN) for alle stedene som bruker Restoq. Når dere kobler en strekkode til en vare, deles bare produktopplysningene: navn, størrelse, enhet, lagertype, kategori og holdbarhet. Pris, leverandør, varenummer, beholdning og hvem dere er deles aldri. Til gjengjeld får dere forslag når dere skanner en strekkode andre steder allerede kjenner. Vektvarer og butikkens egne koder deles ikke.</div><label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="sShareEan" ${SET().shareEan === false ? '' : 'checked'} style="width:20px;height:20px"> <span>Del strekkodene våre med de andre stedene</span></label></div>`;
   h += `<div class="row" style="justify-content:flex-end" data-sec="innkjop"><button class="btn primary lg" id="sSave" ${roM()}>Lagre innstillinger</button></div>`;
   // Hvelv: innlogginger (f.eks. til kassasystemet) som Restoq bruker til automatisk henting – bare administrator
   if (MODE_API && PERMS.admin) h += `<div class="card grid" style="gap:10px" id="vaultCard" data-sec="integrasjoner"><h3 class="row" style="gap:8px">🔒 <span>Hvelv (innlogginger)</span></h3><div class="small muted">Lagre innlogginger Restoq skal bruke til å hente tall automatisk, f.eks. fra kassasystemet. Brukernavn og passord krypteres og vises aldri igjen etter at de er lagret – heller ikke for administrator. Bruk gjerne en egen bruker med bare lesetilgang i kassasystemet.</div><div id="vaultBox"><span class="spin"></span></div></div>`;
@@ -3707,6 +3735,7 @@ function vOppsett(){
   if (!S.canManage) document.querySelectorAll('#view input, #view .chip[data-wd], #view button[data-wkdel], #wkAdd, #wkTotal').forEach(el => el.disabled = true);
   const read = () => { const s = set; s.expectedSales = num($('#sExp').value.replace(/\s/g,'')); s.freq = s.freq || {}; document.querySelectorAll('[data-freq]').forEach(inp => { const v = num(inp.value); s.freq[inp.dataset.freq] = v > 0 ? v : FREQ_DEFAULT[inp.dataset.freq]; }); document.querySelectorAll('[data-sp]').forEach(inp => { const [c,k] = inp.dataset.sp.split(':'); s.suppliers[c][k] = ['days','notes','orgnr'].includes(k) ? inp.value.trim() : (num(inp.value) ?? 0); }); return s; };
   $('#sSave').onclick = async () => { const r = read(); const cur = SET(); r.planday = cur.planday; r.categories = cur.categories ?? r.categories; await saveSettings(r); toast('Innstillingene er lagret.'); };
+  const se = $('#sShareEan'); if (se) se.onchange = async () => { const s = SET(); s.shareEan = se.checked; await saveSettings(s); toast(se.checked ? 'Strekkodene deles med de andre stedene.' : 'Strekkodene deles ikke lenger, og det dere har delt er fjernet.'); };
   $('#fDef').onclick = () => { document.querySelectorAll('[data-freq]').forEach(inp => inp.value = String(FREQ_DEFAULT[inp.dataset.freq]).replace('.',',')); toast('Anbefalte frekvenser er fylt inn. Trykk «Lagre innstillinger».'); };
   if ($('#usersCard')) loadUsers();
   if ($('#ttxCard')) loadTtx();

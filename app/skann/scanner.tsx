@@ -15,7 +15,8 @@ type Me = {
   wasteReasons: { reason: string; type: string }[];
 };
 type Parsed = { kind: string; gtin: string | null; checkOk: boolean; expiry: string | null; lot: string | null };
-type Lookup = { parsed: Parsed; item: Item | null; matches: Item[]; stock: { onHand: number; unit: string; expiry: string | null } | null; warning: string | null };
+type Catalog = { gtin: string; name: string; size: string; unit: string; storage: string; category: string; subcategory: string; shelfDays: number | null; places: number; verified: boolean };
+type Lookup = { parsed: Parsed; item: Item | null; matches: Item[]; stock: { onHand: number; unit: string; expiry: string | null } | null; warning: string | null; catalog?: Catalog | null };
 type Mode = "telling" | "svinn" | "sok";
 
 class ApiError extends Error { constructor(message: string, public status: number, public body: Record<string, unknown>) { super(message); } }
@@ -155,7 +156,7 @@ export function Scanner() {
             </div>
           ) : null}
           {res && !res.item && !res.matches.length && !res.warning ? (
-            <LinkForm code={res.parsed.gtin || code} canWrite={me.canWrite} canManage={me.canManage} loadItems={loadItems} api={api}
+            <LinkForm code={res.parsed.gtin || code} catalog={res.catalog ?? null} canWrite={me.canWrite} canManage={me.canManage} loadItems={loadItems} api={api}
               onLinked={(it) => { setItems(null); setRes({ ...res, item: it }); setMsg({ ok: true, text: `Strekkoden er koblet til ${it.name}.` }); }} />
           ) : null}
           {msg ? <p className={`sk-note ${msg.ok ? "good" : "bad"}`}>{msg.text}</p> : null}
@@ -250,7 +251,7 @@ function WasteForm({ item, code, reasons, api, onDone }: { item: Item; code: str
   );
 }
 
-function LinkForm({ code, canWrite, canManage, loadItems, api, onLinked }: { code: string; canWrite: boolean; canManage: boolean; loadItems: () => Promise<Item[]>; api: Api; onLinked: (it: Item) => void }) {
+function LinkForm({ code, catalog, canWrite, canManage, loadItems, api, onLinked }: { code: string; catalog: Catalog | null; canWrite: boolean; canManage: boolean; loadItems: () => Promise<Item[]>; api: Api; onLinked: (it: Item) => void }) {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState<Item[]>([]);
   const [q, setQ] = useState("");
@@ -261,13 +262,35 @@ function LinkForm({ code, canWrite, canManage, loadItems, api, onLinked }: { cod
 
   const hits = useMemo(() => {
     const words = norm(q).split(/\s+/).filter(Boolean);
+    if (!words.length && catalog) {
+      // Forslag ut fra navnet i den felles EAN-databasen: varer som har minst halvparten av ordene
+      const cw = norm(catalog.name).split(/\s+/).filter((w) => w.length >= 3 && !/^\d/.test(w));
+      if (!cw.length) return [];
+      return all.map((i) => ({ i, n: cw.filter((w) => norm(i.name).includes(w)).length })).filter((x) => x.n >= Math.ceil(cw.length / 2)).sort((a, b) => b.n - a.n).slice(0, 8).map((x) => x.i);
+    }
     if (!words.length) return [];
     return all.filter((i) => { const h = norm(`${i.name} ${i.itemNo} ${i.supplierName}`); return words.every((w) => h.includes(w)); }).slice(0, 30);
   }, [all, q]);
 
-  if (!canWrite) return <p className="sk-note">Strekkoden er ikke koblet til noen vare. Be noen med registreringstilgang koble den.</p>;
+  const known = catalog ? (
+    <div className="sk-cat">
+      <div className="small muted">Kjent i Restoqs felles EAN-database{catalog.verified ? " (kontrollert)" : catalog.places > 1 ? ` (${catalog.places} steder)` : ""}:</div>
+      <b>{catalog.name}</b>
+      <div className="small muted">{[catalog.size, catalog.storage, [catalog.category, catalog.subcategory].filter(Boolean).join(" › ")].filter(Boolean).join(" · ")}</div>
+    </div>
+  ) : null;
+  const create = async () => {
+    if (!catalog) return;
+    setBusy(true); setErr(null);
+    try {
+      const j = await api("POST", "/api/scan/items", { opId: opId(), name: catalog.name, code, unit: catalog.unit || "stk", storage: catalog.storage, category: catalog.category, subcategory: catalog.subcategory, shelfDays: catalog.shelfDays });
+      onLinked(j.item as Item);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+
+  if (!canWrite) return <>{known}<p className="sk-note">Strekkoden er ikke koblet til noen vare. Be noen med registreringstilgang koble den.</p></>;
   if (!open) return (
-    <div><p>Strekkoden er ikke koblet til noen vare ennå.</p>
+    <div>{known}<p>Strekkoden er ikke koblet til noen vare hos dere ennå.</p>
       <button className="sk-btn accent" onClick={async () => { setOpen(true); try { setAll(await loadItems()); } catch (e) { setErr((e as Error).message); } }}>Koble til en vare</button></div>
   );
 
@@ -288,8 +311,12 @@ function LinkForm({ code, canWrite, canManage, loadItems, api, onLinked }: { cod
       {!pick ? (
         <>
           <label>Søk etter varen<input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Navn, varenummer eller leverandør" /></label>
-          {q && !hits.length ? <p className="muted">Ingen treff.{canManage ? " Nye varer legges inn i Restoq under Varer." : ""}</p> : null}
+          {known}
+          {!q && hits.length ? <p className="small muted">Kan det være en av disse?</p> : null}
+          {q && !hits.length ? <p className="muted">Ingen treff.{canManage && !catalog ? " Nye varer legges inn i Restoq under Varer." : ""}</p> : null}
           {hits.map((i) => <button key={i.id} className="sk-pick" onClick={() => setPick(i)}>{i.name}<span>{i.supplierName}{i.itemNo ? ` · ${i.itemNo}` : ""}{i.gtin ? " · har strekkode" : ""}</span></button>)}
+          {catalog && canManage ? <div className="sk-row"><button className="sk-btn" disabled={busy} onClick={create}>{busy ? "Legger inn …" : `Legg inn som ny vare: ${catalog.name}`}</button></div> : null}
+          {catalog && !canManage ? <p className="small muted">Finnes ikke varen hos dere, kan administratoren legge den inn fra skanneren.</p> : null}
         </>
       ) : (
         <div className="sk-confirm">

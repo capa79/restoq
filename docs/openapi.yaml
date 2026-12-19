@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Restoq API
-  version: "1.1.0"
+  version: "1.2.0"
   summary: Fakturaer, pakksedler, bestillinger og varekatalog for barer og restauranter.
   description: |
     Med Restoq API v1 kan skannere, EDI-løsninger, regnskapsbyråer og andre systemer
@@ -227,6 +227,43 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/Item" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/catalog/{gtin}:
+    get:
+      tags: [Varer]
+      operationId: getCatalogProduct
+      summary: Produkt fra Restoqs felles EAN-database
+      description: |
+        Produktopplysninger for en strekkode (EAN-8, EAN-13, UPC-A eller GTIN-14) fra den felles EAN-databasen, bygget av strekkodene
+        kundene har koblet til varene sine. Bare navn, størrelse, enhet, lagertype, kategori og holdbarhet – aldri pris, leverandør,
+        varenummer eller hvem som har varen. Forslaget er navnet flest steder bruker, eller navnet Restoq har kontrollert.
+        Vektvarer og butikkinterne koder (GS1-prefiks 02, 04 og 20–29) er ikke med.
+      parameters:
+        - { name: gtin, in: path, required: true, schema: { type: string, example: "7038010000737" } }
+      responses:
+        "200":
+          description: Produktet
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [product]
+                properties:
+                  product:
+                    type: object
+                    properties:
+                      gtin: { type: string }
+                      name: { type: string }
+                      size: { type: string, example: "1 l" }
+                      unit: { type: string }
+                      storage: { type: string, example: "Kjøl" }
+                      category: { type: string }
+                      subcategory: { type: string }
+                      shelfDays: { type: [integer, "null"] }
+                      places: { type: integer, description: Antall steder som har registrert strekkoden }
+                      agree: { type: integer, description: Antall steder som bruker navnet }
+                      verified: { type: boolean, description: Kontrollert av Restoq }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: Strekkoden finnes ikke i databasen }
   /api/v1/stock:
     get:
       tags: [Lager]
