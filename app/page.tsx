@@ -204,13 +204,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
         </div>
       </section>
 
-      <section id="api" style={{ paddingTop: 0 }}>
-        <div className="wrap grid2" style={{ alignItems: "start" }}>
-          <div className="sec-head" style={{ marginBottom: 0 }}><span className="eyebrow">For utviklere</span><h2>Åpent API</h2><p>Koble skannere, EDI, kassesystemer og egne verktøy til Restoq. API-et dekker fakturaer, pakksedler, lagerbeholdning, varetellinger og avskrivninger, med egne API-nøkler per sted.</p></div>
-          <div className="card"><Ico d={I.code} /><h3>Dokumentasjon</h3><p>Veiledning, OpenAPI 3.1-spesifikasjon og interaktiv Swagger-dokumentasjon. Tellinger som sendes inn via API-et, må fortsatt signeres i appen.</p><div className="ctas" style={{ marginTop: 14 }}><Link className="btn dark sm" href="/api-dokumentasjon">Les veiledningen</Link><a className="btn line sm" href="/api-dokumentasjon/swagger">Swagger</a></div></div>
-        </div>
-      </section>
-
       <section style={{ paddingTop: 0 }}>
         <div className="wrap grid2" style={{ alignItems: "start" }}>
           <div>

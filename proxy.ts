@@ -18,4 +18,4 @@ export function proxy(request: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ["/app", "/app/:path*", "/admin", "/admin/:path*", "/bytt-passord"] };
+export const config = { matcher: ["/app", "/app/:path*", "/admin", "/admin/:path*", "/bytt-passord", "/api-dokumentasjon", "/api-dokumentasjon/:path*", "/openapi.yaml"] };
