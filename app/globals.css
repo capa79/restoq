@@ -39,10 +39,9 @@
 .site .hero .wrap { position: relative; display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: end; }
 .site .eyebrow { font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--red); display: inline-flex; align-items: center; gap: 10px; }
 .site .eyebrow::before { content: ""; width: 26px; height: 3px; background: var(--red); border-radius: 2px; }
-.site .hero h1 { font-size: clamp(44px, 6.4vw, 82px); line-height: 0.98; font-weight: 800; margin: 18px 0 18px; }
+.site .hero h1 { font-size: clamp(40px, 5.6vw, 72px); line-height: 1.02; font-weight: 800; margin: 18px 0 18px; }
 .site .hero h1 span { display: block; }
-.site .hero h1 span:nth-child(2) { color: #c9d1cd; }
-.site .hero h1 span:nth-child(3) { color: var(--red); }
+.site .hero h1 span:nth-child(2) { color: var(--red); }
 .site .hero .tagline { font-family: var(--display); font-size: 22px; font-weight: 600; margin-bottom: 14px; }
 .site .hero .lead { color: #c9d1cd; font-size: 18px; max-width: 34em; }
 .site .hero .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin: 28px 0 56px; }

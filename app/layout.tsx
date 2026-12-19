@@ -8,10 +8,10 @@ import { getUiLang } from "@/lib/i18n";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? "https://restoq.no"),
-  title: "Restoq – Intelligent resource management for barer og restauranter",
-  description: "Varelager, bestillinger, varetelling, avskrivning, fakturakontroll og personal i én plattform. Bestillingsforslag basert på salg og lager, AI-innsikt, fakturaer rett til regnskapet og vaktplan kontrollert mot arbeidsmiljøloven.",
+  title: "Restoq – lager, innkjøp og personal for barer og restauranter",
+  description: "Restoq foreslår hva barer og restauranter skal bestille, sjekker at fakturaen stemmer med det som ble levert, og passer på at vaktplanen holder seg innenfor arbeidsmiljøloven.",
   alternates: { canonical: "/" },
-  openGraph: { title: "Restoq – Plan. Allocate. Execute.", description: "One platform. Complete operational control. Lager, innkjøp, fakturakontroll og personal for barer og restauranter.", url: "https://restoq.no", siteName: "Restoq", locale: "nb_NO", type: "website" },
+  openGraph: { title: "Restoq – bestill riktig og betal bare for det som kom", description: "Lager, innkjøp, fakturakontroll og personal for barer og restauranter.", url: "https://restoq.no", siteName: "Restoq", locale: "nb_NO", type: "website" },
 };
 export const viewport: Viewport = { themeColor: "#141A18", width: "device-width", initialScale: 1 };
 
