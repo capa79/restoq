@@ -5,6 +5,7 @@
 import type { PoolClient } from "pg";
 import { audit, db } from "../db";
 import { inTx } from "./tx";
+import { syncOrgCatalogLater } from "../catalog";
 import { itemsOf, normNo, STORES, type ItemCfg } from "../stock";
 import { codeKey } from "./gs1";
 
@@ -96,6 +97,7 @@ export async function linkCode(orgId: number, itemId: string, rawCode: string, o
     await c.query("UPDATE docs SET data = jsonb_set(data, '{ov}', $2::jsonb), updated_at = now() WHERE org_id = $1 AND col = 'config' AND id = 'items'", [orgId, JSON.stringify(ov)]);
     return { item: it, added: true, moved: others.map((o) => o.name) };
   });
+  if (res.added) syncOrgCatalogLater(orgId);
   if (res.added) await audit(opts.actor, "koblet strekkode til vare", `${code} → ${res.item.name}${res.moved.length ? ` (flyttet fra ${res.moved.join(", ")})` : ""}`, orgId);
   return res;
 }
@@ -114,6 +116,7 @@ export async function unlinkCode(orgId: number, itemId: string, rawCode: string,
     await c.query("UPDATE docs SET data = jsonb_set(data, '{ov}', $2::jsonb), updated_at = now() WHERE org_id = $1 AND col = 'config' AND id = 'items'", [orgId, JSON.stringify(ov)]);
     return it;
   });
+  syncOrgCatalogLater(orgId);
   await audit(actor, "fjernet strekkode fra vare", `${rawCode} ← ${it.name}`, orgId);
   return it;
 }
@@ -175,6 +178,7 @@ export async function createItem(orgId: number, b: NewItem, actor: string) {
     await c.query("UPDATE docs SET data = jsonb_set(data, '{ov}', $2::jsonb), updated_at = now() WHERE org_id = $1 AND col = 'config' AND id = 'items'", [orgId, JSON.stringify(ov)]);
     return it;
   });
+  syncOrgCatalogLater(orgId);
   await audit(actor, "la til vare fra skanner", `${item.name}${item.gtin ? ` (${item.gtin})` : ""}`, orgId);
   return item;
 }

@@ -120,6 +120,13 @@ Egen iPhone-app (under utvikling) som skanner EAN/GTIN og GS1-koder (GS1-128, Da
 - **Samtidig bruk med nettleseren:** linjer talt med skanneren (`sc`) og strekkoder koblet fra skanneren (`gs`) beholdes når nettleseren lagrer en eldre utgave (`lib/scan/merge.ts`). Signering av en telling med skannede linjer brukeren ikke har sett, stoppes (409) til siden er lastet på nytt.
 - **Beregning:** utløpsdatoer fra varemottak og fra skanneren etter siste telling teller med (tidligste vinner) i appen og i `GET /api/v1/stock`, til partiet er merket brukt opp.
 
+## Felles EAN-database (alle kunder)
+`lib/catalog.ts`. Strekkoder kundene kobler til varer (skanner, faktura, import, Varer) deles som produktopplysninger med alle kunder: navn, størrelse (fra navnet), enhet, lagertype, kategori og holdbarhet. Pris, leverandør, varenummer, beholdning og hvem som har varen deles aldri.
+- **Bidrag:** `ean_contrib` (én rad per strekkode per kunde), oppdatert fra varelista hver gang den lagres (`PUT /api/data/config/items`, skanneren) og ved første oppslag etter oppstart (alle kunder). Bare gyldige GTIN-er; vektvarer og butikkinterne koder (GS1-prefiks 02, 04, 20–29, RCN-8) deles ikke. Demokunder og arkiverte kunder telles ikke.
+- **Forslag:** navnet flest kunder bruker (ved likt antall det lengste). Restoq-admin kan rette eller sperre en strekkode i `/admin?fane=ean` (`ean_products`, går foran bidragene).
+- **Bruk:** `GET /api/scan/lookup` gir `catalog` for ukjente koder; nettleserskanneren viser forslaget, foreslår egne varer med samme navn og lar administrator legge inn varen. `GET /api/scan/catalog?code=|q=`, `GET /api/catalog?code=|q=`, `GET /api/v1/catalog/{gtin}`. Varer → «Finn strekkoder» (`GET /api/catalog/suggest`) foreslår strekkoder for egne varer uten strekkode ut fra navn og størrelse.
+- **Av/på:** Innstillinger → Innkjøp → «Felles EAN-database» (`settings.shareEan`, på som standard). Slås det av, fjernes kundens bidrag; kunden kan fortsatt slå opp.
+
 ## Miljøvariabler (Render → Environment)
 | Navn | Beskrivelse |
 |---|---|

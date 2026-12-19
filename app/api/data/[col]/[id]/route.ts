@@ -1,6 +1,7 @@
 import { audit, db } from "@/lib/db";
 import { apiUser, canManage, CLIENT_WRITABLE, ID_RE, isCol, json } from "@/lib/api-auth";
 import { mergeCount, mergeItemsCfg } from "@/lib/scan/merge";
+import { syncOrgCatalogLater } from "@/lib/catalog";
 
 const MAX_BYTES = 400_000;
 
@@ -47,6 +48,8 @@ export async function PUT(req: Request, ctx: { params: Promise<{ col: string; id
     [u.org_id, col, id, JSON.stringify(data), u.id]
   );
   if (col === "config") await audit(u.email, `endret oppsett (${id})`, "", u.org_id);
+  // Felles EAN-database: strekkoder på varene (og av/på for deling under Innstillinger)
+  if (col === "config" && (id === "items" || id === "settings")) syncOrgCatalogLater(u.org_id!);
   return json({ ok: true });
 }
 

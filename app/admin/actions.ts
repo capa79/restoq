@@ -436,3 +436,37 @@ export async function testMailAction(form: FormData) {
   const ok = await sendMail(to, "Test fra Restoq", `Dette er en test fra adminsiden på ${appUrl()}.\n\nKommer denne fram, fungerer e-post fra Restoq.`);
   go(form, ok ? { ok: `Test-e-post sendt til ${to}.` } : { feil: "Resend avviste e-posten. Sjekk at domenet er bekreftet og at MAIL_FROM er riktig." });
 }
+
+// ---------- felles EAN-database ----------
+/** Rett, sperr eller fjern rettelse på en strekkode i den felles EAN-databasen (lib/catalog.ts). */
+export async function saveEanAction(form: FormData) {
+  const me = await requireAdmin();
+  const { shareableGtin, displayGtin } = await import("@/lib/catalog");
+  const g = shareableGtin(str(form, "gtin", 20));
+  if (!g) go(form, { feil: "Ugyldig strekkode." });
+  const p = await db();
+  const what = str(form, "do", 10);
+  if (what === "reset") {
+    await p.query("DELETE FROM ean_products WHERE gtin = $1", [g]);
+    await audit(me.email, "fjernet rettelse i EAN-databasen", displayGtin(g!), null);
+    go(form, { ok: `Rettelsen for ${displayGtin(g!)} er fjernet.` });
+  }
+  if (what === "block") {
+    const cur = (await p.query("SELECT blocked FROM ean_products WHERE gtin = $1", [g])).rows[0];
+    const blocked = !cur?.blocked;
+    await p.query("INSERT INTO ean_products (gtin, blocked, updated_by, updated_at) VALUES ($1, $2, $3, now()) ON CONFLICT (gtin) DO UPDATE SET blocked = EXCLUDED.blocked, updated_by = EXCLUDED.updated_by, updated_at = now()", [g, blocked, me.email]);
+    await audit(me.email, blocked ? "sperret strekkode i EAN-databasen" : "opphevet sperre i EAN-databasen", displayGtin(g!), null);
+    go(form, { ok: `${displayGtin(g!)} er ${blocked ? "sperret" : "ikke lenger sperret"}.` });
+  }
+  const name = str(form, "name", 120).toUpperCase();
+  if (!name) go(form, { feil: "Fyll inn navn." });
+  const shelf = Number(form.get("shelfDays"));
+  await p.query(
+    `INSERT INTO ean_products (gtin, name, size, unit, storage, category, subcategory, shelf_days, blocked, updated_by, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,false,$9,now())
+     ON CONFLICT (gtin) DO UPDATE SET name = EXCLUDED.name, size = EXCLUDED.size, unit = EXCLUDED.unit, storage = EXCLUDED.storage, category = EXCLUDED.category,
+       subcategory = EXCLUDED.subcategory, shelf_days = COALESCE(EXCLUDED.shelf_days, ean_products.shelf_days), blocked = false, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [g, name, str(form, "size", 20), str(form, "unit", 20), str(form, "storage", 20), str(form, "category", 60), str(form, "subcategory", 60), Number.isFinite(shelf) && shelf > 0 ? Math.round(shelf) : null, me.email]
+  );
+  await audit(me.email, "rettet strekkode i EAN-databasen", `${displayGtin(g!)}: ${name}`, null);
+  go(form, { ok: `${displayGtin(g!)} er rettet.` });
+}
