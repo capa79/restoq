@@ -29,8 +29,8 @@ export default function Privacy() {
         <ul>
           <li>Render – drift av appen (EU).</li>
           <li>Neon – database (EU).</li>
-          <li>Resend – utsending av e-post. Overføring utenfor EØS skjer etter EUs standardkontrakter (databehandleravtale med Resend).</li>
-          <li>Anthropic (Claude) – AI-funksjonene: lesing av fakturaer, tolking av varelister, forklaring av avvik, revisjon av leverandører, oversettelse og AI-hjelp i Personal, bare når kunden bruker disse funksjonene. Anthropic bruker ikke data fra API-et til å trene modeller. Overføring utenfor EØS skjer etter EUs standardkontrakter (Anthropics databehandleravtale).</li>
+          <li>Resend – utsending av e-post (invitasjoner, varsler og bestillinger til leverandører). Overføring utenfor EØS skjer etter EUs standardkontrakter (databehandleravtale med Resend).</li>
+          <li>Anthropic (Claude) – AI-funksjonene: lesing av fakturaer, tolking av varelister, forklaring av avvik, revisjon av leverandører, lesing av datoer fra bilder av pakninger, oversettelse og AI-hjelp i Personal, bare når kunden bruker disse funksjonene. Anthropic bruker ikke data fra API-et til å trene modeller. Overføring utenfor EØS skjer etter EUs standardkontrakter (Anthropics databehandleravtale).</li>
           <li>Idura (Criipto) – signering av arbeidsavtaler og søndagsavtaler med BankID, bare når kunden sender et dokument til signering. Dokumentet og signaturene (navn og fødselsdato fra BankID) behandles hos Idura til signeringen er fullført, og lagres deretter hos kunden i Restoq.</li>
           <li>Google – innlogging med Google-konto, bare for brukere som velger det.</li>
           <li>Planday, Tripletex, kassesystemet (Katria) og bookingsystemet (Easytable) – kundens egne systemer. Opplysninger hentes og sendes etter kundens instruks.</li>

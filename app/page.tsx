@@ -68,8 +68,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
           <div className="sec-head"><span className="eyebrow">Slik fungerer det</span><h2>Fra kjølerommet til betalt faktura</h2><p>Fire enkle rutiner for de ansatte. Resten regner Restoq ut: beholdning, hvor mange dager den holder, og hva som bør bestilles.</p></div>
           <div className="steps">
             <div className="step"><div className="no">01 · TELL</div><h3>Varetelling</h3><p>Én gang i måneden, hylle for hylle: kjøl, frys, tørr. Store knapper, fungerer på nettbrett og mobil, lagres mens du teller.</p></div>
-            <div className="step"><div className="no">02 · PLAN</div><h3>Bestillingsforslag</h3><p>Forslag per leverandør ut fra salg, lager, åpne ordre, holdbarhet og leveringsdager. Juster med + og −, og send.</p></div>
-            <div className="step"><div className="no">03 · MOTTA</div><h3>Varemottak</h3><p>Sjekk varene mot bestillingen eller pakkseddelen. Avvik registreres med en gang, og lageret oppdateres.</p></div>
+            <div className="step"><div className="no">02 · PLAN</div><h3>Bestillingsforslag</h3><p>Forslag per leverandør ut fra salg, lager, åpne ordre, holdbarhet og leveringsdager. Juster med + og −, og send på e-post rett fra Restoq.</p></div>
+            <div className="step"><div className="no">03 · MOTTA</div><h3>Varemottak</h3><p>Sjekk varene mot bestillingen eller pakkseddelen, med best før-dato og temperatur. Avvik registreres med en gang, og lageret oppdateres.</p></div>
             <div className="step"><div className="no">04 · KONTROLLER</div><h3>Faktura og betaling</h3><p>Fakturaen matches mot bestilling og mottak. Når den stemmer, godkjennes den og går til regnskapet for bokføring og betaling.</p></div>
           </div>
         </div>
@@ -82,7 +82,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
             <div className="card"><Ico d={I.chart} /><h3>Omsetning og timer</h3><p>Omsetning mot budsjett, timer og kroner per time, og planlagte timer mot stemplet tid fra Planday – per dag, uke, måned eller år, sammenlignet med samme periode i fjor.</p></div>
             <div className="card"><Ico d={I.clock} /><h3>RevPASH</h3><p>Omsetning per setetime: salg fra kassen delt på seter og åpne timer. Viser hvilke dager og tider som utnytter lokalet best.</p></div>
             <div className="card"><Ico d={I.users} /><h3>Booking</h3><p>Gjester de neste dagene, store selskaper, no-show, avbestillinger og belegg mot antall plasser – hentet fra bookingsystemet (i dag Easytable).</p></div>
-            <div className="card"><Ico d={I.cart} /><h3>Dispo og lager</h3><p>Hva som må bestilles, varer som snart går ut, lagerverdi, varekost og avskrivning – med en kort forklaring bak hvert tall.</p></div>
+            <div className="card"><Ico d={I.cart} /><h3>Dispo og lager</h3><p>Siste telling og lageravvik, varekjøp, avskrivning, leveranse- og fakturaavvik, åpne bestillinger og mulig besparelse per måned og år – med en kort forklaring bak hvert tall.</p></div>
             <div className="card"><Ico d={I.sun} /><h3>Vær og merkedager</h3><p>Værvarsel og målt vær fra Meteorologisk institutt ved stedet, sammen med fjorårets vær og merkedager, så tallene får en sammenheng.</p></div>
             <div className="card"><Ico d={I.swap} /><h3>Benchmark</h3><p>Stedets nøkkeltall mot andre restauranter i samme kommune, basert på offentlige årsregnskap.</p></div>
           </div>
@@ -113,14 +113,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
             <div className="card"><Ico d={I.clock} /><h3>Dager på lager</h3><p>Se hvor lenge hver vare holder, og når den går tom, basert på faktisk forbruk og forventet salg.</p></div>
             <div className="card"><Ico d={I.cart} /><h3>Smarte forslag</h3><p>Forslag rundes opp til pakningsstørrelse og begrenses av holdbarhet, så dere slipper både tomme hyller og kast.</p></div>
             <div className="card"><Ico d={I.cal} /><h3>Bestillingsfrekvens</h3><p>Ferskvare, frys og tørrvare har hver sin rytme. Færre, større ordre der det lønner seg – mindre frakt og gebyrer.</p></div>
-            <div className="card"><Ico d={I.check} /><h3>Varetelling</h3><p>Tell hylle for hylle på mobil eller nettbrett, eller importer beholdningen fra fil. Tellingene gir faktisk forbruk, og forslagene blir mer presise.</p></div>
+            <div className="card"><Ico d={I.check} /><h3>Varetelling</h3><p>Tell hylle for hylle på mobil eller nettbrett, sett tellingen på pause og fortsett senere, eller importer beholdningen fra fil. Tellelister og tidligere tellinger kan lastes ned som Excel, PDF eller CSV.</p></div>
             <div className="card"><Ico d={I.bin} /><h3>Avskrivning</h3><p>Registrer det som kastes, med årsak. Se andel av varekjøp, topp 10 og forslag til tiltak. Personalmat og representasjon føres som uttak, utenfor svinnet.</p></div>
             <div className="card"><Ico d={I.doc} /><h3>Fakturakontroll</h3><p>Trevei-matching av bestilling, pakkseddel og faktura. Pris- og mengdeavvik vises før noen godkjenner.</p></div>
-            <div className="card"><Ico d={I.shield} /><h3>Leverandørregister</h3><p>Org.nr., kontonummer, kontaktpersoner og leveringsdager. Numrene kontrolleres, og et avvikende kontonummer på fakturaen varsles som mulig fakturasvindel.</p></div>
-            <div className="card"><Ico d={I.swap} /><h3>Samme vare, bedre pris</h3><p>Restoq kjenner igjen samme vare hos flere leverandører og viser den andres pris omregnet per kg eller liter når dere bestiller.</p></div>
+            <div className="card"><Ico d={I.shield} /><h3>Leverandørregister</h3><p>Slå opp i Enhetsregisteret, og legg inn kontonummer, kontaktpersoner, leveringsdager og betalingsmåte (faktura, kort, utlegg eller kontant). Et avvikende kontonummer på fakturaen varsles som mulig fakturasvindel.</p></div>
+            <div className="card"><Ico d={I.swap} /><h3>Samme vare, bedre pris</h3><p>Restoq kjenner igjen samme vare hos flere leverandører, viser den andres pris omregnet per kg eller liter og regner ut hva dere kan spare per måned og år.</p></div>
+            <div className="card"><Ico d={I.doc} /><h3>Varekartotek</h3><p>Søk i alle varene, filtrer på kategori, og finn varene som også finnes hos andre leverandører eller er billigere der – i liste eller som kort.</p></div>
             <div className="card"><Ico d={I.tag} /><h3>Innkjøpskategorier</h3><p>Mat, drikke, emballasje, renhold, inventar og mer, med underkategorier, lagertype og regnskapskonto. Restoq foreslår kategori ut fra varenavn og fakturatekst.</p></div>
             <div className="card"><Ico d={I.chart} /><h3>Omsetning og kalender</h3><p>Daglig omsetning fra kassen (i dag Katria) og omsetningsbudsjett fra Planday, i samme kalender som bestillingsfrister og leveranser.</p></div>
             <div className="card"><Ico d={I.plug} /><h3>Regnskap og API</h3><p>Godkjente fakturaer går rett til bilagsmottaket i regnskapssystemet (i dag Tripletex). Åpent API for fakturaer, pakksedler, lager, tellinger og avskrivninger.</p></div>
+            <div className="card"><Ico d={I.cart} /><h3>Send bestillingen</h3><p>Velg per leverandør om bestillingen går på e-post med PDF og Excel, i nettbutikk eller på telefon. Bestillingen lagres og følger med til varemottaket.</p></div>
+            <div className="card"><Ico d={I.check} /><h3>Varemottak</h3><p>Med eller uten bestilling, også delleveranser. Registrer best før per vare, temperatur med varsel over 4 °C (kjøl) og −18 °C (frys), bilde av pakkseddelen og en merknad.</p></div>
+            <div className="card"><Ico d={I.code} /><h3>Strekkodeskanner</h3><p>Restoq Skann for iPhone er under utvikling: tell, ta imot og skriv av ved å skanne strekkoden, og les best før-datoen rett fra pakningen.</p></div>
             <div className="card"><Ico d={I.users} /><h3>Roller og tilgang</h3><p>Ansatte teller, bestiller, tar imot og fører avskrivning. Administratoren styrer oppsett, godkjenner fakturaer og bestemmer hvem som har tilgang til hva.</p></div>
           </div>
         </div>
@@ -221,6 +225,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
             <details className="faq"><summary>Hva brukes AI til, og hva skjer med dataene?</summary><p>AI brukes til å lese fakturaer, tolke varelister, forklare avvik og lage forslag – alltid som forslag dere godkjenner. Personalanalysen får bare anonymiserte funn. AI-leverandøren Anthropic bruker ikke data fra API-et til å trene modeller.</p></details>
             <details className="faq"><summary>Hvilke enheter og språk?</summary><p>Restoq kjører i nettleseren på nettbrett, mobil og PC, uten installasjon. Appen finnes på norsk, engelsk, tysk, polsk og spansk, og hver bruker velger sitt eget språk.</p></details>
             <details className="faq"><summary>Hvor lagres dataene?</summary><p>Appen og databasen kjører på servere i EU. Hver kunde har sine egne data, og bare innloggede brukere med tilgang til stedet ser dem. Noen underleverandører, blant annet AI-tjenesten og e-post, kan behandle data utenfor EØS etter EUs standardkontrakter. Se personvernerklæringen.</p></details>
+            <details className="faq"><summary>Kan vi se Restoq før vi bestemmer oss?</summary><p>Ja. I demoen viser vi Restoq med et demosted fylt med fiktive leverandører, varer, tellinger, omsetning, bookinger og ansatte – og deretter gjerne med deres egne varer.</p></details>
             <details className="faq"><summary>Hva koster det?</summary><p>Prisen avhenger av antall utsalgssteder og hvilke moduler dere bruker. Ta kontakt, så setter vi opp en demo.</p></details>
           </div>
         </div>
