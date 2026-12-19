@@ -2240,6 +2240,8 @@ function vHome(){
   // Omsetningsutvikling for valgt periode (uke, måned, kvartal, år eller egen) mot i fjor eller forrige periode, med vær,
   // merkedager og dagsnotater; timer og kr per time fra Planday
   if (MODE_API && (PERMS.admin || plOn)) h += revPeriodCardHtml();
+  // Kostnadskontroll og resultatprofil fra resultatregnskapet (samme kort som på Økonomi) – for dem med P/L-tilgang
+  if (plOn && typeof window.plHomeCostHtml === 'function') h += window.plHomeCostHtml();
   if (!cards.length) h += '<div class="card"><div class="empty">Du har ikke tilgang til noen moduler ennå. Ta kontakt med administratoren.</div></div>';
   // Booking først, så Dispo og lager
   h += `<div class="grid home-grid">${cards.join('')}</div>`;
