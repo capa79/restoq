@@ -698,7 +698,7 @@ const D_TOUR = [
   {sel: '[data-dtour="itemadd"]', t: 'Legg til varer', x: 'Alle måtene å legge inn varer på: skriv inn selv, les fra faktura, hent fra Tripletex eller importer en vareliste.'},
   {sel: '[data-dtour="vlist"]', t: 'Varekartoteket', x: 'Søk på vare, varenummer, leverandør, kategori eller lagertype, og filtrer på status. «Finnes hos flere leverandører» og «Billigere hos annen leverandør» viser varer dere kan kjøpe billigere et annet sted. Velg liste eller kort, og trykk på en vare for detaljer.'},
   {sel: '[data-dtour="osup"]', t: 'Velg leverandør', x: 'Én bestilling per leverandør. Tallet viser hvor mange varer som har forslag.'},
-  {sel: '[data-dtour="ofilter"]', t: 'Hva vil du bestille?', x: 'Velg lagertype (kjøl, frys, tørr) og kategori. Bestillingen tar bare med varene du ser.'},
+  {sel: '[data-dtour="ofilter"]', t: 'Hva vil du bestille?', x: 'Velg lagertype (kjøl, frys, tørr) og kategori, eller søk etter en vare. Bestillingen tar bare med varene du ser. Finnes varen hos en annen leverandør, vises den under tabellen.'},
   {sel: '[data-dtour="ofoot"]', t: 'Fullfør bestillingen', x: '«Send bestilling» sender bestillingen på e-post fra Restoq (PDF og Excel vedlagt), åpner nettbutikken med lista kopiert, viser lista for telefonbestilling, eller laster ned PDF, Excel eller CSV. Bestillingen lagres som bestilt og regnes med i beholdningen og varemottaket. Hvordan hver leverandør tar imot bestillinger, velger du under Leverandører.'},
   {sel: '.kv-nav', t: 'Varemottak og kontroll', x: 'Varemottak: sjekk varene og pakkseddelen mot bestillingen når de kommer. Faktura: fakturaen matches mot bestilling og mottak, og avvik vises.'},
   {sel: '#rcvNoOrder', t: 'Mottak uten bestilling', x: 'Kom det varer som ikke var bestilt i Restoq? Velg leverandør, søk opp varene og skriv antall. Lageret oppdateres med en gang.'},
@@ -2384,8 +2384,13 @@ function vBestill(){
   if (UI.oCat && !catsHere.includes(UI.oCat)) UI.oCat = '';
   const all = supAll.filter(r => (!UI.oStore || r.stor === UI.oStore) && (!UI.oCat || catKey(r) === UI.oCat));
   const sq = UI.ordSearch.trim().toLowerCase();
-  let rows = all.filter(r => UI.showAll || sq || r.sugg > 0 || draft[r.id] != null);
-  if (sq) rows = rows.filter(r => (r.name + ' ' + r.no).toLowerCase().includes(sq));
+  const toksO = SUP_SEARCH_NORM(UI.ordSearch).split(/\s+/).filter(Boolean);
+  const hitO = r => { const hay = SUP_SEARCH_NORM([r.name, r.no, catKey(r), catOf(r).group, r.stor, r.unit].join(' ')); return toksO.every(t => hay.includes(t)); };
+  // Valgt lagertype/kategori eller søk viser alle varene der (forslagene først), ellers bare forslag
+  let rows = all.filter(r => UI.showAll || sq || UI.oStore || UI.oCat || r.sugg > 0 || draft[r.id] != null);
+  if (toksO.length) rows = rows.filter(hitO);
+  // Treff hos andre leverandører (samme søk og lagertype), så du finner varen selv om du står på feil leverandør
+  const otherHits = toksO.length ? C.items.filter(r => r.sup !== code && !r.discontinued && !isNoSup(r.sup) && (!UI.oStore || r.stor === UI.oStore) && hitO(r)).slice(0, 40) : [];
   const ord = {bestill:0, tell:1, snart:2, ok:3, behov:4};
   rows.sort((a,b) => (ord[a.status]-ord[b.status]) || (b.suggNok - a.suggNok));
   const qtyOf = r => draft[r.id] != null ? draft[r.id] : r.sugg;
@@ -2400,17 +2405,26 @@ function vBestill(){
   h += `<div class="card grid g2" style="align-items:end"><label class="f">Ønsket leveringsdato<input type="date" id="ordDel" value="${UI.delivery}"></label>
       <div class="note ${code==='OL'&&hr>=14?'warn':'info'}" style="margin:0"><div><b>${esc(s.days)}.</b> ${esc(s.notes||'')}<br><span class="small">Bestillingsrytme: ${STORES.filter(st => all.some(r => r.stor === st)).map(st => `${esc(st.toLowerCase())} hver ${q(Math.max(s.interval||0, freqFor(set, st)))}. dag`).join(' · ')}</span>${code==='OL'&&hr>=14?'<br><b>Klokka er over 14 – bestilling nå kan gi sen-gebyr.</b>':''}</div></div></div>`;
   if (!C.cur) h += `<div class="note warn">Ingen telling er ført ennå. Forslagene er da et fullt mållager per vare – sjekk hylla før du bestiller.</div>`;
-  if (storesHere.length > 1 || catsHere.length > 1) h += `<div class="card grid" style="gap:8px" data-dtour="ofilter"><div class="small muted">Hva vil du bestille? Bestillingen tar bare med varene du velger her.</div><div class="row" style="gap:10px;align-items:center">${storesHere.length > 1 ? `<div class="chips" role="group" aria-label="Lagertype"><button class="chip ${!UI.oStore?'on':''}" data-ostore="">Alt</button>${storesHere.map(st => `<button class="chip ${UI.oStore===st?'on':''}" data-ostore="${esc(st)}">${esc(st)}</button>`).join('')}</div>` : ''}${catsHere.length > 1 ? `<select id="oCat" style="width:auto"><option value="">Alle kategorier</option>${catsHere.map(c => `<option value="${esc(c)}" ${UI.oCat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>` : ''}${UI.oStore || UI.oCat ? `<span class="small"><b>${all.length}</b> <span>av</span> ${supAll.length} <span>varer</span></span>` : ''}</div></div>`;
-  h += `<div class="row between"><div class="chips"><button class="chip ${!UI.showAll?'on':''}" id="fSugg">Bare forslag</button><button class="chip ${UI.showAll?'on':''}" id="fAll">Alle varer fra <span translate="no">${esc(code)}</span> (${all.length})</button></div>
-       <div style="min-width:240px;flex:1;max-width:360px"><input type="search" id="ordSearch" placeholder="Søk vare eller varenummer" value="${esc(UI.ordSearch)}"></div></div>`;
+  h += `<div class="card grid" style="gap:10px" data-dtour="ofilter"><div class="small muted">Hva vil du bestille? Velg lagertype og kategori, eller søk etter varen. Bestillingen tar bare med varene du velger her.</div>
+    <div class="row" style="gap:10px;align-items:center">${storesHere.length ? `<div class="chips" role="group" aria-label="Lagertype"><button class="chip ${!UI.oStore?'on':''}" data-ostore="">Alt</button>${storesHere.map(st => `<button class="chip ${UI.oStore===st?'on':''}" data-ostore="${esc(st)}">${esc(st)} <span class="muted">${supAll.filter(r => r.stor === st).length}</span></button>`).join('')}</div>` : ''}
+    ${catsHere.length ? `<select id="oCat" style="width:auto" aria-label="Kategori"><option value="">Alle kategorier</option>${catsHere.map(c => `<option value="${esc(c)}" ${UI.oCat===c?'selected':''}>${esc(c)} (${supAll.filter(r => catKey(r) === c && (!UI.oStore || r.stor === UI.oStore)).length})</option>`).join('')}</select>` : ''}
+    <input type="search" id="ordSearch" placeholder="Søk vare, varenummer eller kategori" value="${esc(UI.ordSearch)}" style="flex:1;min-width:220px" aria-label="Søk etter varer å bestille">
+    ${UI.oStore || UI.oCat || UI.ordSearch ? `<a href="#" id="oClear" class="small">Nullstill</a>` : ''}</div>
+    ${UI.oStore || UI.oCat ? `<div class="small"><b>${all.length}</b> <span>av</span> ${supAll.length} <span>varer hos</span> <span translate="no">${esc(s.name)}</span></div>` : ''}</div>`;
+  h += `<div class="row between"><div class="chips"><button class="chip ${!UI.showAll?'on':''}" id="fSugg">Bare forslag</button><button class="chip ${UI.showAll?'on':''}" id="fAll">Alle varer fra <span translate="no">${esc(s.name)}</span> (${all.length})</button></div></div>`;
   h += `<div class="card flush"><div class="tblwrap"><table><thead><tr><th>Vare</th><th>Status</th><th class="n">Har nå</th><th>Holder</th><th class="n">Bruk/uke</th><th class="n">Forslag</th><th>Bestill</th><th class="n">Sum</th></tr></thead><tbody>`;
   h += rows.length ? rows.map(r => { const v = qtyOf(r); const changed = draft[r.id] != null && draft[r.id] !== r.sugg; return `<tr>
       <td><div class="iname click" data-item="${esc(r.id)}" style="cursor:pointer">${esc(r.name)}</div><div class="isub">Varenr ${esc(r.no)} · ${esc(r.unit)}${r.pack!==1?' · pakning '+q(r.pack):''} · ${kr(r.price)}/${esc(r.unit)}${r.wasteRisk?' · <span style="color:var(--amber);font-weight:600">svinnrisiko</span>':''}</div>${altNote(r)}</td>
       <td>${pill(r.status)}</td><td class="n">${q(r.avail)}</td><td><span class="tab">${coverTxt(r)}</span></td><td class="n">${q(r.usageWeek)}</td><td class="n">${q(r.sugg)}</td>
       <td><div class="stepper"><button data-step="-1" data-id="${esc(r.id)}" aria-label="Mindre" ${ro()}>−</button><input id="q-${esc(r.id)}" inputmode="decimal" data-qty="${esc(r.id)}" value="${v ? nf1.format(v).replace(/\s/g,'') : ''}" placeholder="0" style="${changed?'color:var(--blue)':''}" ${ro()}><button data-step="1" data-id="${esc(r.id)}" aria-label="Mer" ${ro()}>+</button></div></td>
-      <td class="n">${v ? kr(v*(r.price||0)) : '–'}</td></tr>`; }).join('') : `<tr><td colspan="8"><div class="empty">${sq ? 'Ingen treff.' : 'Ingen forslag for '+code+' akkurat nå. Velg «Alle varer» for å legge til noe manuelt.'}</div></td></tr>`;
+      <td class="n">${v ? kr(v*(r.price||0)) : '–'}</td></tr>`; }).join('') : `<tr><td colspan="8"><div class="empty">${sq ? 'Ingen treff.' : 'Ingen forslag for '+esc(s.name)+' akkurat nå. Velg «Alle varer» eller søk for å legge til noe manuelt.'}</div></td></tr>`;
   h += `</tbody></table></div></div>`;
-  h += `<div class="sticky-foot" data-dtour="ofoot"><div class="footbar"><div><div class="small muted">${code} · levering ${fmtDL(UI.delivery)}</div><div style="font-family:var(--display);font-weight:700;font-size:20px">${chosen.length} varer · ${kr(total)}</div></div><div style="flex:1"></div>
+  if (otherHits.length){
+    const bySup = {}; otherHits.forEach(r => (bySup[r.sup] = bySup[r.sup] || []).push(r));
+    h += `<div class="card grid" style="gap:8px"><h3>Treff hos andre leverandører</h3><div class="small muted">Varene under bestilles hos en annen leverandør. Trykk på leverandøren for å lage bestilling der.</div>
+      ${Object.entries(bySup).map(([c, list]) => `<div class="row" style="gap:8px;align-items:flex-start"><button class="btn sm" data-osup="${esc(c)}" translate="no">${esc(supNm(c))} →</button><div class="small" style="flex:1">${list.slice(0, 8).map(r => `<span class="chgtag" translate="no">${esc(r.name)}${r.price ? ' · ' + kr(r.price) + '/' + esc(r.unit) : ''}</span>`).join(' ')}${list.length > 8 ? ` <span class="muted">+${list.length - 8}</span>` : ''}</div></div>`).join('')}</div>`;
+  }
+  h += `<div class="sticky-foot" data-dtour="ofoot"><div class="footbar"><div><div class="small muted"><span translate="no">${esc(s.name)}</span> · levering ${fmtDL(UI.delivery)}</div><div style="font-family:var(--display);font-weight:700;font-size:20px">${chosen.length} varer · ${kr(total)}</div></div><div style="flex:1"></div>
       <button class="btn" id="ordReset">Tilbakestill til forslag</button><button class="btn" id="ordCopy" ${chosen.length?'':'disabled'}>Kopier liste</button><button class="btn" id="ordSave" ${chosen.length&&S.canWrite?'':'disabled'}>Lagre som bestilt</button><button class="btn primary lg" id="ordSend" ${chosen.length?'':'disabled'}>Send bestilling</button></div></div>`;
   $('#view').innerHTML = h;
   document.querySelectorAll('.seg [data-sup]').forEach(b => b.onclick = () => { UI.sup = b.dataset.sup; UI.delivery = null; render(); });
@@ -2420,7 +2434,9 @@ function vBestill(){
   if ($('#oCat')) $('#oCat').onchange = e => { UI.oCat = e.target.value; render(); };
   $('#fSugg').onclick = () => { UI.showAll = false; render(); };
   $('#fAll').onclick = () => { UI.showAll = true; render(); };
-  $('#ordSearch').oninput = e => { UI.ordSearch = e.target.value; render(); };
+  $('#ordSearch').oninput = e => { UI.ordSearch = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#ordSearch'); if (n){ n.focus(); n.setSelectionRange(pos, pos); } };
+  const oc = $('#oClear'); if (oc) oc.onclick = e => { e.preventDefault(); UI.oStore = ''; UI.oCat = ''; UI.ordSearch = ''; render(); };
+  document.querySelectorAll('[data-osup]').forEach(b => b.onclick = () => { UI.sup = b.dataset.osup; UI.delivery = null; UI.oCat = ''; render(); });
   document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { const r = C.items.find(x => x.id === b.dataset.id); const step = r.pack > 0 ? r.pack : 1; const cur = qtyOf(r); draft[r.id] = Math.max(0, Math.round((cur + step*Number(b.dataset.step))*100)/100); saveDraft(); render(); });
   document.querySelectorAll('[data-qty]').forEach(inp => inp.onchange = () => { const v = num(inp.value); draft[inp.dataset.qty] = v == null ? 0 : Math.max(0, v); saveDraft(); render(); });
   $('#ordReset').onclick = () => { UI.draft[code] = {}; saveDraft(); render(); };
