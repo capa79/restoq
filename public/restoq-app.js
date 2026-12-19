@@ -573,7 +573,7 @@ function renderTabs(nB){
   sub.hidden = !DISPO_VIEWS.has(view) && !inP;
   sub.setAttribute('aria-label', inP ? 'Personal' : 'Dispo');
   if (inP) sub.innerHTML = PERSONAL.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}</button>`).join('');
-  else if (!sub.hidden) sub.innerHTML = (MODE_API && S.canWrite !== false ? `<button class="chip" data-scanpair style="order:98;margin-left:auto" title="Koble iPhone til skanner-appen Restoq Skann">📱 Skanner</button>` : '') + `<button class="chip dtour-btn" data-dtour-start style="order:99;${MODE_API && S.canWrite !== false ? '' : 'margin-left:auto'}">Vis meg rundt</button>` + DISPO.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}${k==='bestill'&&nB?` <span class="num">${nB}</span>`:''}${k==='faktura'&&MODE_API&&nInv()?` <span class="num amber">${nInv()}</span>`:k==='faktura'&&openO?` <span class="num">${openO}</span>`:''}</button>`).join('');
+  else if (!sub.hidden) sub.innerHTML = (MODE_API && S.canWrite !== false ? `<button class="chip" data-scanpair style="order:98;margin-left:auto" title="Koble telefonen til skanneren (nettleser eller appen Restoq Skann)">📱 Skanner</button>` : '') + `<button class="chip dtour-btn" data-dtour-start style="order:99;${MODE_API && S.canWrite !== false ? '' : 'margin-left:auto'}">Vis meg rundt</button>` + DISPO.map(([k, l]) => `<button class="chip ${view === k ? 'on' : ''}" data-go="${k}"${view === k ? ' aria-current="page"' : ''}>${l}${k==='bestill'&&nB?` <span class="num">${nB}</span>`:''}${k==='faktura'&&MODE_API&&nInv()?` <span class="num amber">${nInv()}</span>`:k==='faktura'&&openO?` <span class="num">${openO}</span>`:''}</button>`).join('');
   // Valgt fane synlig når fanelinja kan rulles (smale skjermer)
   const on = $('#tabs .on'); if (on && $('#tabs').scrollWidth > $('#tabs').clientWidth) on.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
@@ -609,8 +609,8 @@ function bindSupAddOptions(){
 function scanPairModal(){
   let poll = null, known = null;
   const stop = () => { if (poll){ clearInterval(poll); poll = null; } };
-  modal(`<h3>Skanner-app (Restoq Skann)</h3>
-    <div class="small muted">Skann strekkoder med iPhone når dere teller, tar imot varer, avskriver og registrerer best før-dato. Registreringene havner her i Restoq med en gang, i ditt navn.</div>
+  modal(`<h3>Skanner (nettleser eller appen Restoq Skann)</h3>
+    <div class="small muted">Skann strekkoder med mobilkameraet når dere teller og avskriver, og koble ukjente strekkoder til riktig vare. I appen Restoq Skann kan dere i tillegg ta imot varer og registrere best før-dato. Registreringene havner her i Restoq med en gang, i ditt navn.</div>
     <div id="spBox" class="grid" style="justify-items:center;gap:8px;text-align:center"><button class="btn primary" id="spNew">Vis QR-kode for å koble telefonen</button></div>
     <div><b>Koblede telefoner</b><div id="spList" class="small muted" style="margin-top:6px">Henter …</div></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" data-close id="spClose">Lukk</button></div>`, m => {
@@ -636,7 +636,7 @@ function scanPairModal(){
         const r = await api('POST', '/api/scan/pair-code', {});
         const until = new Date(r.expiresAt);
         box.innerHTML = `<div style="background:#fff;padding:8px;border-radius:12px;line-height:0;max-width:260px">${r.qrSvg}</div>
-          <div class="small">Åpne <b>Restoq Skann</b> på telefonen, trykk <b>Koble til</b> og skann koden.</div>
+          <div class="small">Skann QR-koden med kameraet på telefonen og velg «Bruk nettleserskanneren» – da skanner du rett i nettleseren, uten app. Har du appen Restoq Skann, trykk «Koble til» i appen og skann koden derfra.</div>
           <div class="small muted">Eller skriv inn koden <b translate="no" style="font-size:16px;letter-spacing:1px">${esc(r.code)}</b> og adressen <span translate="no">${esc(r.server)}</span>.</div>
           <div class="small muted">Koden virker én gang, til kl. ${String(until.getHours()).padStart(2, '0')}:${String(until.getMinutes()).padStart(2, '0')}.</div>`;
         const svg = box.querySelector('svg'); if (svg){ svg.style.width = '100%'; svg.style.height = 'auto'; }
@@ -654,7 +654,7 @@ function dTourSeen(check){
 }
 const D_TOUR = [
   {sel: '#subnav', t: 'Sidene i Dispo', x: 'Følger varestrømmen: Oversikt, Leverandører (hvem dere kjøper fra), Varer (sortiment, beholdning og varetelling), Bestillinger, Varemottak og kontroll, og Avskrivning. «Vis meg rundt» viser siden du står på.'},
-  {sel: '[data-scanpair]', t: 'Skanner-app', x: 'Koble iPhone til skanner-appen Restoq Skann: trykk her og skann QR-koden med appen. Med appen skanner dere strekkoden (EAN) når dere teller, tar imot varer, avskriver og registrerer best før-dato – datoen kan også leses av kameraet. Alt havner her med en gang. Ukjente strekkoder kobles til riktig vare første gang.'},
+  {sel: '[data-scanpair]', t: 'Skanner-app', x: 'Koble telefonen til skanneren: trykk her og skann QR-koden med kameraet på telefonen. Da skanner dere rett i nettleseren (restoq.no/skann), eller i appen Restoq Skann når den er installert. I nettleseren skanner dere strekkoden (EAN) når dere teller og avskriver; appen kan i tillegg ta imot varer og lese best før-dato med kameraet. Alt havner her med en gang. Ukjente strekkoder kobles til riktig vare første gang.'},
   {sel: '[data-dtour="acts"]', t: 'Snarveier', x: 'Registrer en avskrivning eller lag en bestilling rett herfra.'},
   {sel: '[data-dtour="tiles"]', t: 'Nøkkeltall', x: 'Bestill nå, Snart, Svinnrisiko og Lagerverdi. Trykk på en boks for å se varene, eller på «?» for hvordan tallet regnes ut.'},
   {sel: '[data-dtour="kpi"]', t: 'Nøkkeltall', x: 'Siste varetelling, avvik i varebestanden, avskrivninger, varekjøp, avvik i leveranser og fakturaer, åpne bestillinger, varer som er billigere et annet sted og varer som mangler info. Grønt er bra, oransje bør følges med på, rødt bør tas tak i. Trykk på et tall for å gå dit.'},
