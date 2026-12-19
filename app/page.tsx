@@ -31,7 +31,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
         <div className="wrap">
           <div>
             <span className="eyebrow">For barer og restauranter</span>
-            <h1><span>Bestill riktig</span><span>og betal bare for det som kom</span></h1>
+            <h1><span>Bestill riktig</span><span>og betal bare for det som ble levert</span></h1>
             <p className="lead">Restoq holder oversikt over lageret, foreslår hva som skal bestilles og sjekker at fakturaen stemmer med det som faktisk ble levert. Personalmodulen passer på at vaktplanen holder seg innenfor arbeidsmiljøloven.</p>
             <div className="ctas"><a className="btn red" href="#kontakt">Book en demo</a><Link className="btn ghost" href="/login">Logg inn</Link></div>
           </div>
