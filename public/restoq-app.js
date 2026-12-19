@@ -697,8 +697,8 @@ const D_TOUR = [
   {sel: '[data-eansug]', t: 'Strekkoder fra fellesdatabasen', x: 'Restoq bygger en felles EAN-database for alle stedene som bruker Restoq (bare navn, størrelse og kategori – aldri priser eller leverandører). Her får dere forslag til strekkoder for varer som mangler dem, så skanneren kjenner dem igjen.'},
   {sel: '[data-dtour="itemadd"]', t: 'Legg til varer', x: 'Alle måtene å legge inn varer på: skriv inn selv, les fra faktura, hent fra Tripletex eller importer en vareliste.'},
   {sel: '[data-dtour="vlist"]', t: 'Varekartoteket', x: 'Søk på vare, varenummer, leverandør, kategori eller lagertype, og filtrer på status. «Finnes hos flere leverandører» og «Billigere hos annen leverandør» viser varer dere kan kjøpe billigere et annet sted. Velg liste eller kort, og trykk på en vare for detaljer.'},
-  {sel: '[data-dtour="osup"]', t: 'Velg leverandør', x: 'Én bestilling per leverandør. Tallet viser hvor mange varer som har forslag.'},
   {sel: '[data-dtour="ofilter"]', t: 'Hva vil du bestille?', x: 'Velg lagertype (kjøl, frys, tørr) og kategori, eller søk etter en vare. Bestillingen tar bare med varene du ser. Finnes varen hos en annen leverandør, vises den under tabellen.'},
+  {sel: '[data-dtour="osup"]', t: 'Leverandørene', x: 'Her står leverandørene som leverer det du har valgt, f.eks. alle som leverer frukt og grønt, med antall bestillingsforslag. Trykk på den du vil bestille fra.'},
   {sel: '[data-dtour="ofoot"]', t: 'Fullfør bestillingen', x: '«Send bestilling» sender bestillingen på e-post fra Restoq (PDF og Excel vedlagt), åpner nettbutikken med lista kopiert, viser lista for telefonbestilling, eller laster ned PDF, Excel eller CSV. Bestillingen lagres som bestilt og regnes med i beholdningen og varemottaket. Hvordan hver leverandør tar imot bestillinger, velger du under Leverandører.'},
   {sel: '.kv-nav', t: 'Varemottak og kontroll', x: 'Varemottak: sjekk varene og pakkseddelen mot bestillingen når de kommer. Faktura: fakturaen matches mot bestilling og mottak, og avvik vises.'},
   {sel: '#rcvNoOrder', t: 'Mottak uten bestilling', x: 'Kom det varer som ikke var bestilt i Restoq? Velg leverandør, søk opp varene og skriv antall. Lageret oppdateres med en gang.'},
@@ -2373,46 +2373,58 @@ function sendOrderModal({code, s, delivery, lines, total, saveOrder}){
 function vBestill(){
   const set = SET();
   if (!realSupCodes(set).length){ $('#view').innerHTML = `<h2>Bestilling</h2><div class="card empty">Ingen leverandører er satt opp ennå. ${S.canManage ? '<button class="btn primary" data-go="oppsett">Legg til leverandør</button>' : 'Be leder legge inn leverandørene under Innstillinger.'}</div>`; return; }
+  // 1) Hva skal bestilles (lagertype, kategori, søk) – på tvers av alle leverandører
+  const catKey = r => { const c = catOf(r); return c.cat || c.group || ''; };
+  const pool = C.items.filter(r => !r.discontinued && !isNoSup(r.sup) && set.suppliers[r.sup]);
+  const storesAll = STORES.filter(st => pool.some(r => r.stor === st));
+  if (UI.oStore && !storesAll.includes(UI.oStore)) UI.oStore = '';
+  const inStore = pool.filter(r => !UI.oStore || r.stor === UI.oStore);
+  const catsAll = [...new Set(inStore.map(catKey).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'nb'));
+  if (UI.oCat && !catsAll.includes(UI.oCat)) UI.oCat = '';
+  const sq = UI.ordSearch.trim().toLowerCase();
+  const toksO = SUP_SEARCH_NORM(UI.ordSearch).split(/\s+/).filter(Boolean);
+  const hitO = r => { const hay = SUP_SEARCH_NORM([r.name, r.no, catKey(r), catOf(r).group, r.stor, r.unit].join(' ')); return toksO.every(t => hay.includes(t)); };
+  const inArea = r => (!UI.oStore || r.stor === UI.oStore) && (!UI.oCat || catKey(r) === UI.oCat);
+  const match = pool.filter(r => inArea(r) && (!toksO.length || hitO(r)));
+  // 2) Leverandørene som leverer innen området
+  const filtering = !!(UI.oStore || UI.oCat || toksO.length);
+  const supList = realSupCodes(set).filter(c => !filtering || match.some(r => r.sup === c));
+  if (supList.length && (!supList.includes(UI.sup) || !set.suppliers[UI.sup])){
+    const score = c => match.filter(r => r.sup === c && r.sugg > 0).length * 1000 + match.filter(r => r.sup === c).length;
+    UI.sup = [...supList].sort((a,b) => score(b) - score(a))[0]; UI.delivery = null;
+  }
   if (!set.suppliers[UI.sup] || isNoSup(UI.sup)) UI.sup = realSupCodes(set)[0];
   const code = UI.sup; const s = set.suppliers[code];
   if (!UI.delivery) UI.delivery = nextDelivery(code, C.today);
   const draft = UI.draft[code] || (UI.draft[code] = {});
   const supAll = C.items.filter(r => r.sup === code && !r.discontinued);
-  // Bestill bare en del av sortimentet, f.eks. bare frys eller bare kjøtt og fisk. Bestillingen tar bare med varene som vises.
-  const storesHere = STORES.filter(st => supAll.some(r => r.stor === st));
-  const catKey = r => { const c = catOf(r); return c.cat || c.group || ''; };
-  const catsHere = [...new Set(supAll.map(catKey).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'nb'));
-  if (UI.oStore && !storesHere.includes(UI.oStore)) UI.oStore = '';
-  if (UI.oCat && !catsHere.includes(UI.oCat)) UI.oCat = '';
-  const all = supAll.filter(r => (!UI.oStore || r.stor === UI.oStore) && (!UI.oCat || catKey(r) === UI.oCat));
-  const sq = UI.ordSearch.trim().toLowerCase();
-  const toksO = SUP_SEARCH_NORM(UI.ordSearch).split(/\s+/).filter(Boolean);
-  const hitO = r => { const hay = SUP_SEARCH_NORM([r.name, r.no, catKey(r), catOf(r).group, r.stor, r.unit].join(' ')); return toksO.every(t => hay.includes(t)); };
+  const all = supAll.filter(inArea);
   // Valgt lagertype/kategori eller søk viser alle varene der (forslagene først), ellers bare forslag
   let rows = all.filter(r => UI.showAll || sq || UI.oStore || UI.oCat || r.sugg > 0 || draft[r.id] != null);
   if (toksO.length) rows = rows.filter(hitO);
   // Treff hos andre leverandører (samme søk og lagertype), så du finner varen selv om du står på feil leverandør
-  const otherHits = toksO.length ? C.items.filter(r => r.sup !== code && !r.discontinued && !isNoSup(r.sup) && (!UI.oStore || r.stor === UI.oStore) && hitO(r)).slice(0, 40) : [];
+  const otherHits = [];
   const ord = {bestill:0, tell:1, snart:2, ok:3, behov:4};
   rows.sort((a,b) => (ord[a.status]-ord[b.status]) || (b.suggNok - a.suggNok));
   const qtyOf = r => draft[r.id] != null ? draft[r.id] : r.sugg;
   const chosen = all.filter(r => qtyOf(r) > 0);
   const total = chosen.reduce((a,r) => a + qtyOf(r) * (r.price||0), 0);
   const hr = new Date().getHours();
-  let h = `<div class="row between"><div><h2>Bestillinger</h2><div class="muted">Velg leverandør, leveringsdag og eventuelt hva du vil bestille (f.eks. bare frys). Forslagene tar hensyn til lager, åpne ordre, salg og holdbarhet.</div></div></div>`;
+  let h = `<div class="row between"><div><h2>Bestillinger</h2><div class="muted">Velg hva du vil bestille (f.eks. frys eller frukt og grønt), så leverandøren og leveringsdagen. Forslagene tar hensyn til lager, åpne ordre, salg og holdbarhet.</div></div></div>`;
   h += roNote();
   const nNoSup = C.items.filter(r => isNoSup(r.sup)).length;
   if (nNoSup) h += `<div class="note warn small"><div>${nNoSup} <span>varer har ingen leverandør ennå og kommer ikke med i bestillingsforslagene.</span> ${S.canManage ? '<button class="btn sm" data-supmatch>Koble til leverandør</button>' : ''}</div></div>`;
-  h += `<div class="seg" data-dtour="osup">` + realSupCodes(set).map(c => { const n = C.items.filter(r => r.sup===c && r.sugg>0).length; return `<button class="${c===code?'on':''}" data-sup="${esc(c)}"><b translate="no">${esc(set.suppliers[c].name)}</b><span class="small muted">${esc(set.suppliers[c].days)} · ${n} forslag</span></button>`; }).join('') + `</div>`;
+  h += `<div class="card grid" style="gap:10px" data-dtour="ofilter"><div><b>Hva vil du bestille?</b> <span class="small muted">Velg lagertype og kategori, eller søk etter varen. Da vises leverandørene som leverer det.</span></div>
+    <div class="row" style="gap:10px;align-items:center">${storesAll.length ? `<div class="chips" role="group" aria-label="Lagertype"><button class="chip ${!UI.oStore?'on':''}" data-ostore="">Alt</button>${storesAll.map(st => `<button class="chip ${UI.oStore===st?'on':''}" data-ostore="${esc(st)}">${esc(st)}</button>`).join('')}</div>` : ''}
+    ${catsAll.length ? `<select id="oCat" style="width:auto" aria-label="Kategori"><option value="">Alle kategorier</option>${catsAll.map(c => `<option value="${esc(c)}" ${UI.oCat===c?'selected':''}>${esc(c)} (${inStore.filter(r => catKey(r) === c).length})</option>`).join('')}</select>` : ''}
+    <input type="search" id="ordSearch" placeholder="Søk vare, varenummer eller kategori" value="${esc(UI.ordSearch)}" style="flex:1;min-width:220px" aria-label="Søk etter varer å bestille">
+    ${filtering ? `<a href="#" id="oClear" class="small">Nullstill</a>` : ''}</div>
+    ${filtering ? `<div class="small">${supList.length ? `<b>${match.length}</b> <span>varer hos</span> <b>${supList.length}</b> <span>${supList.length === 1 ? 'leverandør' : 'leverandører'}</span>` : '<span>Ingen leverandører har varer som passer.</span>'}</div>` : ''}</div>`;
+  if (filtering) h += `<div class="small muted" style="margin-bottom:-6px">${UI.oCat ? `<span>Leverandører av</span> <b>${esc(UI.oCat)}</b>${UI.oStore ? ' · ' + esc(UI.oStore.toLowerCase()) : ''}` : UI.oStore ? `<span>Leverandører av</span> <b>${esc(UI.oStore.toLowerCase())}</b>` : '<span>Leverandører med treff</span>'}</div>`;
+  h += `<div class="seg" data-dtour="osup">` + supList.map(c => { const n = C.items.filter(r => r.sup===c && r.sugg>0 && !r.discontinued && (!filtering || match.includes(r))).length; return `<button class="${c===code?'on':''}" data-sup="${esc(c)}"><b translate="no">${esc(set.suppliers[c].name)}</b><span class="small muted">${[set.suppliers[c].days && esc(set.suppliers[c].days), filtering && (() => { const k = match.filter(r => r.sup === c).length; return `${k} ${k === 1 ? 'vare' : 'varer'}`; })(), `${n} forslag`].filter(Boolean).join(' · ')}</span></button>`; }).join('') + `</div>`;
   h += `<div class="card grid g2" style="align-items:end"><label class="f">Ønsket leveringsdato<input type="date" id="ordDel" value="${UI.delivery}"></label>
       <div class="note ${code==='OL'&&hr>=14?'warn':'info'}" style="margin:0"><div><b>${esc(s.days)}.</b> ${esc(s.notes||'')}<br><span class="small">Bestillingsrytme: ${STORES.filter(st => all.some(r => r.stor === st)).map(st => `${esc(st.toLowerCase())} hver ${q(Math.max(s.interval||0, freqFor(set, st)))}. dag`).join(' · ')}</span>${code==='OL'&&hr>=14?'<br><b>Klokka er over 14 – bestilling nå kan gi sen-gebyr.</b>':''}</div></div></div>`;
   if (!C.cur) h += `<div class="note warn">Ingen telling er ført ennå. Forslagene er da et fullt mållager per vare – sjekk hylla før du bestiller.</div>`;
-  h += `<div class="card grid" style="gap:10px" data-dtour="ofilter"><div class="small muted">Hva vil du bestille? Velg lagertype og kategori, eller søk etter varen. Bestillingen tar bare med varene du velger her.</div>
-    <div class="row" style="gap:10px;align-items:center">${storesHere.length ? `<div class="chips" role="group" aria-label="Lagertype"><button class="chip ${!UI.oStore?'on':''}" data-ostore="">Alt</button>${storesHere.map(st => `<button class="chip ${UI.oStore===st?'on':''}" data-ostore="${esc(st)}">${esc(st)} <span class="muted">${supAll.filter(r => r.stor === st).length}</span></button>`).join('')}</div>` : ''}
-    ${catsHere.length ? `<select id="oCat" style="width:auto" aria-label="Kategori"><option value="">Alle kategorier</option>${catsHere.map(c => `<option value="${esc(c)}" ${UI.oCat===c?'selected':''}>${esc(c)} (${supAll.filter(r => catKey(r) === c && (!UI.oStore || r.stor === UI.oStore)).length})</option>`).join('')}</select>` : ''}
-    <input type="search" id="ordSearch" placeholder="Søk vare, varenummer eller kategori" value="${esc(UI.ordSearch)}" style="flex:1;min-width:220px" aria-label="Søk etter varer å bestille">
-    ${UI.oStore || UI.oCat || UI.ordSearch ? `<a href="#" id="oClear" class="small">Nullstill</a>` : ''}</div>
-    ${UI.oStore || UI.oCat ? `<div class="small"><b>${all.length}</b> <span>av</span> ${supAll.length} <span>varer hos</span> <span translate="no">${esc(s.name)}</span></div>` : ''}</div>`;
   h += `<div class="row between"><div class="chips"><button class="chip ${!UI.showAll?'on':''}" id="fSugg">Bare forslag</button><button class="chip ${UI.showAll?'on':''}" id="fAll">Alle varer fra <span translate="no">${esc(s.name)}</span> (${all.length})</button></div></div>`;
   h += `<div class="card flush"><div class="tblwrap"><table><thead><tr><th>Vare</th><th>Status</th><th class="n">Har nå</th><th>Holder</th><th class="n">Bruk/uke</th><th class="n">Forslag</th><th>Bestill</th><th class="n">Sum</th></tr></thead><tbody>`;
   h += rows.length ? rows.map(r => { const v = qtyOf(r); const changed = draft[r.id] != null && draft[r.id] !== r.sugg; return `<tr>
