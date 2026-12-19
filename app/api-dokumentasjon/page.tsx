@@ -1,6 +1,9 @@
+import { redirect } from "next/navigation";
 import { SiteFooter, SiteNav } from "../site-chrome";
+import { getCurrentUser } from "@/lib/session";
 
-export const metadata = { title: "API-dokumentasjon – Restoq" };
+// Bare for innloggede brukere (lenket fra API-nøkler i appen), ikke offentlig.
+export const metadata = { title: "API-dokumentasjon – Restoq", robots: { index: false, follow: false } };
 
 const ex1 = `curl -X POST https://restoq.no/api/v1/invoices \\
   -H "Authorization: Bearer rq_xxxxxxxxxxxxxxxxxxxxxxxx" \\
@@ -70,7 +73,8 @@ const ex5 = `curl -X POST https://restoq.no/api/v1/waste \\
   -H "Authorization: Bearer rq_xxxxxxxxxxxxxxxxxxxxxxxx" -H "Content-Type: application/json" \\
   -d '{ "itemId": "SG-545657", "qty": 2, "reason": "Utgått på dato", "comment": "Kjøl 2" }'`;
 
-export default function ApiDocs() {
+export default async function ApiDocs() {
+  if (!(await getCurrentUser())) redirect("/login?next=%2Fapi-dokumentasjon");
   return (
     <div className="site">
       <SiteNav links={false} />
@@ -78,7 +82,7 @@ export default function ApiDocs() {
         <h1>Restoq API v1</h1>
         <p>Med API-et kan skannere, EDI-løsninger, kassesystemer og andre systemer registrere leverandørfakturaer, pakksedler, varetellinger og avskrivninger i Restoq, og hente lagerbeholdning og bestillingsforslag. Restoq matcher dem automatisk mot bestilling og varemottak. Godkjenning, sending til regnskap og betaling gjøres av leder i appen.</p>
 
-        <p><a href="/api-dokumentasjon/swagger"><b>Åpne interaktiv dokumentasjon (Swagger)</b></a> · <a href="/openapi.yaml" download>Last ned OpenAPI-spesifikasjonen (YAML)</a></p>
+        <p><a href="/api-dokumentasjon/swagger"><b>Åpne interaktiv dokumentasjon (Swagger)</b></a> · <a href="/openapi.yaml?last-ned" download>Last ned OpenAPI-spesifikasjonen (YAML)</a></p>
 
         <h2>Autentisering</h2>
         <p>Leder lager en API-nøkkel under <b>Innstillinger → Integrasjoner → API-nøkler</b>. Nøkkelen gjelder for ett utsted og sendes i hver forespørsel:</p>

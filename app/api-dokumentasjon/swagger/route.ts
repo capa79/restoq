@@ -1,4 +1,5 @@
-// Interaktiv API-dokumentasjon (Swagger UI) for Restoq API v1. Spesifikasjonen ligger i public/openapi.yaml.
+// Interaktiv API-dokumentasjon (Swagger UI) for Restoq API v1 – bare for innloggede brukere. Spesifikasjonen ligger i docs/openapi.yaml.
+import { getCurrentUser } from "@/lib/session";
 // Filene ligger i pakken swagger-ui-dist og serveres av ./[fil]/route.ts (ingen CDN).
 const UI = "/api-dokumentasjon/swagger";
 
@@ -28,7 +29,7 @@ const html = `<!doctype html>
 <div class="rq-top">
   <b>restoq<span>.</span> API v1</b>
   <a href="/api-dokumentasjon">Veiledning</a>
-  <a href="/openapi.yaml" download>Last ned OpenAPI (YAML)</a>
+  <a href="/openapi.yaml?last-ned" download>Last ned OpenAPI (YAML)</a>
   <a href="/">restoq.no</a>
 </div>
 <div id="ui"></div>
@@ -47,6 +48,11 @@ const html = `<!doctype html>
 </body>
 </html>`;
 
-export function GET() {
-  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" } });
+export async function GET(req: Request) {
+  if (!(await getCurrentUser())) {
+    const url = new URL("/login", req.url);
+    url.searchParams.set("next", "/api-dokumentasjon/swagger");
+    return Response.redirect(url, 303);
+  }
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" } });
 }

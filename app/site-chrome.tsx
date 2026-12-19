@@ -36,7 +36,7 @@ export function SiteFooter() {
     <footer>
       <div className="wrap">
         <div><b style={{ color: "#fff" }}>Restoq</b> · Intelligent resource management{entity ? ` · Levert av ${entity}` : ""}{orgnr ? ` (org.nr. ${orgnr})` : ""}</div>
-        <div className="row"><Link href="/personvern">Personvern</Link><Link href="/api-dokumentasjon">API</Link><Link href="/login">Logg inn</Link></div>
+        <div className="row"><Link href="/personvern">Personvern</Link><Link href="/login">Logg inn</Link></div>
       </div>
     </footer>
   );

@@ -8,7 +8,7 @@ Nettsted og app for Restoq (restoq.no): lager, bestilling, varetelling, avskrivn
 - `/bytt-passord` – nye brukere velger eget passord første gang
 - `/app` – dispo-appen for kunden (krever innlogging)
 - `/admin` – Restoq-administrasjon: kunder, henvendelser, hendelseslogg
-- `/api-dokumentasjon` – offentlig dokumentasjon av API v1
+- `/api-dokumentasjon` – dokumentasjon av API v1, med Swagger (`/api-dokumentasjon/swagger`) og OpenAPI (`/openapi.yaml`, filen ligger i `docs/openapi.yaml`). Krever innlogging (fra 19.12.2026), ikke lenket fra de offentlige sidene, noindex.
 - `/personvern`
 
 ## Språk
