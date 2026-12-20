@@ -822,3 +822,9 @@ select.paypick.p-cash{background-color:var(--amber-bg);color:var(--amber)}
 @media (max-width:560px){.kpi-grid{grid-template-columns:1fr 1fr;gap:8px}.tile.kpi{padding:10px}.tile.kpi .big{font-size:18px}.tile.kpi .lbl{font-size:10.5px}}
 .kpi-unit{font-size:.55em;font-weight:600;color:var(--muted);margin-left:2px}
 .note.ok{background:var(--green-bg);color:var(--ink);border-color:var(--green)}
+
+/* LetME Dispo: appen innebygd i LetME (BOOT.embed = 'letme'). LetME eier menyen rundt; rammen vokser med innholdet (dispo:height). */
+html.embed,html.embed body{height:auto}
+.app.embed{height:auto}
+.app.embed header.top,.app.embed nav.tabs{display:none}
+.app.embed main{overflow:visible;padding:16px 16px 32px}

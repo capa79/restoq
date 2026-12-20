@@ -5,6 +5,13 @@ const MODE_API = !!BOOT; // restoq.no: data via egen server. Ellers prototype (C
 const PL_ONLY = !!(BOOT && BOOT.plOnly);
 /** Tilganger fra tilgangstabellen: Restoq (none/read/write), P/L, Bookings, Admin. Uten server (prototype): alt. */
 const PERMS = (BOOT && BOOT.perms) || {restoq: 'write', pl: true, bookings: true, admin: true};
+/* LetME Dispo: appen vises innebygd i LetME (iframe). Bare Dispo, ingen Restoq-meny, og meldinger til LetME-siden:
+ * dispo:ready, dispo:height, dispo:page, dispo:expired (ut) og letme:navigate, letme:theme (inn). Bare LetMEs egne adresser godtas. */
+const EMBED = (BOOT && BOOT.embed) || null;
+const EMBED_PARENTS = (BOOT && Array.isArray(BOOT.embedParents)) ? BOOT.embedParents : [];
+const EMBED_PAGES = {overview: 'dispo', orders: 'bestill', receiving: 'mottak', count: 'telling', waste: 'svinn', invoices: 'faktura', suppliers: 'leverandorer', items: 'varer'};
+const embedPost = m => { if (!EMBED || window.parent === window) return; EMBED_PARENTS.forEach(o => { try { window.parent.postMessage(m, o); } catch(e){} }); };
+if (EMBED) document.documentElement.classList.add('embed');
 const NO_RESTOQ = MODE_API && PERMS.restoq === 'none';
 const SEED = (() => { try { const el = document.getElementById('seed'); return el ? JSON.parse(el.textContent) : null; } catch(e){ return null; } })() || {items:[], weeks:[], suppliers:[]};
 const BASE_ITEMS = SEED.items;
@@ -123,7 +130,7 @@ function localSave(){ try { localStorage.setItem(LS_KEY, JSON.stringify({waste:S
 
 async function api(method, path, body){
   const res = await fetch(path, {method, headers: body !== undefined ? {'Content-Type':'application/json'} : {}, body: body !== undefined ? JSON.stringify(body) : undefined, credentials:'same-origin'});
-  if (res.status === 401){ location.href = '/login?next=/app'; throw {code:'auth'}; }
+  if (res.status === 401){ if (EMBED){ embedPost({type: 'dispo:expired'}); throw {code:'auth', message: 'Økten er utløpt.'}; } location.href = '/login?next=/app'; throw {code:'auth'}; }
   const j = await res.json().catch(() => ({}));
   if (res.status === 402 && j.credit) creditNotice(j.error);
   if (j.mfa && typeof window.onMfaNeeded === 'function') window.onMfaNeeded(j.mfa);
@@ -515,7 +522,7 @@ const TABS = [
   ['pl','Økonomi','<path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z"/>'],
   // Easytable (bookingsystem): tilleggsmodul per kunde – bare for brukere med tilgang
   ['booking','Booking','<path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14zM7 11h5v5H7z"/>'],
-].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'staff' || (MODE_API && BOOT && BOOT.staff === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] !== 'dispo'));
+].filter(t => (t[0] !== 'booking' || (MODE_API && BOOT && BOOT.easytable === true)) && (t[0] !== 'staff' || (MODE_API && BOOT && BOOT.staff === true)) && (t[0] !== 'pl' || (MODE_API && BOOT && BOOT.pl === true)) && (!PL_ONLY || t[0] === 'pl') && (!NO_RESTOQ || t[0] !== 'dispo') && (!EMBED || t[0] === 'dispo'));
 /** Varemottak ligger nå som egen fane inne i Varekontroll; gamle lenker til #mottak åpner den. */
 let KTAB0 = null;
 /** Varetelling ligger som egen fane inne i Varer; lenker til #telling åpner den. */
@@ -525,11 +532,25 @@ let SETTAB0 = null;
 const viewOf = v => { if (typeof v === 'string' && v.startsWith('oppsett:')){ SETTAB0 = v.slice(8); return 'oppsett'; } if (v === 'mottak'){ KTAB0 = 'mottak'; return 'faktura'; } if (v === 'telling'){ VTAB0 = 'telling'; return 'varer'; } if (v === 'staff' && MODE_API && BOOT && !BOOT.staffPlan && PERSONAL.length) return PERSONAL[0][0]; return v; };
 const takeKtab = () => { if (KTAB0){ UI.kTab = KTAB0; KTAB0 = null; } if (VTAB0){ UI.vTab = VTAB0; VTAB0 = null; } };
 /** Sider brukeren kan åpne: fanene + innstillinger o.l. (ikke uten Restoq-tilgang) */
-const allowedView = v => TABS.some(t => t[0] === v) || PERSONAL.some(t => t[0] === v) || (!NO_RESTOQ && !PL_ONLY && (DISPO_VIEWS.has(v) || ['oppsett', 'komigang', 'revisjon'].includes(v)));
+const allowedView = v => EMBED ? (DISPO_VIEWS.has(v) || v === 'dispo' || (v === 'oppsett' && PERMS.admin)) : TABS.some(t => t[0] === v) || PERSONAL.some(t => t[0] === v) || (!NO_RESTOQ && !PL_ONLY && (DISPO_VIEWS.has(v) || ['oppsett', 'komigang', 'revisjon'].includes(v)));
 const firstView = () => (TABS[0] && TABS[0][0]) || 'oversikt';
 let view = PL_ONLY ? 'pl' : viewOf((location.hash || '#oversikt').slice(1));
 if (!allowedView(view)) view = firstView();
-function go(v){ if (PL_ONLY) v = 'pl'; v = viewOf(v); takeKtab(); if (!allowedView(v)) v = firstView(); view = v; if (location.hash !== '#'+v) history.replaceState(null,'','#'+v); $('#main').scrollTop = 0; render(); }
+function go(v){ if (PL_ONLY) v = 'pl'; v = viewOf(v); takeKtab(); if (!allowedView(v)) v = firstView(); view = v; if (location.hash !== '#'+v) history.replaceState(null,'','#'+v); $('#main').scrollTop = 0; if (EMBED) window.scrollTo(0, 0); render(); embedPageMsg(); }
+/* LetME: siden i Dispo (LetMEs navn), høyden på innholdet og navigering fra LetME */
+function embedPageMsg(){ if (!EMBED) return; const page = Object.keys(EMBED_PAGES).find(k => EMBED_PAGES[k] === view) || (view === 'varer' && UI && UI.vTab === 'telling' ? 'count' : null) || 'overview'; embedPost({type: 'dispo:page', page}); }
+if (EMBED){
+  let lastH = 0;
+  const sendH = () => { const h = Math.ceil(document.documentElement.scrollHeight); if (Math.abs(h - lastH) > 2){ lastH = h; embedPost({type: 'dispo:height', height: h}); } };
+  try { new ResizeObserver(sendH).observe(document.body); } catch(e){ setInterval(sendH, 1000); }
+  window.addEventListener('load', sendH);
+  window.addEventListener('message', e => {
+    if (!EMBED_PARENTS.includes(e.origin) || !e.data || typeof e.data !== 'object') return;
+    if (e.data.type === 'letme:navigate' && EMBED_PAGES[e.data.page]) go(EMBED_PAGES[e.data.page]);
+    if (e.data.type === 'letme:theme' && (e.data.mode === 'light' || e.data.mode === 'dark')) document.documentElement.setAttribute('data-theme', e.data.mode);
+  });
+  setTimeout(() => { embedPost({type: 'dispo:ready', venue: BOOT.org || ''}); embedPageMsg(); sendH(); }, 0);
+}
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('#hHome'); if (!a) return; e.preventDefault(); try { if (typeof closeModal === 'function') closeModal(); if (typeof closeDrawer === 'function') closeDrawer(); } catch(_){} go('oversikt'); });
 window.addEventListener('hashchange', () => { let v = PL_ONLY ? 'pl' : viewOf(location.hash.slice(1)); takeKtab(); if (v && !allowedView(v)) v = firstView(); if (v && v !== view){ view = v; render(); } });
 if ($('#btnSettings')) $('#btnSettings').onclick = () => go('oppsett');

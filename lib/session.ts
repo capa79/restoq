@@ -28,17 +28,21 @@ export type CurrentUser = {
   totp: boolean;
   /** Når denne økten sist ble bekreftet med tofaktorkode (null = ikke bekreftet) */
   mfa_at: string | null;
+  /** Økten kommer fra en innebygd innlogging (f.eks. «letme»): appen vises da bare med Dispo, uten Restoqs meny */
+  embed: string | null;
 };
 
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
 /** mfa = økten er bekreftet med tofaktorkode (lib/mfa.ts) */
-export async function createSession(userId: number, mfa = false) {
+export async function createSession(userId: number, mfa = false, embed: string | null = null) {
   const token = randomBytes(32).toString("base64url");
   const p = await db();
+  // Innebygde økter (LetME) varer kortere: LetME henter en ny innloggingsnøkkel når økten er ute
+  const days = embed ? "1" : String(SESSION_DAYS);
   await p.query(
-    `INSERT INTO sessions (token_hash, user_id, expires_at, mfa_at) VALUES ($1, $2, now() + ($3 || ' days')::interval, CASE WHEN $4 THEN now() END)`,
-    [hashToken(token), userId, String(SESSION_DAYS), mfa]
+    `INSERT INTO sessions (token_hash, user_id, expires_at, mfa_at, embed) VALUES ($1, $2, now() + ($3 || ' days')::interval, CASE WHEN $4 THEN now() END, $5)`,
+    [hashToken(token), userId, days, mfa, embed]
   );
   await p.query("UPDATE users SET last_login_at = now() WHERE id = $1", [userId]);
   (await cookies()).set(SESSION_COOKIE, token, {
@@ -46,7 +50,7 @@ export async function createSession(userId: number, mfa = false) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: SESSION_DAYS * 24 * 60 * 60,
+    maxAge: (embed ? 1 : SESSION_DAYS) * 24 * 60 * 60,
   });
 }
 
@@ -69,7 +73,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (!token) return null;
   const p = await db();
   const { rows } = await p.query(
-    `SELECT u.id, u.email, u.name, u.role, u.modules, u.is_root, u.is_developer, u.must_change_password, s.last_seen_at, s.mfa_at, (u.totp_enabled_at IS NOT NULL) AS totp,
+    `SELECT u.id, u.email, u.name, u.role, u.modules, u.is_root, u.is_developer, u.must_change_password, s.last_seen_at, s.mfa_at, s.embed, (u.totp_enabled_at IS NOT NULL) AS totp,
             COALESCE(CASE WHEN u.role = 'admin' THEN s.acting_org_id ELSE u.org_id END, NULL) AS org_id,
             o.name AS org_name
        FROM sessions s JOIN users u ON u.id = s.user_id
@@ -97,6 +101,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     org_name: r.org_name ?? null,
     totp: !!r.totp,
     mfa_at: r.mfa_at ? new Date(r.mfa_at).toISOString() : null,
+    embed: r.embed ?? null,
   };
 }
 

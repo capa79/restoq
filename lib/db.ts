@@ -286,6 +286,24 @@ CREATE TABLE IF NOT EXISTS scan_ops (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (org_id, op_id)
 );
+-- LetME Dispo: økter fra LetME-innlogging merkes (appen vises da innebygd, bare Dispo)
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS embed TEXT;
+-- LetME-bruker per sted → Restoq-bruker (én Restoq-bruker per LetME-bruker og sted, siden en bruker hører til én kunde)
+CREATE TABLE IF NOT EXISTS letme_links (
+  venue_id TEXT NOT NULL,
+  sub TEXT NOT NULL,
+  user_id BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  org_id BIGINT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  email TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT '',
+  last_login_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (venue_id, sub)
+);
+-- Brukte innloggingsnøkler (jti) fra LetME, så samme nøkkel ikke kan brukes to ganger. Ryddes når de er utløpt.
+CREATE TABLE IF NOT EXISTS sso_jti (
+  jti TEXT PRIMARY KEY,
+  expires_at TIMESTAMPTZ NOT NULL
+);
 `;
 
 async function init() {
