@@ -110,7 +110,7 @@ async function nearestSkyStation(lat: number, lon: number) {
 const OSLO_DAY = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" });
 const OSLO_HOUR = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Oslo", hour: "2-digit", hourCycle: "h23" });
 // MET krever at klienten identifiserer seg med navn og kontaktadresse (vilkårene for api.met.no)
-const MET_UA = "Restoq/1.0 restoq.no post@capacapital.no";
+const MET_UA = "Restoq/1.0 (+https://restoq.no; APX Capital AS)";
 
 /** Koordinatene til stedet: fra Frost-oppsettet hvis det finnes, ellers slås adressen opp (lagres i 30 dager) */
 async function ensureGeo(orgId: number, doc: WeatherDoc): Promise<{ lat: number; lon: number; address: string } | null> {
