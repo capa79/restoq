@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   title: "Restoq – lager, innkjøp og personal for barer og restauranter",
   description: "Restoq foreslår hva barer og restauranter skal bestille, sjekker at fakturaen stemmer med det som ble levert, og passer på at vaktplanen holder seg innenfor arbeidsmiljøloven.",
   alternates: { canonical: "/" },
-  openGraph: { title: "Restoq – bestill riktig og betal bare for det som ble levert", description: "Lager, innkjøp, fakturakontroll og personal for barer og restauranter.", url: "https://restoq.no", siteName: "Restoq", locale: "nb_NO", type: "website" },
+  openGraph: { title: "Restoq – se hva som skjer på stedet før det koster dere penger", description: "Lager, innkjøp, faktura og personal for barer og restauranter i én app.", url: "https://restoq.no", siteName: "Restoq", locale: "nb_NO", type: "website" },
 };
 export const viewport: Viewport = { themeColor: "#141A18", width: "device-width", initialScale: 1 };
 
