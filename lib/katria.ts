@@ -138,10 +138,17 @@ async function runSync(orgId: number): Promise<{ days: KatriaDay[] }> {
   doc.lastRun = new Date().toISOString();
   const browser = await puppeteer.launch({ args: [...chromium.args, "--single-process", "--no-zygote", "--lang=en-US", "--js-flags=--max-old-space-size=160", "--disable-extensions", "--mute-audio", "--no-first-run", "--disable-background-networking", "--renderer-process-limit=1"], executablePath: await chromium.executablePath(), headless: true, defaultViewport: { width: 1100, height: 800 } });
   try {
+    // Katria viser nå lokalt vær i toppfeltet. I en hodeløs nettleser kan et spørsmål om posisjon bli stående ubesvart,
+    // så vi gir tillatelse og setter Oslo som posisjon.
+    await browser.defaultBrowserContext().overridePermissions(BASE, ["geolocation"]).catch(() => {});
     const page = await browser.newPage();
-    // Spar minne (serveren har lite): ikke last bilder, skrifter, video eller sporing
+    await page.setGeolocation({ latitude: 59.9139, longitude: 10.7522 }).catch(() => {});
+    const pageErrs: string[] = [];
+    page.on("pageerror", (e) => { if (pageErrs.length < 3) pageErrs.push(String((e as Error)?.message ?? e).slice(0, 120)); });
+    page.on("error", (e) => pageErrs.push(`siden krasjet: ${String((e as Error)?.message ?? e).slice(0, 80)}`));
+    // Spar minne (serveren har lite): ikke last bilder, video eller sporing (skrifter lastes, ikoner i knappene kan være skrifter)
     await page.setRequestInterception(true);
-    page.on("request", (r) => { const t = r.resourceType(); if (t === "image" || t === "media" || t === "font" || /google-analytics|googletagmanager|hotjar|sentry|intercom/i.test(r.url())) r.abort().catch(() => {}); else r.continue().catch(() => {}); });
+    page.on("request", (r) => { const t = r.resourceType(); if (t === "image" || t === "media" || /google-analytics|googletagmanager|hotjar|sentry|intercom/i.test(r.url())) r.abort().catch(() => {}); else r.continue().catch(() => {}); });
     page.setDefaultTimeout(45_000);
     // Vanlig nettleser med engelsk grensesnitt (som Katria-dashbordet tolkes etter) og Oslo-tid
     await page.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
@@ -175,6 +182,16 @@ async function runSync(orgId: number): Promise<{ days: KatriaDay[] }> {
       }
     }
     if (!page.url().includes("/dashboard")) await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle2" });
+    // Vent til periodevelgeren («PERIOD» / «Showing …») er på plass. 19.–20.12.2026 lastet bare topplinjen (varsler og
+    // sted) på serveren, uten periodevelger. Da lastes dashbordet på nytt én gang før vi gir opp.
+    const hero = () => page.waitForFunction(() => /\bPERIOD\b|Showing\s/i.test(document.body.innerText), { timeout: 45_000 }).then(() => true).catch(() => false);
+    if (!(await hero())) {
+      await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle2", timeout: 60_000 }).catch(() => {});
+      if (!(await hero())) {
+        const info = await page.evaluate(() => ({ path: location.pathname, text: document.body.innerText.replace(/\s+/g, " ").trim().slice(0, 160), mem: (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0 })).catch(() => ({ path: "?", text: "", mem: 0 }));
+        throw new Error(`Katria-dashbordet lastet ikke periodevelgeren (side ${info.path}; tekst: «${info.text}»${info.mem ? `; minne ${Math.round(info.mem / 1048576)} MB` : ""}${pageErrs.length ? `; feil på siden: ${pageErrs.join(" / ")}` : ""}).`);
+      }
+    }
     const got: KatriaDay[] = [];
     const now = new Date().toISOString();
     const todayO = osloDate(new Date()), ydO = osloDate(new Date(Date.now() - 864e5));
