@@ -30,10 +30,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
       <div className="hero">
         <div className="wrap">
           <div>
-            <span className="eyebrow">For barer og restauranter</span>
-            <h1><span>Bestill riktig</span><span>og betal bare for det som ble levert</span></h1>
-            <p className="lead">Restoq holder oversikt over lageret, foreslår hva som skal bestilles og sjekker at fakturaen stemmer med det som faktisk ble levert. Personalmodulen passer på at vaktplanen holder seg innenfor arbeidsmiljøloven.</p>
-            <div className="ctas"><a className="btn red" href="#kontakt">Book en demo</a><Link className="btn ghost" href="/login">Logg inn</Link></div>
+            <span className="eyebrow">Lager, innkjøp, faktura og personal i én app</span>
+            <h1><span>Se hva som skjer på stedet</span><span>før det koster dere penger</span></h1>
+            <p className="lead">Restoq varsler når varer går tom eller går ut på dato, når en faktura ikke stemmer med det som ble levert, når vaktplanen bryter arbeidsmiljøloven og når varekosten stiger. Ledelsen ser omsetning, timer og bookinger samlet hver morgen.</p>
+            <div className="ctas"><a className="btn red" href="#kontakt">Se Restoq med deres egne varer</a><Link className="btn ghost" href="/login">Logg inn</Link></div>
           </div>
           <div className="shot" role="img" aria-label="Skjermbilde av Restoq-appen med kundens egen logo: oversikt over varer som må bestilles, og varer som går tom først">
             <div className="bar"><span className="lg">B</span><b>Bistro Nord</b><small>powered by Restoq</small></div>
