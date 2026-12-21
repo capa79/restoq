@@ -1,6 +1,7 @@
 import { apiUser, json } from "@/lib/api-auth";
 import { audit, db } from "@/lib/db";
 import { getKatria, katriaAutoSync, syncKatria } from "@/lib/katria";
+import { topUpDemoSeries } from "@/lib/demo";
 
 export const maxDuration = 180;
 
@@ -9,6 +10,7 @@ export async function GET(req: Request) {
   const u = await apiUser(req);
   if (u instanceof Response) return u;
   if (!u.org_id || !(u.perms.admin || u.perms.pl)) return json({ error: "Ingen tilgang." }, 403);
+  await topUpDemoSeries(u.org_id).catch(() => {}); // demokunden: fiktive tall fram til i dag
   const doc = await getKatria(u.org_id);
   // Den planlagte hentingen (GitHub Actions) går ikke alltid som planlagt. Er tallene gamle når noen åpner appen,
   // hentes de i bakgrunnen; appen spør igjen litt senere. Bare når Katria-innloggingen finnes i hvelvet.

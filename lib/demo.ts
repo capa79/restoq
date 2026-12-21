@@ -247,6 +247,81 @@ async function seedSalesAndHours(orgId: number, today: string, weeks: { from: st
   return { days: realPos ? 0 : Object.keys(posDays).length };
 }
 
+/**
+ * Holder demotallene oppdatert: omsetning (pos/katria), omsetningsplan med faktisk omsetning (config/planday) og planlagte
+ * timer (hours/days) ble bare laget da demoen ble opprettet. Her fylles dagene etter det inn med samme modell, fram til i dag
+ * (omsetning) og seks uker fram (plan og timer). Bare dokumenter merket demo: true røres. Kjøres høyst én gang per døgn
+ * per kunde og serverinstans.
+ */
+const DEMO_TOPPED = new Map<number, string>();
+export async function topUpDemoSeries(orgId: number): Promise<void> {
+  const today = todayOslo();
+  if (DEMO_TOPPED.get(orgId) === today) return;
+  DEMO_TOPPED.set(orgId, today);
+  const p = await db();
+  const rows = (await p.query("SELECT col, id, data FROM docs WHERE org_id = $1 AND ((col = 'pos' AND id = 'katria') OR (col = 'hours' AND id = 'days') OR (col = 'config' AND id = 'planday'))", [orgId])).rows as { col: string; id: string; data: { demo?: boolean; days?: Record<string, unknown>; at?: Record<string, string> } }[];
+  const get = (col: string) => rows.find((r) => r.col === col && r.data?.demo)?.data;
+  const pos = get("pos") as { demo: true; days: Record<string, { date: string; net: number; gross: number; discounts: number; vat: number; tickets: number; guests: number; netLastYear: number | null; ticketsLastYear: number | null; fetchedAt: string }>; lastRun?: string; lastOk?: string } | undefined;
+  const hrs = get("hours") as { demo: true; days: Record<string, number>; at: Record<string, string> } | undefined;
+  const pd = get("config") as { demo: true; days: Record<string, { plan: number; actual?: number }>; from?: string; to?: string; syncedAt?: string } | undefined;
+  if (!pos && !hrs && !pd) return;
+  // Nivået: snitt av de siste 28 hele dagene i demoen, renset for sesong og ukedag
+  const posDays = pos?.days ?? {};
+  const keys = Object.keys(posDays).sort();
+  const lastPos = keys[keys.length - 1] ?? addDays(today, -1);
+  const ratios: number[] = [];
+  for (let d = addDays(lastPos, -28); d < lastPos; d = addDays(d, 1)) {
+    const x = posDays[d]; if (!x || !x.net) continue;
+    ratios.push(x.net / (SEASON[Number(d.slice(5, 7)) - 1] * DAY_SHARE[weekday(d)]));
+  }
+  const base = ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : 560000 / 4.33 * 1.0;
+  const growth = (d: string) => Math.pow(1.07, Math.max(0, (dayMs(d) - dayMs(lastPos)) / (365 * 864e5)));
+  const plannedOf = (d: string) => base * SEASON[Number(d.slice(5, 7)) - 1] * DAY_SHARE[weekday(d)] * growth(d);
+  const jit = (d: string, salt: number, a: number) => { const r = rng(Number(d.replace(/-/g, "")) * 31 + salt + orgId); return 1 + (r() * 2 - 1) * a; };
+  const nowIso = new Date().toISOString(), end = addDays(today, 42);
+  const upsert = (col: string, id: string, data: object) => p.query(
+    `INSERT INTO docs (org_id, col, id, data, updated_by, updated_at) VALUES ($1, $2, $3, $4, NULL, now())
+     ON CONFLICT (org_id, col, id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`, [orgId, col, id, JSON.stringify(data)]);
+  // Omsetning fra kassen: fra siste dag (som kan ha vært «i dag så langt» da den ble laget) til i dag
+  if (pos) {
+    let changed = false;
+    // Den siste dagen ble laget som «i dag» (hentet samme dag); er den over, gjøres den hel
+    const startD = lastPos < today && posDays[lastPos] && String(posDays[lastPos].fetchedAt || "").slice(0, 10) <= lastPos ? lastPos : addDays(lastPos, 1);
+    for (let d = startD; d <= today; d = addDays(d, 1)) {
+      const share = d === today ? 0.55 : 1;
+      const net = Math.round(plannedOf(d) * jit(d, 1, 0.09) * share);
+      const guests = Math.round(net / (395 * jit(d, 2, 0.05))), tickets = Math.max(1, Math.round(guests / 2.2));
+      const ly = posDays[addDays(d, -364)];
+      posDays[d] = { date: d, net, gross: Math.round(net * 1.2), discounts: Math.round(net * 0.012 * jit(d, 3, 0.5)), vat: Math.round(net * 0.2), tickets, guests, netLastYear: ly ? ly.net : null, ticketsLastYear: ly ? ly.tickets : null, fetchedAt: d === today ? nowIso : `${d}T23:30:00.000Z` };
+      changed = true;
+    }
+    if (changed) { pos.lastRun = nowIso; pos.lastOk = nowIso; await upsert("pos", "katria", { ...pos, days: posDays, lastError: null }); }
+  }
+  // Omsetningsplan (budsjett) med faktisk omsetning for dagene som er over, seks uker fram
+  if (pd) {
+    pd.days = pd.days ?? {};
+    let changed = false;
+    for (let d = addDays(today, -60); d <= end; d = addDays(d, 1)) {
+      const cur = pd.days[d];
+      const plan = cur?.plan ?? Math.round(plannedOf(d) / 100) * 100;
+      const act = d < today && posDays[d] ? posDays[d].net : undefined;
+      if (!cur || (act != null && cur.actual !== act)) { pd.days[d] = act != null ? { plan, actual: act } : { plan }; changed = true; }
+    }
+    if (changed) { pd.to = end; pd.syncedAt = nowIso; await upsert("config", "planday", pd); }
+  }
+  // Planlagte timer: grunnbemanning + omtrent én time per 1 100 kr ventet omsetning
+  if (hrs) {
+    hrs.days = hrs.days ?? {}; hrs.at = hrs.at ?? {};
+    let changed = false;
+    for (let d = addDays(today, -60); d <= end; d = addDays(d, 1)) {
+      if (hrs.days[d] != null) continue;
+      hrs.days[d] = Math.round((14 + plannedOf(d) / 1100) * jit(d, 4, 0.06) * 4) * 15;
+      hrs.at[d] = "2999-01-01T00:00:00.000Z"; changed = true;
+    }
+    if (changed) await upsert("hours", "days", hrs);
+  }
+}
+
 /** Sletter kundens lager-, innkjøps- og fakturadata og demo-ansatte, og legger inn en fiktiv demo. Logo/farger og brukere beholdes. */
 export async function seedDemo(orgId: number, by: { id: number | null; label: string }): Promise<DemoResult> {
   const p = await db();

@@ -6,12 +6,15 @@ import { apiUser, canManage, json } from "@/lib/api-auth";
 import { invoiceReaderEnabled } from "@/lib/invoice-reader";
 import { tripletexConfigured } from "@/lib/tripletex";
 import { plandayConfigured } from "@/lib/planday";
+import { topUpDemoSeries } from "@/lib/demo";
 
 // Alle data for kunden i én forespørsel. Appen henter på nytt jevnlig, så alle ansatte ser samme tall.
 export async function GET(req: Request) {
   const u = await apiUser(req);
   if (u instanceof Response) return u;
   const p = await db();
+  // Demokunden: fyll inn fiktiv omsetning, budsjett og timer for dagene siden demoen ble laget (én gang per døgn)
+  if (u.org_id) await topUpDemoSeries(u.org_id).catch(() => {});
   // P/L-analyser (col «pl») er bare for kundens administrator og hentes via /api/pl, og innsiktsanalysene (col «insights», med
   // omsetningstall) via /api/insights – aldri her, der alle ansatte får dataene
   const { rows } = await p.query("SELECT col, id, data, extract(epoch from updated_at)*1000 AS ts FROM docs WHERE org_id = $1 AND col NOT IN ('pl', 'insights', 'hr', 'hours', 'notes', 'bench')", [u.org_id]);
