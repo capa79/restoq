@@ -828,3 +828,6 @@ html.embed,html.embed body{height:auto}
 .app.embed{height:auto}
 .app.embed header.top,.app.embed nav.tabs{display:none}
 .app.embed main{overflow:visible;padding:16px 16px 32px}
+
+/* Tall under omsetningsgrafen (som i Planday) */
+.cc-sum{margin-top:6px;border-top:1px solid var(--line);padding-top:4px;display:grid;gap:0}.cc-srow{position:relative;display:block}.cc-slbl{position:absolute;left:calc(-1 * var(--cl));width:calc(var(--cl) - 6px);top:0;font-size:10.5px;color:var(--muted);text-align:right;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:help}.cc-scells{display:grid;gap:4px}.cc-scells>span{text-align:center;font-size:12px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip}.cc-srow:nth-child(even) .cc-scells{background:var(--grey-bg);border-radius:6px}.s-rev .cc-scells>span{font-weight:700}.s-rev .part{color:var(--muted);font-style:italic}.s-bud .cc-scells>span{color:var(--muted)}.s-hrs .plan{color:var(--muted);font-style:italic}.s-eff .cc-scells>span{color:var(--amber);font-weight:700}.cc.dense .cc-scells{gap:1px}.cc.dense .cc-scells>span{font-size:9.5px;letter-spacing:-.2px}

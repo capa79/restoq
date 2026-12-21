@@ -2018,7 +2018,7 @@ function revPeriodCardHtml(){
   const ax = v => v >= 1e6 ? nf1.format(v / 1e6) + ' m' : v >= 1000 ? nf0.format(v / 1000) + 'k' : nf0.format(v);
   let gr = '', gh = ''; for (let v = RS.step; v <= RS.max; v += RS.step) gr += `<span class="rw-gl" style="bottom:${pc(v, RS)}"><i>${ax(v)}</i></span>`;
   for (let v = HS.step; v <= HS.max; v += HS.step) gh += `<span class="rw-gl" style="bottom:${pc(v, HS)}"><i>${nf0.format(v)} t</i></span>`;
-  const effPts = [];
+  const effPts = [], sums = [];
   const cols = rows.map((x, i) => {
     const d = x.b.from, w = g === 'dag' ? wxDay(d) : null, note = g === 'dag' ? noteOf(d) : null;
     const top = `<span class="rw-wx">${w ? `<span class="rw-sym" data-wxd="${d}" aria-label="${esc(wxTip(w))}">${w.sym ? w.sym.e : ''}</span><span>${wxT(w.tmax)}</span>${w.rain >= 0.5 ? `<span class="rw-mm">${nf1.format(w.rain)} mm</span>` : ''}` : ''}</span>`;
@@ -2029,10 +2029,11 @@ function revPeriodCardHtml(){
     const budTick = bn ? `<span class="cc-bud" style="bottom:${pc(bp, RS)}" title="${esc('Budsjett: ' + kr(bp))}"></span>` : '';
     const hm = hrsOf(x), e = hrsOn ? effOf(x.b.from, x.b.to) : null;
     if (e) effPts.push([i, e.v]);
+    sums.push({rev: x.a.rev, part: x.part, fut: x.fut, bud: bn ? bp : null, min: hm, eff: e ? e.v : null});
     const hb = hrsOn ? `<span class="rw-b rw-pw" style="height:${x.p && x.p.min != null ? pc(x.p.min / 60, HS) : 0}" title="${esc(`${lyName}: ${x.p && x.p.min != null ? hrs(x.p.min) + ' t' : 'mangler'}`)}"></span><span class="rw-b ${x.fut ? 'rw-hr plan' : x.part ? 'rw-hr part' : 'rw-hr'}" style="height:${hm != null ? pc(hm / 60, HS) : 0}" title="${esc(`${x.fut ? 'Planlagt' : 'Timer'}: ${hm != null ? hrs(hm) + ' t' : '–'}${e ? ' · effektivitet ' + nf0.format(Math.round(e.v)) + ' kr/t' : ''}`)}"></span>` : '';
     const label = dense && g === 'dag' ? String(pd(d).getDate()) : bLabel(x.b, g), sub = dense && g === 'dag' ? cap(WD[pd(d).getDay()]).slice(0, 2) : bSub(x.b, g);
     const attr = g === 'dag' ? ` data-noteday="${d}" aria-label="${esc(cap(WDL[pd(d).getDay()]) + " " + fmtD(d))} – trykk for dagsnotat"` : '';
-    return `<button type="button" class="cc-col ${x.part ? 'today' : ''} ${g === 'dag' && UI.noteDay === d ? 'sel' : ''} ${g === 'dag' ? 'clk' : ''}"${attr}${g !== 'dag' ? ' tabindex="-1"' : ''}>${note ? '<span class="cc-note" aria-label="Dagsnotat"></span>' : ''}${top}<span class="cc-rev">${rb}${budTick}</span>${hrsOn ? `<span class="cc-hrs">${hb}</span>` : ''}<span class="rw-day">${label}</span><span class="rw-dt notranslate">${sub}</span>${bucketMd(x.b)}${wl ? `<span class="rw-lywx" data-wxd="${x.cb.from}" aria-label="${esc('Samme dag i fjor: ' + wxTip(wl))}"><span aria-hidden="true">${wl.sym ? wl.sym.e : ''}</span> ${wxT(wl.tmax)}</span>` : ''}${hrsOn ? `<span class="cc-eff">${e ? nf0.format(Math.round(e.v)) : '–'}</span>` : ''}</button>`;
+    return `<button type="button" class="cc-col ${x.part ? 'today' : ''} ${g === 'dag' && UI.noteDay === d ? 'sel' : ''} ${g === 'dag' ? 'clk' : ''}"${attr}${g !== 'dag' ? ' tabindex="-1"' : ''}>${note ? '<span class="cc-note" aria-label="Dagsnotat"></span>' : ''}${top}<span class="cc-rev">${rb}${budTick}</span>${hrsOn ? `<span class="cc-hrs">${hb}</span>` : ''}<span class="rw-day">${label}</span><span class="rw-dt notranslate">${sub}</span>${bucketMd(x.b)}${wl ? `<span class="rw-lywx" data-wxd="${x.cb.from}" aria-label="${esc('Samme dag i fjor: ' + wxTip(wl))}"><span aria-hidden="true">${wl.sym ? wl.sym.e : ''}</span> ${wxT(wl.tmax)}</span>` : ''}</button>`;
   });
   // Linje for effektiviteten over timesøylene (egen skala, verdiene står under datoene)
   let line = '';
@@ -2041,10 +2042,19 @@ function revPeriodCardHtml(){
     const pts = effPts.map(([i, v]) => `${((i + 0.5) / n * 100).toFixed(2)},${(100 - v / emx * 100).toFixed(1)}`);
     line = `<svg class="cc-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.join(' ')}"/></svg>`;
   }
+  // Tall under grafen, som i Planday: omsetning, budsjett, timer og kr per time for hver dag/uke/måned
+  const kk = v => v == null ? '–' : Math.abs(v) >= 1e6 ? nf1.format(v / 1e6) + 'm' : Math.abs(v) >= 1e4 ? nf0.format(v / 1000) + 'k' : Math.abs(v) >= 1000 ? nf1.format(v / 1000) + 'k' : nf0.format(v);
+  const sumRow = (cls, lbl, title, f) => `<div class="cc-srow ${cls}"><span class="cc-slbl" title="${title}">${lbl}</span><div class="cc-scells" style="grid-template-columns:repeat(${sums.length},minmax(0,1fr))">${sums.map(f).join('')}</div></div>`;
+  const sumTbl = `<div class="cc-sum" aria-label="Tall per ${g}">
+    ${sumRow('s-rev', 'kr', 'Omsetning (netto)', x => `<span class="${x.part ? 'part' : ''}" title="${x.rev != null ? esc(kr(x.rev)) : ''}">${x.fut ? '' : kk(x.rev)}</span>`)}
+    ${hasBud ? sumRow('s-bud', 'bud.', 'Budsjett (omsetningsplan i Planday)', x => `<span title="${x.bud != null ? esc(kr(x.bud)) : ''}">${x.bud != null ? kk(x.bud) : ''}</span>`) : ''}
+    ${hrsOn ? sumRow('s-hrs', 't', 'Planlagte timer (Planday)', x => `<span class="${x.fut ? 'plan' : ''}">${x.min != null ? nf0.format(Math.round(x.min / 60)) : '–'}</span>`) : ''}
+    ${hrsOn ? sumRow('s-eff', 'kr/t', 'Omsetning per arbeidstime (hele dager)', x => `<span>${x.eff != null ? nf0.format(Math.round(x.eff)) : x.fut ? '' : '–'}</span>`) : ''}
+  </div>`;
   const legend = `<div class="rw-legend small"><span><i class="rw-k rw-cw"></i><span>Omsetning</span></span><span><i class="rw-k rw-ly"></i><span>${esc(lyName)}</span></span>${hasBud ? '<span><i class="cc-bud-k"></i><span>Budsjett</span></span>' : ''}${hrsOn ? `<span><i class="rw-k rw-hr"></i><span>Timer</span></span><span><i class="rw-k rw-pw"></i><span>Timer ${esc(cmpName())}</span></span><span><i class="rw-k rw-ln"></i><span>Effektivitet (kr per time)</span></span>` : ''}${g === 'dag' ? '<span><i class="cc-note-k"></i><span>Dagsnotat</span></span>' : ''}</div>`;
   const chart = `<div class="cc ${dense ? 'dense' : ''} ${hrsOn ? '' : 'nohrs'}" role="img" aria-label="Omsetning og timer per ${g}">
     <div class="cc-plot cc-p-rev">${gr}</div>${hrsOn ? `<div class="cc-plot cc-p-hrs">${gh}</div>` : ''}
-    <div class="cc-cols" style="grid-template-columns:repeat(${rows.length},minmax(0,1fr))">${cols.join('')}</div>${line ? `<div class="cc-lwrap">${line}</div>` : ''}</div>`;
+    <div class="cc-cols" style="grid-template-columns:repeat(${rows.length},minmax(0,1fr))">${cols.join('')}</div>${line ? `<div class="cc-lwrap">${line}</div>` : ''}${sumTbl}</div>`;
   const hint = H.loading ? ' <span>Henter timene fra Planday …</span>' : H.err ? ` <span>Timene kunne ikke hentes:</span> ${esc(H.err)}` : '';
   return `<div class="card grid home-card home-wide oh-card" style="gap:16px" data-pltour="omsuke">${head}
     <div class="grid oh-tiles home-tiles rw-tiles" style="grid-template-columns:repeat(${tiles.length},minmax(0,1fr))">${tiles.join('')}</div>
